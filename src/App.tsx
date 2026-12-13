@@ -1,19 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, signInWithPopup, signOut, type User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { createDefaultPlatformLandingConfig } from './lib/defaults';
-import { auth, googleAuthProvider } from './lib/firebase';
 import { LanguageProvider, useLanguage } from './lib/i18n';
-import {
-  claimInstituteWithCredentials,
-  ensureUserProfile,
-  getInstituteById,
-  getMemberRecord,
-  getPlatformLandingConfig,
-  isSuperAdminUser,
-  listAllInstitutes,
-} from './services/portalService';
 import type { Institute, InstituteMember, PlatformLandingConfig } from './types/portal';
 
 const PortalWorkspace = lazy(() =>
@@ -22,6 +12,24 @@ const PortalWorkspace = lazy(() =>
 const SuperAdminConsole = lazy(() =>
   import('./components/SuperAdminConsole').then((m) => ({ default: m.SuperAdminConsole }))
 );
+
+interface FirebaseRuntime {
+  authMod: typeof import('firebase/auth');
+  fbMod: typeof import('./lib/firebase');
+  portalMod: typeof import('./services/portalService');
+}
+
+let firebaseRuntimePromise: Promise<FirebaseRuntime> | null = null;
+function loadFirebaseRuntime(): Promise<FirebaseRuntime> {
+  if (!firebaseRuntimePromise) {
+    firebaseRuntimePromise = Promise.all([
+      import('firebase/auth'),
+      import('./lib/firebase'),
+      import('./services/portalService'),
+    ]).then(([authMod, fbMod, portalMod]) => ({ authMod, fbMod, portalMod }));
+  }
+  return firebaseRuntimePromise;
+}
 
 const LANDING_CACHE_KEY = 'ip_landing_cfg_v1';
 const SESSION_HINT_KEY = 'ip_has_session_v1';
@@ -60,7 +68,8 @@ function writeSessionHint(active: boolean) {
 
 function PortalApp() {
   const { tx } = useLanguage();
-  const [authReady, setAuthReady] = useState(() => !readSessionHint());
+  const [hasInitialSessionHint] = useState(() => readSessionHint());
+  const [authReady, setAuthReady] = useState(() => !hasInitialSessionHint);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -74,30 +83,11 @@ function PortalApp() {
   const [isSupportMode, setIsSupportMode] = useState(false);
   const [landingConfig, setLandingConfig] = useState<PlatformLandingConfig>(readCachedLandingConfig);
 
-  useEffect(() => {
-    let active = true;
-    getPlatformLandingConfig()
-      .then((cfg) => {
-        if (!active) return;
-        setLandingConfig(cfg);
-        try {
-          window.localStorage.setItem(LANDING_CACHE_KEY, JSON.stringify(cfg));
-        } catch {
-          // Ignore storage quota errors (e.g. very large base64 logo)
-        }
-      })
-      .catch(() => {
-        // Fallback silently to defaults if config doc is not yet initialized
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const refreshSuperAdminData = useCallback(async () => {
     setLoadingInstitutes(true);
     try {
-      const list = await listAllInstitutes();
+      const { portalMod } = await loadFirebaseRuntime();
+      const list = await portalMod.listAllInstitutes();
       setInstitutes(list);
     } finally {
       setLoadingInstitutes(false);
@@ -105,22 +95,22 @@ function PortalApp() {
   }, []);
 
   const syncSignedInUser = useCallback(
-    async (user: User) => {
-      const superAdminFlag = isSuperAdminUser(user);
+    async (user: User, portalMod: FirebaseRuntime['portalMod']) => {
+      const superAdminFlag = portalMod.isSuperAdminUser(user);
       setIsSuperAdmin(superAdminFlag);
 
       if (superAdminFlag) {
         // Trigger data load in background so Super Admin Console appears immediately
-        void ensureUserProfile(user).catch(() => undefined);
+        void portalMod.ensureUserProfile(user).catch(() => undefined);
         void refreshSuperAdminData();
         return;
       }
 
-      const profile = await ensureUserProfile(user);
+      const profile = await portalMod.ensureUserProfile(user);
       if (profile.activeInstituteId) {
         const [inst, mem] = await Promise.all([
-          getInstituteById(profile.activeInstituteId),
-          getMemberRecord(profile.activeInstituteId, user.uid),
+          portalMod.getInstituteById(profile.activeInstituteId),
+          portalMod.getMemberRecord(profile.activeInstituteId, user.uid),
         ]);
         if (inst && mem && mem.active) {
           setActiveInstitute(inst);
@@ -136,53 +126,102 @@ function PortalApp() {
   );
 
   useEffect(() => {
-    const fallbackTimer = window.setTimeout(() => {
-      setAuthReady(true);
-    }, 3500);
+    let disposed = false;
+    let unsubAuth: (() => void) | undefined;
+    let deferTimer: number | undefined;
 
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      window.clearTimeout(fallbackTimer);
-      setCurrentUser(user);
-      setAuthError(null);
-      if (user) {
-        writeSessionHint(true);
-        const sa = isSuperAdminUser(user);
-        setIsSuperAdmin(sa);
-        void import(sa ? './components/SuperAdminConsole' : './components/PortalWorkspace');
-        setAuthReady(true);
-        try {
-          await syncSignedInUser(user);
-        } catch (err) {
-          setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
-        }
-      } else {
-        writeSessionHint(false);
-        setIsSuperAdmin(false);
-        setInstitutes([]);
-        setActiveInstitute(null);
-        setActiveMember(null);
-        setIsSupportMode(false);
-        setAuthReady(true);
+    const fallbackTimer = hasInitialSessionHint
+      ? window.setTimeout(() => {
+          if (!disposed) setAuthReady(true);
+        }, 3500)
+      : undefined;
+
+    const bootFirebase = async () => {
+      try {
+        const { authMod, fbMod, portalMod } = await loadFirebaseRuntime();
+        if (disposed) return;
+
+        // Refresh landing configuration in background without blocking initial paint
+        void portalMod
+          .getPlatformLandingConfig()
+          .then((cfg) => {
+            if (disposed) return;
+            setLandingConfig(cfg);
+            try {
+              window.localStorage.setItem(LANDING_CACHE_KEY, JSON.stringify(cfg));
+            } catch {
+              // Ignore storage quota errors (e.g. very large base64 logo)
+            }
+          })
+          .catch(() => {
+            // Fallback silently to defaults if config doc is not yet initialized
+          });
+
+        unsubAuth = authMod.onAuthStateChanged(fbMod.auth, async (user) => {
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+          if (disposed) return;
+          setCurrentUser(user);
+          setAuthError(null);
+          if (user) {
+            writeSessionHint(true);
+            const sa = portalMod.isSuperAdminUser(user);
+            setIsSuperAdmin(sa);
+            void import(sa ? './components/SuperAdminConsole' : './components/PortalWorkspace');
+            setAuthReady(true);
+            try {
+              await syncSignedInUser(user, portalMod);
+            } catch (err) {
+              if (!disposed) {
+                setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
+              }
+            }
+          } else {
+            writeSessionHint(false);
+            setIsSuperAdmin(false);
+            setInstitutes([]);
+            setActiveInstitute(null);
+            setActiveMember(null);
+            setIsSupportMode(false);
+            setAuthReady(true);
+          }
+        });
+      } catch {
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+        if (!disposed) setAuthReady(true);
       }
-    });
-    return () => {
-      window.clearTimeout(fallbackTimer);
-      unsub();
     };
-  }, [syncSignedInUser]);
+
+    if (hasInitialSessionHint) {
+      // Returning user: restore session immediately
+      void bootFirebase();
+    } else {
+      // First-time visitor: let LoginScreen paint first before warming up Firebase SDKs
+      deferTimer = window.setTimeout(() => {
+        if (!disposed) void bootFirebase();
+      }, 650);
+    }
+
+    return () => {
+      disposed = true;
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      if (deferTimer !== undefined) window.clearTimeout(deferTimer);
+      if (unsubAuth) unsubAuth();
+    };
+  }, [hasInitialSessionHint, syncSignedInUser]);
 
   const handleGoogleLogin = async () => {
     setBusy(true);
     setAuthError(null);
     try {
-      const cred = await signInWithPopup(auth, googleAuthProvider);
-      if (isSuperAdminUser(cred.user)) {
+      const { authMod, fbMod, portalMod } = await loadFirebaseRuntime();
+      const cred = await authMod.signInWithPopup(fbMod.auth, fbMod.googleAuthProvider);
+      if (portalMod.isSuperAdminUser(cred.user)) {
         setCurrentUser(cred.user);
         setIsSuperAdmin(true);
         return;
       }
-      await syncSignedInUser(cred.user);
-      const profile = await ensureUserProfile(cred.user);
+      await syncSignedInUser(cred.user, portalMod);
+      const profile = await portalMod.ensureUserProfile(cred.user);
       if (!profile.activeInstituteId) {
         setAuthError(
           tx(
@@ -208,21 +247,28 @@ function PortalApp() {
     // Pre-fetch PortalWorkspace chunk in parallel with auth verification
     void import('./components/PortalWorkspace');
     let createdAnonSession = false;
+    let runtime: FirebaseRuntime | null = null;
     try {
-      let user = auth.currentUser;
+      runtime = await loadFirebaseRuntime();
+      const { authMod, fbMod, portalMod } = runtime;
+      let user = fbMod.auth.currentUser;
       if (!user) {
-        const cred = await signInAnonymously(auth);
+        const cred = await authMod.signInAnonymously(fbMod.auth);
         user = cred.user;
         createdAnonSession = true;
       }
-      await ensureUserProfile(user);
-      const { institute, member } = await claimInstituteWithCredentials(user, username, password);
+      await portalMod.ensureUserProfile(user);
+      const { institute, member } = await portalMod.claimInstituteWithCredentials(
+        user,
+        username,
+        password
+      );
       setActiveInstitute(institute);
       setActiveMember(member);
       setIsSupportMode(false);
     } catch (err) {
-      if (createdAnonSession && auth.currentUser?.isAnonymous) {
-        await signOut(auth).catch(() => undefined);
+      if (createdAnonSession && runtime?.fbMod.auth.currentUser?.isAnonymous) {
+        await runtime.authMod.signOut(runtime.fbMod.auth).catch(() => undefined);
       }
       const msg =
         err instanceof Error
@@ -260,7 +306,8 @@ function PortalApp() {
   const handleSignOut = async () => {
     setBusy(true);
     try {
-      await signOut(auth);
+      const { authMod, fbMod } = await loadFirebaseRuntime();
+      await authMod.signOut(fbMod.auth);
       setActiveInstitute(null);
       setActiveMember(null);
       setIsSupportMode(false);

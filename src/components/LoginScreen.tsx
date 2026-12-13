@@ -235,6 +235,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <img
           src="/src/assets/images/portal_campus_backdrop_1796277845395.jpg"
           alt="Educational campus backdrop"
+          decoding="async"
+          fetchPriority="low"
           referrerPolicy="no-referrer"
           onError={() => setBgFailed(true)}
           className="fixed inset-0 w-full h-full object-cover select-none pointer-events-none"
