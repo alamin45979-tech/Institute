@@ -702,7 +702,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
 
       {feedback && (
         <div
-          className={`rounded-xl px-4 py-3 text-sm flex items-center gap-2 border ${
+          className={`ip-anim-toast rounded-xl px-4 py-3 text-sm flex items-center gap-2 border ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'

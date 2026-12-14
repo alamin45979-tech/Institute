@@ -26,6 +26,8 @@ interface LoginScreenProps {
   error: string | null;
   signedInEmail: string | null;
   landingConfig: PlatformLandingConfig;
+  forceInstituteModeKey?: number;
+  onRetrySession?: () => Promise<void>;
   onInstituteCredentialLogin: (username: string, password: string) => Promise<void>;
   onGoogleLogin: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -84,6 +86,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   error,
   signedInEmail,
   landingConfig,
+  forceInstituteModeKey,
+  onRetrySession,
   onInstituteCredentialLogin,
   onGoogleLogin,
   onSignOut,
@@ -116,14 +120,59 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [showResetHelp, setShowResetHelp] = useState(false);
   const [bgFailed, setBgFailed] = useState(false);
 
+  const openLoginStep = (nextMode: 'institute' | 'superadmin') => {
+    setMode(nextMode);
+    setStep('login');
+    if (typeof window !== 'undefined') {
+      const targetUrl = nextMode === 'superadmin' ? '/?admin=1' : '/';
+      window.history.pushState({ loginStep: 'login', loginMode: nextMode }, '', targetUrl);
+    }
+  };
+
+  const backToGateway = () => {
+    setStep('gateway');
+    setMode('institute');
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ gateway: true }, '', '/');
+    }
+  };
+
+  const switchToInstituteLogin = () => {
+    setMode('institute');
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ loginStep: 'login', loginMode: 'institute' }, '', '/');
+    }
+  };
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('admin') && params.get('admin') !== '0') {
-      setStep('login');
-      setMode('superadmin');
-    }
+    const handlePop = (event: PopStateEvent) => {
+      const params = new URLSearchParams(window.location.search);
+      const hasAdminParam = params.has('admin') && params.get('admin') !== '0';
+      if (event.state?.loginStep === 'login') {
+        setStep('login');
+        setMode(event.state.loginMode === 'superadmin' || hasAdminParam ? 'superadmin' : 'institute');
+      } else if (hasAdminParam) {
+        setStep('login');
+        setMode('superadmin');
+      } else {
+        setStep('gateway');
+        setMode('institute');
+      }
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
   }, []);
+
+  useEffect(() => {
+    if (forceInstituteModeKey && forceInstituteModeKey > 0) {
+      setMode('institute');
+      setStep('login');
+      if (typeof window !== 'undefined' && window.location.search.includes('admin=')) {
+        window.history.replaceState({ loginStep: 'login', loginMode: 'institute' }, '', '/');
+      }
+    }
+  }, [forceInstituteModeKey]);
 
   // Automatically reveal the login form if there is an active error or signed-in Google account prompt
   useEffect(() => {
@@ -255,10 +304,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               {step === 'login' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setStep('gateway');
-                    setMode('institute');
-                  }}
+                  onClick={backToGateway}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#1e3a8a] transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -304,7 +350,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
 
           {step === 'gateway' ? (
-            <>
+            <div key="gateway" className="ip-anim-screen">
               {/* Gateway Welcome Box matching attached HTML screen */}
               <div className="relative border border-[#bfdbfe] rounded-lg bg-white px-4 pt-6 pb-3">
                 <div className="absolute -top-[18px] left-4 max-w-[88%] h-[36px] px-5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] shadow-sm flex items-center">
@@ -315,10 +361,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('institute');
-                    setStep('login');
-                  }}
+                  onClick={() => openLoginStep('institute')}
                   className="w-full group flex items-center gap-3.5 p-3 rounded-lg border border-[#dbeafe] bg-[#f8fafc] hover:bg-[#eff6ff] hover:border-[#2563eb] transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
                 >
                   <div className="w-11 h-11 rounded-lg bg-gradient-to-b from-[#2563eb] to-[#1e40af] flex items-center justify-center text-white shadow-sm shrink-0">
@@ -406,7 +449,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                 {/* Selected Contact Detail Card */}
                 {activeContact && (
-                  <div className="mt-3 p-3 rounded-lg bg-[#f5f9ff] border border-[#bfdbfe] text-left">
+                  <div
+                    key={activeContact.id}
+                    className="ip-anim-toast mt-3 p-3 rounded-lg bg-[#f5f9ff] border border-[#bfdbfe] text-left"
+                  >
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-[#0f172a]">
                         <span className="text-[#2563eb]">{activeContact.renderIcon()}</span>
@@ -482,10 +528,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <span aria-hidden="true" className="text-slate-300">·</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('superadmin');
-                    setStep('login');
-                  }}
+                  onClick={() => openLoginStep('superadmin')}
                   className="inline-flex items-center gap-1 text-slate-400 hover:text-[#1e3a8a] transition-colors focus-visible:outline-none focus-visible:underline"
                   title={tx('Admin access', 'অ্যাডমিন প্রবেশ')}
                 >
@@ -493,9 +536,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <span>Admin</span>
                 </button>
               </div>
-            </>
+            </div>
           ) : (
-            <>
+            <div key={`login-${mode}`} className="ip-anim-screen">
               {/* Inner Bordered Login Card with Overlapping Gradient Ribbon */}
               <div className="relative border border-[#bfdbfe] rounded-lg bg-white px-4 pt-7 pb-4 sm:px-5">
                 <div className="absolute -top-[18px] left-4 max-w-[88%] h-[36px] px-5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] shadow-sm flex items-center">
@@ -529,9 +572,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 {error && (
                   <div
                     role="alert"
-                    className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed"
+                    className="ip-anim-toast mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed space-y-2"
                   >
-                    {error}
+                    <div>{error}</div>
+                    {onRetrySession && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void onRetrySession()}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-rose-800 bg-white border border-rose-300 hover:bg-rose-100 rounded-md transition-colors disabled:opacity-60"
+                      >
+                        <span>{tx('Retry Session', 'পুনরায় চেষ্টা করুন')}</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -621,7 +674,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     </div>
 
                     {showResetHelp && (
-                      <div className="p-2.5 rounded-lg bg-[#f5f9ff] border border-[#dbeafe] text-xs text-slate-600 leading-relaxed">
+                      <div className="ip-anim-toast p-2.5 rounded-lg bg-[#f5f9ff] border border-[#dbeafe] text-xs text-slate-600 leading-relaxed">
                         {tx(
                           'Please contact your platform Super Admin or institute administrator to reset or reissue your portal credentials.',
                           'পাসওয়ার্ড রিসেট বা নতুন ইউজারনেম-পাসওয়ার্ড পেতে আপনার সুপার অ্যাডমিন অথবা প্রতিষ্ঠানের প্রশাসকের সাথে যোগাযোগ করুন।'
@@ -632,7 +685,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full min-h-[44px] py-2.5 px-4 rounded-lg bg-gradient-to-br from-[#2563eb] to-[#1e3a8a] hover:from-[#1d4ed8] hover:to-[#1e3a8a] disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2"
+                      className="w-full min-h-[44px] py-2.5 px-4 rounded-lg bg-gradient-to-br from-[#2563eb] to-[#1e3a8a] hover:from-[#1d4ed8] hover:to-[#1e3a8a] active:scale-[0.985] disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2"
                     >
                       <span>
                         {loading
@@ -668,7 +721,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <div className="flex justify-center pt-1">
                       <button
                         type="button"
-                        onClick={() => setMode('institute')}
+                        onClick={switchToInstituteLogin}
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#1e3a8a] transition-colors"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
@@ -698,7 +751,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       <span aria-hidden="true" className="text-slate-300">·</span>
                       <button
                         type="button"
-                        onClick={() => setMode('superadmin')}
+                        onClick={() => openLoginStep('superadmin')}
                         className="inline-flex items-center gap-1 text-slate-400 hover:text-[#1e3a8a] transition-colors focus-visible:outline-none focus-visible:underline"
                         title={tx('Admin access', 'অ্যাডমিন প্রবেশ')}
                       >
@@ -709,7 +762,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   )}
                 </div>
               </div>
-            </>
+            </div>
           )}
         </div>
       </main>

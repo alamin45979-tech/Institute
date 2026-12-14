@@ -676,7 +676,7 @@ export const HrAttendanceSuite: React.FC<HrAttendanceSuiteProps> = ({
 
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
+          className={`ip-anim-toast p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'

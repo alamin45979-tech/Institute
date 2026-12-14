@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getAccountLedger, saveAccountLedgerVouchers } from '../services/financeService';
 import {
   getPayrollSheet,
   getStaffAttendanceSheet,
@@ -23,6 +24,7 @@ import {
 } from '../services/hrService';
 import type {
   AcademicMasterPayload,
+  AccountVoucherRecord,
   AttendanceStatus,
   Institute,
   LeaveTypeItem,
@@ -469,6 +471,12 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
     );
   };
 
+  const staffById = useMemo(() => {
+    const map = new Map<string, StaffMemberRecord>();
+    for (const s of staff) map.set(s.id, s);
+    return map;
+  }, [staff]);
+
   const handleSavePayroll = async () => {
     if (!canEdit || entries.length === 0) return;
     setSaving(true);
@@ -477,6 +485,43 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
       const saved = await savePayrollSheet(institute.id, currentUid, payMonth, entries);
       setEntries(saved.entries);
       setPayrollSavedOnce(true);
+
+      // Non-fatal General Accounts auto-posting: sync paid salaries as Expense vouchers and remove reverted pending entries
+      try {
+        const accLedger = await getAccountLedger(institute.id, payMonth);
+        const prefix = `auto_pay_${payMonth}_`;
+        const nonPayrollVouchers = accLedger.vouchers.filter((v) => !v.id.startsWith(prefix));
+        const payrollVouchers: AccountVoucherRecord[] = saved.entries
+          .filter((e) => e.status === 'paid' && e.netPay > 0)
+          .map((e) => ({
+            id: `${prefix}${e.staffId}`,
+            voucherNo: `SAL-${payMonth.replace('-', '')}-${e.employeeCode}`,
+            date: e.paidDate || getTodayStr(),
+            voucherType: 'Expense',
+            subType: 'Payment',
+            accountHeadId: 'auto_staff_payroll',
+            accountHeadName: 'Staff Salary & Payroll',
+            paymentMode: e.paymentMethod,
+            toMode: '',
+            amount: e.netPay,
+            description: `${e.name} (${e.employeeCode}) · ${e.designation} · ${payMonth}`,
+            reference: `${e.employeeCode}/${payMonth}`,
+            createdByUid: currentUid,
+          }));
+
+        if (
+          payrollVouchers.length > 0 ||
+          accLedger.vouchers.some((v) => v.id.startsWith(prefix))
+        ) {
+          await saveAccountLedgerVouchers(institute.id, currentUid, payMonth, [
+            ...payrollVouchers,
+            ...nonPayrollVouchers,
+          ]);
+        }
+      } catch {
+        // Non-blocking if user lacks General Accounts permission
+      }
+
       setFeedback({ type: 'success', text: `Payroll sheet saved for ${payMonth}.` });
     } catch (err) {
       setFeedback({
@@ -552,7 +597,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
       <div className="space-y-5">
         {feedback && (
           <div
-            className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+            className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
               feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1053,9 +1098,10 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
   // hr-payroll mode
   return (
     <div className="space-y-5">
+      <div className={payslipEntry ? 'print:hidden space-y-5' : 'space-y-5'}>
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+          className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1070,7 +1116,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs text-slate-500">Total Net Payroll</div>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            ৳{payrollTotals.net.toLocaleString()}
+            ৳{payrollTotals.net.toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
             {entries.length} staff entries
@@ -1079,7 +1125,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs text-slate-500">Disbursed (Paid)</div>
           <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
-            ৳{payrollTotals.paid.toLocaleString()}
+            ৳{payrollTotals.paid.toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
             {payrollTotals.paidCount} / {entries.length} paid
@@ -1088,14 +1134,14 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs text-slate-500">Remaining Payable</div>
           <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
-            ৳{payrollTotals.pending.toLocaleString()}
+            ৳{payrollTotals.pending.toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">Pending salary payout</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs text-slate-500">Deductions Applied</div>
           <div className="text-2xl font-bold text-rose-700 mt-1 tabular-nums">
-            ৳{payrollTotals.deductions.toLocaleString()}
+            ৳{payrollTotals.deductions.toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             {payrollSavedOnce ? 'Saved sheet' : 'Unsaved draft'}
@@ -1195,16 +1241,27 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {entries.map((e) => (
+                {entries.map((e) => {
+                  const staffMeta = staffById.get(e.staffId);
+                  return (
                   <tr key={e.staffId} className="hover:bg-slate-50/60">
                     <td className="py-2.5 px-3">
                       <div className="font-semibold text-slate-900">{e.name}</div>
                       <div className="text-[11px] text-slate-500">
                         <span className="font-mono-num">{e.employeeCode}</span> · {e.designation}
                       </div>
+                      {(staffMeta?.bankAccountNo || staffMeta?.mobileBankingNo) && (
+                        <div className="text-[10px] text-slate-500 font-mono-num mt-0.5">
+                          {staffMeta.bankAccountNo
+                            ? `${staffMeta.bankName || 'Bank'}: ${staffMeta.bankAccountNo}`
+                            : ''}
+                          {staffMeta.bankAccountNo && staffMeta.mobileBankingNo ? ' · ' : ''}
+                          {staffMeta.mobileBankingNo ? `MFS: ${staffMeta.mobileBankingNo}` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono-num text-slate-700">
-                      ৳{(e.basicSalary + e.allowances).toLocaleString()}
+                      ৳{(e.basicSalary + e.allowances).toLocaleString('en-US')}
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       <input
@@ -1233,7 +1290,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       />
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
-                      ৳{e.netPay.toLocaleString()}
+                      ৳{e.netPay.toLocaleString('en-US')}
                     </td>
                     <td className="py-2.5 px-3">
                       <select
@@ -1280,18 +1337,22 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+      </div>
 
       {/* Printable Payslip Modal */}
-      {payslipEntry && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full shadow-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      {payslipEntry && (() => {
+        const slipStaff = staffById.get(payslipEntry.staffId);
+        return (
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0">
+          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full shadow-lg print:shadow-none overflow-hidden">
+            <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="text-sm font-bold text-slate-900">Employee Salary Payslip</div>
               <button
                 type="button"
@@ -1323,6 +1384,21 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                 <div>
                   Status: <strong className="capitalize text-slate-900">{payslipEntry.status}</strong>
                 </div>
+                {slipStaff?.bankAccountNo && (
+                  <div>
+                    Bank:{' '}
+                    <strong className="font-mono-num text-slate-900">
+                      {slipStaff.bankName ? `${slipStaff.bankName} · ` : ''}
+                      {slipStaff.bankAccountNo}
+                    </strong>
+                  </div>
+                )}
+                {slipStaff?.mobileBankingNo && (
+                  <div>
+                    MFS / Mobile Bank:{' '}
+                    <strong className="font-mono-num text-slate-900">{slipStaff.mobileBankingNo}</strong>
+                  </div>
+                )}
               </div>
 
               <table className="w-full border border-slate-200 text-xs">
@@ -1330,31 +1406,31 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                   <tr>
                     <td className="py-2 px-3 text-slate-600">Basic Salary</td>
                     <td className="py-2 px-3 text-right font-mono-num font-semibold">
-                      ৳{payslipEntry.basicSalary.toLocaleString()}
+                      ৳{payslipEntry.basicSalary.toLocaleString('en-US')}
                     </td>
                   </tr>
                   <tr>
                     <td className="py-2 px-3 text-slate-600">House Rent &amp; Allowances</td>
                     <td className="py-2 px-3 text-right font-mono-num font-semibold">
-                      ৳{payslipEntry.allowances.toLocaleString()}
+                      ৳{payslipEntry.allowances.toLocaleString('en-US')}
                     </td>
                   </tr>
                   <tr>
                     <td className="py-2 px-3 text-slate-600">Bonus / Festival Allowance</td>
                     <td className="py-2 px-3 text-right font-mono-num font-semibold text-emerald-700">
-                      + ৳{payslipEntry.bonus.toLocaleString()}
+                      + ৳{payslipEntry.bonus.toLocaleString('en-US')}
                     </td>
                   </tr>
                   <tr>
                     <td className="py-2 px-3 text-slate-600">Deductions / Advance</td>
                     <td className="py-2 px-3 text-right font-mono-num font-semibold text-rose-700">
-                      - ৳{payslipEntry.deductions.toLocaleString()}
+                      - ৳{payslipEntry.deductions.toLocaleString('en-US')}
                     </td>
                   </tr>
                   <tr className="bg-slate-50">
                     <td className="py-2.5 px-3 font-bold text-slate-900">Net Payable Amount</td>
                     <td className="py-2.5 px-3 text-right font-mono-num font-bold text-sm text-[#2563eb]">
-                      ৳{payslipEntry.netPay.toLocaleString()}
+                      ৳{payslipEntry.netPay.toLocaleString('en-US')}
                     </td>
                   </tr>
                 </tbody>
@@ -1365,7 +1441,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                 <span>{payslipEntry.paidDate ? `Paid on ${payslipEntry.paidDate}` : 'Pending Payout'}</span>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <div className="print:hidden flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -1378,7 +1454,8 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

@@ -26,6 +26,11 @@ import {
 import { useLanguage } from '../lib/i18n';
 import { createStaffPortalClaim } from '../services/portalService';
 import {
+  deletePublicLink,
+  getPublicLinkBySlug,
+  syncPublicLink,
+} from '../services/publicLinkService';
+import {
   getAdmissionRecord,
   saveAdmissionApplications,
   saveAdmissionConfig,
@@ -356,7 +361,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -449,6 +454,42 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
     const baseUrl =
       typeof window !== 'undefined' ? window.location.origin : 'https://portal.institute.edu';
 
+    const syncAdmLink = (item: AdmissionLinkItem) =>
+      syncPublicLink({
+        slug: item.slug,
+        kind: 'admission',
+        instituteId: institute.id,
+        instituteName: institute.name,
+        instituteNameBn: institute.nameBn,
+        instituteCode: institute.code,
+        instituteLogoDataUrl: institute.logoDataUrl,
+        title: item.title,
+        description: admissionConfig.notice,
+        academicYear: item.academicYear,
+        targetClass: item.targetClass,
+        applicationFee: admissionConfig.applicationFee,
+        availableClasses: admissionConfig.openClasses.length
+          ? admissionConfig.openClasses
+          : masterConfig.classes,
+        departments: masterConfig.departments,
+        shifts: masterConfig.shifts,
+        groups: masterConfig.groups,
+        active: item.active && admissionConfig.admissionOpen,
+        updatedByUid: currentUid,
+      });
+
+    // Auto-sync any previously created admission links if not yet published to /publicLinks
+    if (canEditAdmission && links.length > 0) {
+      links.forEach((l) => {
+        void getPublicLinkBySlug(l.slug)
+          .then((existing) => {
+            if (!existing) return syncAdmLink(l);
+            return undefined;
+          })
+          .catch(() => undefined);
+      });
+    }
+
     const handleAddLink = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!canEditAdmission || !linkTitle.trim()) return;
@@ -468,26 +509,36 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
         { ...admissionConfig, links: [item, ...links] },
         bn ? 'ভর্তি লিংক তৈরি হয়েছে।' : 'Admission link created.'
       );
+      await syncAdmLink(item).catch(() => undefined);
       setLinkTitle('');
     };
 
     const toggleLink = async (id: string) => {
       if (!canEditAdmission) return;
+      const updatedLinks = links.map((l) => (l.id === id ? { ...l, active: !l.active } : l));
+      const toggled = updatedLinks.find((l) => l.id === id);
       await persistAdmConfig(
         {
           ...admissionConfig,
-          links: links.map((l) => (l.id === id ? { ...l, active: !l.active } : l)),
+          links: updatedLinks,
         },
         bn ? 'লিংক স্ট্যাটাস আপডেট হয়েছে।' : 'Link status updated.'
       );
+      if (toggled) {
+        await syncAdmLink(toggled).catch(() => undefined);
+      }
     };
 
     const deleteLink = async (id: string) => {
       if (!canEditAdmission) return;
+      const removed = links.find((l) => l.id === id);
       await persistAdmConfig(
         { ...admissionConfig, links: links.filter((l) => l.id !== id) },
         bn ? 'লিংক মুছে ফেলা হয়েছে।' : 'Admission link deleted.'
       );
+      if (removed) {
+        await deletePublicLink(removed.slug).catch(() => undefined);
+      }
     };
 
     return (
@@ -521,7 +572,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -711,7 +762,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -924,7 +975,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -1003,7 +1054,17 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
   // ==================== 5. ADMISSION EXAM MARKS ====================
   if (mode === 'adm-exam-marks') {
+    const subjectMappings = admissionConfig.subjectMappings || [];
+    const findSubjectMapping = (cls: string, grp?: string): AdmissionSubjectMapItem | undefined => {
+      if (grp) {
+        const exact = subjectMappings.find((m) => m.className === cls && m.group === grp);
+        if (exact) return exact;
+      }
+      return subjectMappings.find((m) => m.className === cls);
+    };
+
     const filtered = applications.filter((a) => classFilter === 'ALL' || a.className === classFilter);
+    const activeClassMapping = classFilter !== 'ALL' ? findSubjectMapping(classFilter) : undefined;
 
     const handleSaveMarks = async () => {
       if (!canEditAdmission) return;
@@ -1011,10 +1072,12 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
         const d = marksDraft[a.id];
         if (!d) return a;
         const parsedMark = d.mark.trim() === '' ? undefined : Number(d.mark);
+        const subMap = findSubjectMapping(a.className, a.group);
+        const effectivePassMark = subMap?.passMarks ?? defaultPassMark;
         const examResult: 'Passed' | 'Failed' | 'Pending' =
           parsedMark === undefined || Number.isNaN(parsedMark)
             ? 'Pending'
-            : parsedMark >= defaultPassMark
+            : parsedMark >= effectivePassMark
               ? 'Passed'
               : 'Failed';
         return {
@@ -1029,7 +1092,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
       setBusy(true);
       setFeedback(null);
       try {
-        await saveAdmissionApplications(institute.id, admYear, currentUid, updated);
+        await saveAdmissionApplications(institute.id, currentUid, admYear, updated);
         setApplications(updated);
         setFeedback({
           type: 'ok',
@@ -1063,7 +1126,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={admYear}
               onChange={(e) => setAdmYear(e.target.value)}
@@ -1075,7 +1138,14 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
             </select>
             <select
               value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
+              onChange={(e) => {
+                const nextCls = e.target.value;
+                setClassFilter(nextCls);
+                if (nextCls !== 'ALL') {
+                  const mapped = findSubjectMapping(nextCls);
+                  if (mapped) setDefaultPassMark(mapped.passMarks);
+                }
+              }}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
             >
               <option value="ALL">{bn ? 'সকল শ্রেণি' : 'All Classes'}</option>
@@ -1089,7 +1159,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
               value={defaultPassMark}
               onChange={(e) => setDefaultPassMark(Number(e.target.value) || 0)}
               className="w-20 px-2 py-1.5 text-xs border border-slate-200 rounded-lg tabular-nums"
-              title="Pass mark threshold"
+              title={bn ? 'ডিফল্ট পাস নম্বর (ম্যাপিং না থাকলে প্রযোজ্য)' : 'Fallback pass mark when no subject mapping exists'}
             />
             <button
               type="button"
@@ -1103,9 +1173,23 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
           </div>
         </div>
 
+        {activeClassMapping && (
+          <div className="bg-blue-50/70 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+            <div>
+              <span className="font-semibold">
+                {bn ? `${classFilter} ভর্তি পরীক্ষার বিষয়সমূহ:` : `${classFilter} Admission Test Subjects:`}
+              </span>{' '}
+              <span>{activeClassMapping.subjects.join(', ')}</span>
+            </div>
+            <div className="font-mono-num text-[11px] font-semibold">
+              {bn ? 'পূর্ণমান' : 'Full'}: {activeClassMapping.fullMarks} · {bn ? 'পাস নম্বর' : 'Pass'}: {activeClassMapping.passMarks}
+            </div>
+          </div>
+        )}
+
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -1128,7 +1212,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                 <tr className="bg-[#eff6ff] text-[#1e40af] border-b border-slate-200">
                   <th className="px-3 py-2 text-left font-bold">Tracking ID</th>
                   <th className="px-3 py-2 text-left font-bold">{bn ? 'আবেদনকারী' : 'Applicant'}</th>
-                  <th className="px-3 py-2 text-left font-bold">{bn ? 'শ্রেণি' : 'Class'}</th>
+                  <th className="px-3 py-2 text-left font-bold">{bn ? 'শ্রেণি ও বিষয়' : 'Class & Subjects'}</th>
                   <th className="px-3 py-2 text-left font-bold">{bn ? 'নম্বর' : 'Mark'}</th>
                   <th className="px-3 py-2 text-left font-bold">{bn ? 'ফলাফল' : 'Result'}</th>
                   <th className="px-3 py-2 text-left font-bold">{bn ? 'ফি পেমেন্ট' : 'Payment'}</th>
@@ -1143,26 +1227,41 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                     paymentStatus: 'Unpaid' as const,
                     paymentRef: '',
                   };
+                  const subMap = findSubjectMapping(a.className, a.group);
+                  const effectiveFullMark = subMap?.fullMarks ?? 100;
+                  const effectivePassMark = subMap?.passMarks ?? defaultPassMark;
                   const num = d.mark.trim() === '' ? null : Number(d.mark);
                   const res =
                     num === null || Number.isNaN(num)
                       ? 'Pending'
-                      : num >= defaultPassMark
+                      : num >= effectivePassMark
                         ? 'Passed'
                         : 'Failed';
                   return (
                     <tr key={a.id}>
                       <td className="px-3 py-2 font-mono text-[11px]">{a.trackingId}</td>
                       <td className="px-3 py-2 font-semibold text-slate-900">{a.studentName}</td>
-                      <td className="px-3 py-2">{a.className}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-slate-800">
+                          {a.className}
+                          {a.group && a.group !== 'Common' ? ` (${a.group})` : ''}
+                        </div>
+                        {subMap && (
+                          <div className="text-[10px] text-slate-500 mt-0.5 max-w-[220px] truncate" title={subMap.subjects.join(', ')}>
+                            {subMap.subjects.join(', ')} · Pass {subMap.passMarks}/{subMap.fullMarks}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <input
                           type="number"
+                          min={0}
+                          max={effectiveFullMark}
                           value={d.mark}
                           onChange={(e) =>
                             setMarksDraft((p) => ({ ...p, [a.id]: { ...d, mark: e.target.value } }))
                           }
-                          placeholder="0-100"
+                          placeholder={`0-${effectiveFullMark}`}
                           className="w-20 px-2 py-1 border border-slate-200 rounded tabular-nums"
                         />
                       </td>
@@ -1289,11 +1388,11 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট প্রত্যাশিত' : 'Expected Fee'}</div>
-            <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">৳{grandExpected.toLocaleString()}</div>
+            <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">৳{grandExpected.toLocaleString('en-US')}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট আদায়' : 'Collected'}</div>
-            <div className="text-xl font-bold text-emerald-700 tabular-nums mt-1">৳{grandCollected.toLocaleString()}</div>
+            <div className="text-xl font-bold text-emerald-700 tabular-nums mt-1">৳{grandCollected.toLocaleString('en-US')}</div>
           </div>
         </div>
 
@@ -1322,12 +1421,12 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                     <td className="px-3 py-2 font-bold text-slate-900">{r.cls}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.total}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.paid}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">৳{r.expected.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">৳{r.expected.toLocaleString('en-US')}</td>
                     <td className="px-3 py-2 text-right tabular-nums font-bold text-emerald-700">
-                      ৳{r.collected.toLocaleString()}
+                      ৳{r.collected.toLocaleString('en-US')}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-amber-700">
-                      ৳{Math.max(0, r.expected - r.collected).toLocaleString()}
+                      ৳{Math.max(0, r.expected - r.collected).toLocaleString('en-US')}
                     </td>
                   </tr>
                 ))}
@@ -1499,7 +1598,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                     )}
                     {isCollection && (
                       <td className="px-3 py-2 text-right tabular-nums font-bold">
-                        ৳{(a.feePaid ?? classFeeLookup(a.className)).toLocaleString()}
+                        ৳{(a.feePaid ?? classFeeLookup(a.className)).toLocaleString('en-US')}
                       </td>
                     )}
                     <td className="px-3 py-2 capitalize font-semibold">
@@ -1772,13 +1871,13 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                   {bn ? 'নন-মাস্কিং এসএমএস ব্যালেন্স' : 'Non-Masking SMS Balance'}
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right tabular-nums">
-                  {(institute.smsBalanceNonMasking ?? 0).toLocaleString()} SMS
+                  {(institute.smsBalanceNonMasking ?? 0).toLocaleString('en-US')} SMS
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right tabular-nums">
                   ৳{Number(institute.smsRate || 0.35).toFixed(2)}/SMS
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right text-slate-600 tabular-nums">
-                  ৳{((institute.smsBalanceNonMasking ?? 0) * Number(institute.smsRate || 0.35)).toLocaleString()}
+                  ৳{((institute.smsBalanceNonMasking ?? 0) * Number(institute.smsRate || 0.35)).toLocaleString('en-US')}
                 </td>
               </tr>
               <tr>
@@ -1786,7 +1885,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                   {bn ? 'মাস্কিং এসএমএস ব্যালেন্স' : 'Masking SMS Balance'}
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right tabular-nums">
-                  {(institute.smsBalanceMasking ?? 0).toLocaleString()} SMS
+                  {(institute.smsBalanceMasking ?? 0).toLocaleString('en-US')} SMS
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right tabular-nums">
                   ৳{Number(institute.smsRate || 0.35).toFixed(2)}+/SMS
@@ -1800,7 +1899,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                   {bn ? 'মোট প্রিপেইড এসএমএস মূল্যমান' : 'Total Prepaid SMS Value'}
                 </td>
                 <td className="border border-slate-200 px-3 py-2.5 text-right tabular-nums text-[#1e40af] text-sm">
-                  ৳{smsValue.toLocaleString()}
+                  ৳{smsValue.toLocaleString('en-US')}
                 </td>
               </tr>
             </tbody>
@@ -1870,7 +1969,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
 
       {feedback && (
         <div
-          className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+          className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
             feedback.type === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-red-50 border-red-200 text-red-700'

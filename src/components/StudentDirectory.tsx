@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { promoteStudentsBatch, updateOrMoveStudent } from '../services/studentService';
+import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
   Institute,
@@ -24,6 +25,7 @@ interface StudentDirectoryProps {
   mode: 'stu-directory' | 'stu-promotion';
   institute: Institute;
   currentUid: string;
+  canEdit?: boolean;
   masterConfig: AcademicMasterPayload;
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
@@ -34,11 +36,13 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
   mode,
   institute,
   currentUid,
+  canEdit = true,
   masterConfig,
   students,
   onStudentsUpdated,
   onGoEnroll,
 }) => {
+  const { tx } = useLanguage();
   const [subTab, setSubTab] = useState<'list' | 'summary'>('list');
   const [search, setSearch] = useState('');
   const [yearFilter, setYearFilter] = useState<string>('ALL');
@@ -146,7 +150,32 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editTarget || !editForm) return;
+    if (!canEdit || !editTarget || !editForm) return;
+
+    if ((masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no') {
+      const cleanRoll = editForm.roll.trim();
+      const collision = students.find(
+        (s) =>
+          s.id !== editTarget.id &&
+          s.academicYear === editForm.academicYear &&
+          s.department === editForm.department &&
+          s.className === editForm.className &&
+          s.shift === editForm.shift &&
+          s.section === editForm.section &&
+          s.roll.trim() === cleanRoll
+      );
+      if (collision) {
+        setFeedback({
+          type: 'error',
+          text: tx(
+            `Roll "${cleanRoll}" is already assigned to ${collision.name} in ${editForm.className} (${editForm.section}).`,
+            `${editForm.className} (${editForm.section})-এ রোল "${cleanRoll}" ইতিমধ্যে ${collision.name}-এর জন্য ব্যবহৃত হয়েছে।`
+          ),
+        });
+        return;
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -159,11 +188,17 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
       onStudentsUpdated(allStudents, nextStats);
       setEditTarget(null);
       setEditForm(null);
-      setFeedback({ type: 'success', text: `Updated profile for ${editForm.name}.` });
+      setFeedback({
+        type: 'success',
+        text: tx(`Updated profile for ${editForm.name}.`, `${editForm.name}-এর প্রোফাইল আপডেট হয়েছে।`),
+      });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to update student.',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to update student.', 'শিক্ষার্থীর তথ্য আপডেট করা যায়নি।'),
       });
     } finally {
       setSaving(false);
@@ -171,6 +206,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
   };
 
   const toggleSelectAll = () => {
+    if (!canEdit) return;
     if (selectedIds.length === filtered.length) {
       setSelectedIds([]);
     } else {
@@ -179,15 +215,56 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
   };
 
   const toggleSelectOne = (id: string) => {
+    if (!canEdit) return;
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const handlePromoteSelected = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEdit) return;
     if (selectedIds.length === 0) {
-      setFeedback({ type: 'error', text: 'Select at least one student to promote or transfer.' });
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Select at least one student to promote or transfer.',
+          'শ্রেণি উত্তীর্ণ বা স্থানান্তরের জন্য অন্তত একজন শিক্ষার্থী নির্বাচন করুন।'
+        ),
+      });
       return;
     }
+
+    if ((masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no') {
+      const existingInTarget = new Set(
+        students
+          .filter(
+            (s) =>
+              !selectedIds.includes(s.id) &&
+              s.academicYear === targetYear &&
+              s.department === targetDept &&
+              s.className === targetClass &&
+              s.shift === targetShift &&
+              s.section === targetSection
+          )
+          .map((s) => s.roll.trim())
+      );
+      const batchRolls = new Set<string>();
+      for (const s of students) {
+        if (!selectedIds.includes(s.id)) continue;
+        const r = s.roll.trim();
+        if (existingInTarget.has(r) || batchRolls.has(r)) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Roll "${r}" collides in destination ${targetClass} (${targetSection}). Allow duplicate rolls or adjust rolls first.`,
+              `গন্তব্য শ্রেণি ${targetClass} (${targetSection})-এ রোল "${r}" ডুপ্লিকেট হচ্ছে।`
+            ),
+          });
+          return;
+        }
+        batchRolls.add(r);
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -209,12 +286,18 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
       setSelectedIds([]);
       setFeedback({
         type: 'success',
-        text: `Promoted ${selectedIds.length} student(s) to ${targetDept} · ${targetClass} (${targetYear}).`,
+        text: tx(
+          `Promoted ${selectedIds.length.toLocaleString('en-US')} student(s) to ${targetDept} · ${targetClass} (${targetYear}).`,
+          `${selectedIds.length.toLocaleString('en-US')} জন শিক্ষার্থীকে ${targetDept} · ${targetClass} (${targetYear})-এ উত্তীর্ণ করা হয়েছে।`
+        ),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to promote students.',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to promote students.', 'শিক্ষার্থীদের শ্রেণি উত্তীর্ণ করা যায়নি।'),
       });
     } finally {
       setSaving(false);
@@ -228,13 +311,19 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {mode === 'stu-promotion'
-              ? 'Student Promotion & Pushback'
-              : 'Student Directory & Summary Reports'}
+              ? tx('Student Promotion & Pushback', 'শিক্ষার্থী শ্রেণি উত্তীর্ণ ও স্থানান্তর')
+              : tx('Student Directory & Summary Reports', 'শিক্ষার্থী তালিকা ও সারসংক্ষেপ রিপোর্ট')}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {mode === 'stu-promotion'
-              ? 'Select students from the current roster and move them to the next academic year, class, or section.'
-              : 'Search, edit profiles, toggle active status, or inspect gender and religion summaries.'}
+              ? tx(
+                  'Select students from the current roster and move them to the next academic year, class, or section.',
+                  'বর্তমান তালিকা থেকে শিক্ষার্থী নির্বাচন করে পরবর্তী শিক্ষাবর্ষ, শ্রেণি বা শাখায় স্থানান্তর করুন।'
+                )
+              : tx(
+                  'Search, edit profiles, toggle active status, or inspect gender and religion summaries.',
+                  'শিক্ষার্থী খুঁজুন, প্রোফাইল সম্পাদনা করুন বা লিঙ্গ ও ধর্মভিত্তিক সারসংক্ষেপ দেখুন।'
+                )}
           </p>
         </div>
 
@@ -247,7 +336,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
+                <span>{tx('Export CSV', 'CSV এক্সপোর্ট')}</span>
               </button>
               <button
                 type="button"
@@ -255,16 +344,30 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Print</span>
+                <span>{tx('Print', 'প্রিন্ট')}</span>
               </button>
             </>
           )}
         </div>
       </div>
 
+      {!canEdit && (
+        <div className="px-4 py-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-800 text-xs font-medium">
+          {mode === 'stu-promotion'
+            ? tx(
+                'View-only access: Student promotion is disabled for your role.',
+                'শুধুমাত্র দেখার অনুমতি: আপনার রোলের জন্য শ্রেণি উত্তীর্ণ করা বন্ধ আছে।'
+              )
+            : tx(
+                'View-only access: Editing student profiles is disabled for your role.',
+                'শুধুমাত্র দেখার অনুমতি: আপনার রোলের জন্য শিক্ষার্থীর তথ্য পরিবর্তন বন্ধ আছে।'
+              )}
+        </div>
+      )}
+
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
+          className={`ip-anim-toast p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -284,7 +387,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
               subTab === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Student List ({filtered.length})
+            {tx('Student List', 'শিক্ষার্থী তালিকা')} ({filtered.length.toLocaleString('en-US')})
           </button>
           <button
             type="button"
@@ -293,7 +396,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
               subTab === 'summary' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Gender & Religion Summary
+            {tx('Gender & Religion Summary', 'লিঙ্গ ও ধর্মভিত্তিক সারসংক্ষেপ')}
           </button>
         </div>
       )}
@@ -306,7 +409,10 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, ID, roll, or mobile..."
+            placeholder={tx(
+              'Search name, ID, roll, or mobile...',
+              'নাম, আইডি, রোল বা মোবাইল নম্বর দিয়ে খুঁজুন...'
+            )}
             className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg"
           />
         </div>
@@ -315,7 +421,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
           onChange={(e) => setYearFilter(e.target.value)}
           className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
         >
-          <option value="ALL">All Years</option>
+          <option value="ALL">{tx('All Years', 'সকল শিক্ষাবর্ষ')}</option>
           {masterConfig.academicYears.map((y) => (
             <option key={y} value={y}>
               {y}
@@ -327,7 +433,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
           onChange={(e) => setDeptFilter(e.target.value)}
           className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
         >
-          <option value="ALL">All Departments</option>
+          <option value="ALL">{tx('All Departments', 'সকল বিভাগ')}</option>
           {masterConfig.departments.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -339,7 +445,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
           onChange={(e) => setClassFilter(e.target.value)}
           className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
         >
-          <option value="ALL">All Classes</option>
+          <option value="ALL">{tx('All Classes', 'সকল শ্রেণি')}</option>
           {masterConfig.classes.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -352,7 +458,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
             onChange={(e) => setSectionFilter(e.target.value)}
             className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
           >
-            <option value="ALL">Sec: All</option>
+            <option value="ALL">{tx('Sec: All', 'শাখা: সব')}</option>
             {masterConfig.sections.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -364,9 +470,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'active' | 'inactive')}
             className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
           >
-            <option value="ALL">All</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="ALL">{tx('All', 'সব')}</option>
+            <option value="active">{tx('Active', 'সক্রিয়')}</option>
+            <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
           </select>
         </div>
       </div>
@@ -374,30 +480,38 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
       {students.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-lg mx-auto">
           <Users className="w-8 h-8 text-[#2563eb] mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-slate-900">No students enrolled yet</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {tx('No students enrolled yet', 'এখনো কোনো শিক্ষার্থী ভর্তি হয়নি')}
+          </h3>
           <p className="text-xs text-slate-500 mt-1 mb-4">
-            Start by admitting students manually or uploading a CSV roster.
+            {tx(
+              'Start by admitting students manually or uploading a CSV roster.',
+              'ম্যানুয়ালি বা CSV ফাইল আপলোড করে শিক্ষার্থী ভর্তি শুরু করুন।'
+            )}
           </p>
-          <button
-            type="button"
-            onClick={onGoEnroll}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
-          >
-            Go to Student Enrollment
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onGoEnroll}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+            >
+              {tx('Go to Student Enrollment', 'শিক্ষার্থী ভর্তিতে যান')}
+            </button>
+          )}
         </div>
       ) : (
         <>
-          {mode === 'stu-promotion' && (
+          {mode === 'stu-promotion' && canEdit && (
             <form
               onSubmit={handlePromoteSelected}
               className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <ArrowRightLeft className="w-4 h-4 text-[#2563eb]" />
                   <h2 className="text-sm font-bold text-slate-900">
-                    Target Class for Promotion ({selectedIds.length} selected)
+                    {tx('Target Class for Promotion', 'উত্তীর্ণের লক্ষ্য শ্রেণি')} (
+                    {selectedIds.length.toLocaleString('en-US')} {tx('selected', 'নির্বাচিত')})
                   </h2>
                 </div>
                 <button
@@ -405,7 +519,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   disabled={saving || selectedIds.length === 0}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 rounded-lg"
                 >
-                  {saving ? 'Promoting...' : `Promote Selected (${selectedIds.length})`}
+                  {saving
+                    ? tx('Promoting...', 'উত্তীর্ণ করা হচ্ছে...')
+                    : `${tx('Promote Selected', 'নির্বাচিতদের উত্তীর্ণ করুন')} (${selectedIds.length.toLocaleString('en-US')})`}
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
@@ -416,7 +532,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 >
                   {masterConfig.academicYears.map((y) => (
                     <option key={y} value={y}>
-                      Year: {y}
+                      {tx('Year', 'সাল')}: {y}
                     </option>
                   ))}
                 </select>
@@ -471,7 +587,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 >
                   {masterConfig.sections.map((sec) => (
                     <option key={sec} value={sec}>
-                      Sec {sec}
+                      {tx('Sec', 'শাখা')} {sec}
                     </option>
                   ))}
                 </select>
@@ -496,15 +612,15 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-3 px-4">Department</th>
-                      <th className="py-3 px-4">Class / Year</th>
-                      <th className="py-3 px-4 text-right">Total</th>
-                      <th className="py-3 px-4 text-right">Active</th>
-                      <th className="py-3 px-4 text-right">Male</th>
-                      <th className="py-3 px-4 text-right">Female</th>
-                      <th className="py-3 px-4 text-right">Islam</th>
-                      <th className="py-3 px-4 text-right">Hinduism</th>
-                      <th className="py-3 px-4 text-right">Other</th>
+                      <th className="py-3 px-4">{tx('Department', 'বিভাগ')}</th>
+                      <th className="py-3 px-4">{tx('Class / Year', 'শ্রেণি / বর্ষ')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Total', 'মোট')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Active', 'সক্রিয়')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Male', 'ছাত্র')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Female', 'ছাত্রী')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Islam', 'ইসলাম')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Hinduism', 'হিন্দু')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Other', 'অন্যান্য')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -512,13 +628,27 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                       <tr key={i}>
                         <td className="py-3 px-4 font-semibold text-slate-900">{r.department}</td>
                         <td className="py-3 px-4 text-slate-800">{r.className}</td>
-                        <td className="py-3 px-4 text-right font-mono-num font-bold">{r.total}</td>
-                        <td className="py-3 px-4 text-right font-mono-num text-emerald-700">{r.active}</td>
-                        <td className="py-3 px-4 text-right font-mono-num">{r.male}</td>
-                        <td className="py-3 px-4 text-right font-mono-num">{r.female}</td>
-                        <td className="py-3 px-4 text-right font-mono-num">{r.islam}</td>
-                        <td className="py-3 px-4 text-right font-mono-num">{r.hinduism}</td>
-                        <td className="py-3 px-4 text-right font-mono-num">{r.otherReligion}</td>
+                        <td className="py-3 px-4 text-right font-mono-num font-bold">
+                          {r.total.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num text-emerald-700">
+                          {r.active.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num">
+                          {r.male.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num">
+                          {r.female.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num">
+                          {r.islam.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num">
+                          {r.hinduism.toLocaleString('en-US')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-num">
+                          {r.otherReligion.toLocaleString('en-US')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -531,7 +661,7 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      {mode === 'stu-promotion' && (
+                      {mode === 'stu-promotion' && canEdit && (
                         <th className="py-3 px-4 w-10">
                           <input
                             type="checkbox"
@@ -541,20 +671,22 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                           />
                         </th>
                       )}
-                      <th className="py-3 px-4">Student ID</th>
-                      <th className="py-3 px-4">Roll</th>
-                      <th className="py-3 px-4">Name</th>
-                      <th className="py-3 px-4">Academic Info</th>
-                      <th className="py-3 px-4">Gender / Religion</th>
-                      <th className="py-3 px-4">Guardian & Mobile</th>
-                      <th className="py-3 px-4">Status</th>
-                      {mode === 'stu-directory' && <th className="py-3 px-4 text-right">Edit</th>}
+                      <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                      <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
+                      <th className="py-3 px-4">{tx('Name', 'নাম')}</th>
+                      <th className="py-3 px-4">{tx('Academic Info', 'একাডেমিক তথ্য')}</th>
+                      <th className="py-3 px-4">{tx('Gender / Religion', 'লিঙ্গ / ধর্ম')}</th>
+                      <th className="py-3 px-4">{tx('Guardian & Mobile', 'অভিভাবক ও মোবাইল')}</th>
+                      <th className="py-3 px-4">{tx('Status', 'অবস্থা')}</th>
+                      {mode === 'stu-directory' && canEdit && (
+                        <th className="py-3 px-4 text-right">{tx('Edit', 'সম্পাদনা')}</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {filtered.map((s) => (
                       <tr key={s.id} className="hover:bg-slate-50">
-                        {mode === 'stu-promotion' && (
+                        {mode === 'stu-promotion' && canEdit && (
                           <td className="py-3 px-4">
                             <input
                               type="checkbox"
@@ -592,10 +724,10 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                               s.status === 'active' ? 'text-emerald-700' : 'text-slate-400'
                             }
                           >
-                            {s.status === 'active' ? 'Active' : 'Inactive'}
+                            {s.status === 'active' ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
                           </span>
                         </td>
-                        {mode === 'stu-directory' && (
+                        {mode === 'stu-directory' && canEdit && (
                           <td className="py-3 px-4 text-right">
                             <button
                               type="button"
@@ -614,7 +746,10 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     {filtered.length === 0 && (
                       <tr>
                         <td colSpan={9} className="py-8 text-center text-slate-500">
-                          No students match the selected filters.
+                          {tx(
+                            'No students match the selected filters.',
+                            'নির্বাচিত ফিল্টারের সাথে কোনো শিক্ষার্থী মেলেনি।'
+                          )}
                         </td>
                       </tr>
                     )}
@@ -627,12 +762,14 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
       )}
 
       {/* Edit Student Modal */}
-      {editTarget && editForm && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6">
+      {canEdit && editTarget && editForm && (
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Edit Student Profile</h2>
+                <h2 className="text-base font-bold text-slate-900">
+                  {tx('Edit Student Profile', 'শিক্ষার্থীর প্রোফাইল সম্পাদনা')}
+                </h2>
                 <p className="text-xs text-slate-500 font-mono-num">{editForm.studentCode}</p>
               </div>
               <button
@@ -650,7 +787,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
             <form onSubmit={handleSaveEdit} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Student Name</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Student Name', 'শিক্ষার্থীর নাম')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -660,7 +799,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Roll</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Roll', 'রোল')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -673,7 +814,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Department', 'বিভাগ')}
+                  </label>
                   <select
                     value={editForm.department}
                     onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
@@ -687,7 +830,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Class</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Class', 'শ্রেণি')}
+                  </label>
                   <select
                     value={editForm.className}
                     onChange={(e) => setEditForm({ ...editForm, className: e.target.value })}
@@ -701,7 +846,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Section</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Section', 'শাখা')}
+                  </label>
                   <select
                     value={editForm.section}
                     onChange={(e) => setEditForm({ ...editForm, section: e.target.value })}
@@ -715,7 +862,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Gender</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Gender', 'লিঙ্গ')}
+                  </label>
                   <select
                     value={editForm.gender}
                     onChange={(e) =>
@@ -723,13 +872,15 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     }
                     className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
+                    <option value="Male">{tx('Male', 'ছাত্র')}</option>
+                    <option value="Female">{tx('Female', 'ছাত্রী')}</option>
+                    <option value="Other">{tx('Other', 'অন্যান্য')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Religion</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Religion', 'ধর্ম')}
+                  </label>
                   <select
                     value={editForm.religion}
                     onChange={(e) =>
@@ -737,15 +888,17 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     }
                     className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="Islam">Islam</option>
-                    <option value="Hinduism">Hinduism</option>
-                    <option value="Christianity">Christianity</option>
-                    <option value="Buddhism">Buddhism</option>
-                    <option value="Other">Other</option>
+                    <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
+                    <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
+                    <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
+                    <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
+                    <option value="Other">{tx('Other', 'অন্যান্য')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Category</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Category', 'ক্যাটাগরি')}
+                  </label>
                   <select
                     value={editForm.category}
                     onChange={(e) =>
@@ -753,17 +906,19 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     }
                     className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="General">General</option>
-                    <option value="Scholarship">Scholarship</option>
-                    <option value="Special">Special</option>
-                    <option value="Residential">Residential</option>
+                    <option value="General">{tx('General', 'সাধারণ')}</option>
+                    <option value="Scholarship">{tx('Scholarship', 'বৃত্তিপ্রাপ্ত')}</option>
+                    <option value="Special">{tx('Special', 'বিশেষ')}</option>
+                    <option value="Residential">{tx('Residential', 'আবাসিক')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Guardian Name</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Guardian Name', 'অভিভাবকের নাম')}
+                  </label>
                   <input
                     type="text"
                     value={editForm.guardianName}
@@ -772,7 +927,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Guardian Phone</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Guardian Phone', 'অভিভাবকের মোবাইল')}
+                  </label>
                   <input
                     type="text"
                     value={editForm.guardianPhone}
@@ -781,7 +938,9 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Status', 'অবস্থা')}
+                  </label>
                   <select
                     value={editForm.status}
                     onChange={(e) =>
@@ -789,8 +948,8 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     }
                     className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive (TC/Drop)</option>
+                    <option value="active">{tx('Active', 'সক্রিয়')}</option>
+                    <option value="inactive">{tx('Inactive (TC/Drop)', 'নিষ্ক্রিয় (TC/ড্রপ)')}</option>
                   </select>
                 </div>
               </div>
@@ -804,14 +963,14 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   }}
                   className="px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 rounded-lg"
                 >
-                  Cancel
+                  {tx('Cancel', 'বাতিল')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
                 >
-                  {saving ? 'Saving...' : 'Save Changes'}
+                  {saving ? tx('Saving...', 'সংরক্ষণ হচ্ছে...') : tx('Save Changes', 'পরিবর্তন সংরক্ষণ')}
                 </button>
               </div>
             </form>

@@ -1347,6 +1347,196 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PublicLink": {
+      "title": "Public Payment and Admission Link",
+      "description": "Publicly accessible metadata for ?pay= and ?admission= shareable URLs.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["admission", "open_payment"]
+        },
+        "instituteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "instituteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "instituteNameBn": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "instituteCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "instituteLogoDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "academicYear": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "targetClass": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "defaultAmount": {
+          "type": "number"
+        },
+        "allowCustomAmount": {
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "applicationFee": {
+          "type": "number"
+        },
+        "availableClasses": {
+          "type": "array"
+        },
+        "departments": {
+          "type": "array"
+        },
+        "shifts": {
+          "type": "array"
+        },
+        "groups": {
+          "type": "array"
+        },
+        "feeItems": {
+          "type": "array"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "slug",
+        "kind",
+        "instituteId",
+        "instituteName",
+        "instituteCode",
+        "title",
+        "active",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicSubmission": {
+      "title": "Public Link Submission",
+      "description": "Online admission application or open payment reference submitted by a public visitor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "instituteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "linkSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "linkTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["admission", "open_payment"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "imported", "rejected"]
+        },
+        "submittedAt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "submitterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "payload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "instituteId",
+        "linkSlug",
+        "linkTitle",
+        "kind",
+        "status",
+        "submittedAt",
+        "submitterUid",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1429,6 +1619,14 @@
     "/adminCredentialVault/{instituteId}": {
       "schema": { "$ref": "#/entities/AdminCredentialVault" },
       "description": "Super-Admin-only vault storing current issued portal credentials per institute."
+    },
+    "/publicLinks/{slug}": {
+      "schema": { "$ref": "#/entities/PublicLink" },
+      "description": "Publicly readable metadata for shareable open payment and online admission links."
+    },
+    "/institutes/{instituteId}/publicSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PublicSubmission" },
+      "description": "Online admission applications and open payment references submitted via public links."
     }
   }
 }

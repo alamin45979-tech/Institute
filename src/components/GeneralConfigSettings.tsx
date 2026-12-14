@@ -2,11 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Info, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { createDefaultGeneralConfiguration } from '../lib/defaults';
 import { useLanguage } from '../lib/i18n';
+import { getFeeConfig } from '../services/financeService';
 import { saveAcademicConfig } from '../services/portalService';
-import type { AcademicMasterPayload, GeneralConfigurationPayload } from '../types/portal';
+import { syncPublicLink } from '../services/publicLinkService';
+import type {
+  AcademicMasterPayload,
+  FeeConfigPayload,
+  GeneralConfigurationPayload,
+  Institute,
+} from '../types/portal';
 
 interface GeneralConfigSettingsProps {
   instituteId: string;
+  institute?: Institute;
+  feeConfig?: FeeConfigPayload | null;
   currentUid: string;
   canEdit: boolean;
   masterConfig: AcademicMasterPayload;
@@ -23,6 +32,8 @@ const FEE_MIGRATION_RULES_BN: string[] = [
 
 export const GeneralConfigSettings: React.FC<GeneralConfigSettingsProps> = ({
   instituteId,
+  institute,
+  feeConfig,
   currentUid,
   canEdit,
   masterConfig,
@@ -68,6 +79,50 @@ export const GeneralConfigSettings: React.FC<GeneralConfigSettingsProps> = ({
       };
       await saveAcademicConfig(instituteId, 'master', currentUid, updatedMaster);
       onMasterUpdated(updatedMaster);
+
+      // Sync public Open Payment links with enableFeesPaymentByWeb state (non-blocking)
+      try {
+        const resolvedFeeConfig =
+          feeConfig ||
+          (await getFeeConfig(instituteId, institute?.instituteType || 'School').catch(() => null));
+        const links = resolvedFeeConfig?.openPaymentLinks || [];
+        const fees = resolvedFeeConfig?.openPaymentFees || [];
+        if (institute && links.length > 0) {
+          const webEnabled = form.enableFeesPaymentByWeb !== 'no';
+          await Promise.all(
+            links.map((link) =>
+              syncPublicLink({
+                slug: link.slug,
+                kind: 'open_payment',
+                instituteId: institute.id,
+                instituteName: institute.name,
+                instituteNameBn: institute.nameBn,
+                instituteCode: institute.code,
+                instituteLogoDataUrl: institute.logoDataUrl,
+                title: link.title,
+                description: link.description,
+                category: link.category,
+                defaultAmount: link.defaultAmount,
+                allowCustomAmount: link.allowCustomAmount,
+                expiresAt: link.expiresAt,
+                feeItems: fees
+                  .filter((f) => f.linkId === link.id && f.active)
+                  .map((f) => ({
+                    id: f.id,
+                    feeName: f.feeName,
+                    amount: Number(f.amount || 0),
+                    mandatory: Boolean(f.mandatory),
+                  })),
+                active: link.active && webEnabled,
+                updatedByUid: currentUid,
+              }).catch(() => undefined)
+            )
+          );
+        }
+      } catch {
+        // Non-fatal public link sync
+      }
+
       onToast(
         'success',
         tx(

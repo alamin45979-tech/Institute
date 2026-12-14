@@ -16,6 +16,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  listPublicSubmissions,
+  updatePublicSubmissionStatus,
+} from '../services/publicLinkService';
+import {
   approveAndEnrollApplicant,
   countSmsParts,
   dispatchSmsCampaign,
@@ -31,6 +35,7 @@ import type {
   AdmissionConfigPayload,
   Institute,
   InstituteStats,
+  PublicSubmissionDoc,
   SmsConfigPayload,
   SmsLogEntry,
   StaffMemberRecord,
@@ -78,12 +83,21 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 }) => {
   const activeYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
 
+  const defaultChannel =
+    masterConfig.generalConfig?.defaultSmsType === 'Masking' ? 'masking' : 'non-masking';
+
   // ==================== SMS STATES ====================
   const [smsTab, setSmsTab] = useState<'compose' | 'templates'>(initialSmsTab || 'compose');
-  const [channel, setChannel] = useState<'non-masking' | 'masking'>('non-masking');
+  const [channel, setChannel] = useState<'non-masking' | 'masking'>(defaultChannel);
   const [audienceType, setAudienceType] = useState<
     'all-students' | 'class-section' | 'all-staff' | 'manual'
   >(initialAudienceType || 'all-students');
+
+  useEffect(() => {
+    setChannel(
+      masterConfig.generalConfig?.defaultSmsType === 'Masking' ? 'masking' : 'non-masking'
+    );
+  }, [masterConfig.generalConfig?.defaultSmsType]);
 
   useEffect(() => {
     if (initialSmsTab) setSmsTab(initialSmsTab);
@@ -142,6 +156,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [pendingPublicAdmissions, setPendingPublicAdmissions] = useState<PublicSubmissionDoc[]>([]);
 
   useEffect(() => {
     if (mode === 'msg-sms') {
@@ -164,12 +179,21 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
     let cancelled = false;
     setLoadingApps(true);
-    getAdmissionRecord(institute.id, admYear)
-      .then((docData) => {
-        if (!cancelled) setApplications(docData.applications || []);
+    Promise.all([
+      getAdmissionRecord(institute.id, admYear),
+      listPublicSubmissions(institute.id, 'admission').catch(() => [] as PublicSubmissionDoc[]),
+    ])
+      .then(([docData, pubSubs]) => {
+        if (!cancelled) {
+          setApplications(docData.applications || []);
+          setPendingPublicAdmissions(pubSubs.filter((s) => s.status === 'new'));
+        }
       })
       .catch(() => {
-        if (!cancelled) setApplications([]);
+        if (!cancelled) {
+          setApplications([]);
+          setPendingPublicAdmissions([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingApps(false);
@@ -507,6 +531,83 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
     }
   };
 
+  const handleImportPublicAdmission = async (sub: PublicSubmissionDoc) => {
+    if (!canEdit) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const targetYear = String(sub.payload.academicYear || admYear);
+      const targetRecord =
+        targetYear === admYear
+          ? applications
+          : (await getAdmissionRecord(institute.id, targetYear)).applications || [];
+      const seq = String(targetRecord.length + 1).padStart(4, '0');
+      const trackingId = `ADM-${targetYear}-${seq}`;
+      const genderVal = String(sub.payload.gender || 'Male');
+      const religionVal = String(sub.payload.religion || 'Islam');
+      const newApp: AdmissionApplication = {
+        id: `adm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        trackingId,
+        appliedDate: sub.submittedAt.slice(0, 10) || new Date().toISOString().slice(0, 10),
+        academicYear: targetYear,
+        department: String(sub.payload.department || masterConfig.departments[0] || 'General'),
+        className: String(sub.payload.className || masterConfig.classes[0] || ''),
+        shift: String(sub.payload.shift || masterConfig.shifts[0] || 'Day'),
+        group: String(sub.payload.group || masterConfig.groups[0] || 'Common'),
+        studentName: String(sub.payload.studentName || 'Applicant'),
+        gender: (genderVal === 'Female' || genderVal === 'Other' ? genderVal : 'Male') as StudentGender,
+        religion: (
+          ['Islam', 'Hinduism', 'Christianity', 'Buddhism', 'Other'].includes(religionVal)
+            ? religionVal
+            : 'Islam'
+        ) as StudentReligion,
+        dateOfBirth: String(sub.payload.dateOfBirth || '2012-01-01'),
+        guardianName: String(sub.payload.guardianName || ''),
+        guardianPhone: String(sub.payload.guardianPhone || ''),
+        previousSchool: String(sub.payload.previousSchool || 'N/A'),
+        address: String(sub.payload.address || institute.address),
+        status: 'pending',
+        enrolledStudentCode: '',
+        paymentRef: String(sub.payload.paymentRef || ''),
+      };
+      const nextApps = [newApp, ...targetRecord];
+      await saveAdmissionApplications(institute.id, currentUid, targetYear, nextApps);
+      await updatePublicSubmissionStatus(institute.id, sub.id, 'imported');
+      if (targetYear === admYear) {
+        setApplications(nextApps);
+      }
+      setPendingPublicAdmissions((prev) => prev.filter((x) => x.id !== sub.id));
+      setFeedback({
+        type: 'ok',
+        text: `Imported ${newApp.studentName} as ${trackingId} into the review queue.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to import public submission.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectPublicAdmission = async (subId: string) => {
+    if (!canEdit) return;
+    setBusy(true);
+    try {
+      await updatePublicSubmissionStatus(institute.id, subId, 'rejected');
+      setPendingPublicAdmissions((prev) => prev.filter((x) => x.id !== subId));
+      setFeedback({ type: 'ok', text: 'Online admission submission dismissed.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to dismiss submission.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveAdmSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit) return;
@@ -596,7 +697,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
         {feedback && (
           <div
-            className={`p-3.5 rounded-xl border text-xs ${
+            className={`ip-anim-toast p-3.5 rounded-xl border text-xs ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1069,7 +1170,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
       {feedback && (
         <div
-          className={`print:hidden p-3.5 rounded-xl border text-xs ${
+          className={`ip-anim-toast print:hidden p-3.5 rounded-xl border text-xs ${
             feedback.type === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1081,6 +1182,60 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
       {admTab === 'queue' ? (
         <div className="print:hidden space-y-5">
+          {pendingPublicAdmissions.length > 0 && (
+            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#1e3a8a]">
+                  New Public Online Submissions ({pendingPublicAdmissions.length})
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Submitted via your public ?admission=... link. Import to move into the Admission Queue.
+                </p>
+              </div>
+              <div className="space-y-2">
+                {pendingPublicAdmissions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="bg-white border border-blue-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        {String(sub.payload.studentName || '')} ·{' '}
+                        <span className="text-[#2563eb]">{String(sub.payload.className || '')}</span>{' '}
+                        ({String(sub.payload.academicYear || '')})
+                      </div>
+                      <div className="text-slate-600 mt-0.5">
+                        Guardian: {String(sub.payload.guardianName || '')} ·{' '}
+                        <span className="font-mono-num">{String(sub.payload.guardianPhone || '')}</span>
+                        {sub.payload.paymentRef ? ` · Trx: ${String(sub.payload.paymentRef)}` : ''}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleImportPublicAdmission(sub)}
+                          className="px-3 py-1.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold disabled:opacity-50"
+                        >
+                          Import to Queue
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRejectPublicAdmission(sub.id)}
+                          className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold disabled:opacity-50"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Summary KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -1435,6 +1590,33 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
             </div>
           </div>
 
+          {(() => {
+            const mappedSubjects = (admissionConfig.subjectMappings || []).filter(
+              (m) =>
+                m.className === appClass &&
+                (m.group === appGroup || m.group === 'Common')
+            );
+            if (mappedSubjects.length === 0) return null;
+            return (
+              <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+                <div className="text-[11px] font-bold text-[#1e3a8a]">
+                  Admission Test Subjects for {appClass} ({appGroup})
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {mappedSubjects.map((s) => (
+                    <span
+                      key={s.id}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[11px] text-slate-800"
+                    >
+                      <strong>{s.subjects.join(', ')}</strong>
+                      {s.group ? ` (${s.group})` : ''} · Full {s.fullMarks} / Pass {s.passMarks}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
           <button
             type="submit"
             disabled={busy}
@@ -1566,8 +1748,8 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
       {/* Printable Applicant Slip Modal */}
       {slipModalApp && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-300 rounded-xl max-w-lg w-full p-6 space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-300 rounded-xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">{institute.name}</h3>

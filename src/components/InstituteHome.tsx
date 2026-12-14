@@ -294,7 +294,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
               {tx('SMS Balance (Masking)', 'এসএমএস ব্যালেন্স (মাস্কিং)')}
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
-              {institute.smsBalanceMasking.toLocaleString(undefined, {
+              {institute.smsBalanceMasking.toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}
@@ -319,7 +319,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                 {tx('SMS Balance (Non-masking)', 'এসএমএস ব্যালেন্স (নন-মাস্কিং)')}
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
-                {institute.smsBalanceNonMasking.toLocaleString(undefined, {
+                {institute.smsBalanceNonMasking.toLocaleString('en-US', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}

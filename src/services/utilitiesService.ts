@@ -319,16 +319,30 @@ export async function approveAndEnrollApplicant(input: {
   }
 
   const { students: existingAll } = await loadAllStudents(input.institute.id);
-  const sameClassCount = existingAll.filter(
+  const targetShift = target.shift || 'Day';
+  const targetSection = input.defaultSection || 'A';
+  const sameScopeStudents = existingAll.filter(
     (s) =>
       s.academicYear === target.academicYear &&
       s.department === target.department &&
-      s.className === target.className
-  ).length;
+      s.className === target.className &&
+      s.shift === targetShift &&
+      s.section === targetSection
+  );
+  const usedRolls = new Set(sameScopeStudents.map((s) => s.roll.trim()));
+  let rollCandidate = sameScopeStudents.length + 1;
+  while (usedRolls.has(String(rollCandidate))) {
+    rollCandidate += 1;
+  }
+  const nextRoll = String(rollCandidate);
 
-  const nextRoll = String(sameClassCount + 1);
-  const seq = String(existingAll.length + 1).padStart(4, '0');
-  const studentCode = `${input.institute.code}-${target.academicYear.slice(-2)}-${seq}`;
+  const usedCodes = new Set(existingAll.map((s) => s.studentCode.trim()));
+  let codeSeq = existingAll.length + 1;
+  let studentCode = `${input.institute.code}-${target.academicYear.slice(-2)}-${String(codeSeq).padStart(4, '0')}`;
+  while (usedCodes.has(studentCode)) {
+    codeSeq += 1;
+    studentCode = `${input.institute.code}-${target.academicYear.slice(-2)}-${String(codeSeq).padStart(4, '0')}`;
+  }
   const today = new Date().toISOString().slice(0, 10);
 
   const newStudent: StudentRecord = {

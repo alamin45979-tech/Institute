@@ -517,7 +517,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
       <div className="space-y-5">
         {feedback && (
           <div
-            className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+            className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
               feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -885,7 +885,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
     <div className="space-y-5">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+          className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -914,7 +914,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs text-slate-500">Monthly Gross Payroll</div>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            ৳{metrics.monthlyPayroll.toLocaleString()}
+            ৳{metrics.monthlyPayroll.toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">Active basic + allowance</div>
         </div>
@@ -1093,10 +1093,10 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono-num">
                       <div className="font-semibold text-slate-900">
-                        ৳{(rec.basicSalary + rec.allowances).toLocaleString()}
+                        ৳{(rec.basicSalary + rec.allowances).toLocaleString('en-US')}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        Basic ৳{rec.basicSalary.toLocaleString()}
+                        Basic ৳{rec.basicSalary.toLocaleString('en-US')}
                       </div>
                     </td>
                     <td className="py-2.5 px-4">
@@ -1133,8 +1133,8 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
 
       {/* Add / Edit Staff Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-lg">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-lg">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
               <h2 className="text-sm font-bold text-slate-900">
                 {editingId ? 'Edit Staff Member' : 'Enroll New Teacher / Staff'}

@@ -1333,7 +1333,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -1559,7 +1559,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -1751,7 +1751,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               {bn ? 'নন-মাস্কিং ব্যালেন্স' : 'Non-Masking Balance'}
             </div>
             <div className="text-2xl font-bold text-[#1e40af] tabular-nums mt-1">
-              {(institute.smsBalanceNonMasking ?? 0).toLocaleString()} SMS
+              {(institute.smsBalanceNonMasking ?? 0).toLocaleString('en-US')} SMS
             </div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -1759,7 +1759,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               {bn ? 'মাস্কিং ব্যালেন্স' : 'Masking Balance'}
             </div>
             <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
-              {(institute.smsBalanceMasking ?? 0).toLocaleString()} SMS
+              {(institute.smsBalanceMasking ?? 0).toLocaleString('en-US')} SMS
             </div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -1774,7 +1774,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
 
         {feedback && (
           <div
-            className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
+            className={`ip-anim-toast px-4 py-2.5 rounded-lg text-xs font-medium border ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -1846,17 +1846,17 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-[#eff6ff]'
                   }`}
                 >
-                  {qty.toLocaleString()} SMS
+                  {qty.toLocaleString('en-US')} SMS
                 </button>
               ))}
             </div>
 
             <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-lg p-3.5 flex items-center justify-between">
               <div className="text-xs text-[#1e40af] font-medium">
-                {purQuantity.toLocaleString()} SMS × ৳{rate.toFixed(2)}
+                {purQuantity.toLocaleString('en-US')} SMS × ৳{rate.toFixed(2)}
               </div>
               <div className="text-lg font-extrabold text-[#1e40af] tabular-nums">
-                ৳{totalAmount.toLocaleString()}
+                ৳{totalAmount.toLocaleString('en-US')}
               </div>
             </div>
 
@@ -2025,11 +2025,11 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট প্রাপক' : 'Recipients'}</div>
-            <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalRecipients.toLocaleString()}</div>
+            <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalRecipients.toLocaleString('en-US')}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'ব্যবহৃত ক্রেডিট' : 'Credits Used'}</div>
-            <div className="text-xl font-bold text-emerald-700 tabular-nums mt-1">{totalCredits.toLocaleString()}</div>
+            <div className="text-xl font-bold text-emerald-700 tabular-nums mt-1">{totalCredits.toLocaleString('en-US')}</div>
           </div>
         </div>
 
@@ -2153,11 +2153,11 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-white rounded-xl border border-slate-200 p-3.5">
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট এসএমএস' : 'Total SMS'}</div>
-          <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalQty.toLocaleString()}</div>
+          <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalQty.toLocaleString('en-US')}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3.5">
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট টাকা' : 'Total Amount'}</div>
-          <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">৳{totalTk.toLocaleString()}</div>
+          <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">৳{totalTk.toLocaleString('en-US')}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3.5">
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'অপেক্ষমাণ' : 'Pending'}</div>
@@ -2190,11 +2190,11 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                     <td className="px-3 py-2 tabular-nums">{h.date}</td>
                     <td className="px-3 py-2 capitalize">{h.channel}</td>
                     <td className="px-3 py-2 text-right tabular-nums font-semibold">
-                      {h.quantity.toLocaleString()}
+                      {h.quantity.toLocaleString('en-US')}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">৳{h.rate.toFixed(2)}</td>
                     <td className="px-3 py-2 text-right tabular-nums font-bold text-[#1e40af]">
-                      ৳{h.totalAmount.toLocaleString()}
+                      ৳{h.totalAmount.toLocaleString('en-US')}
                     </td>
                     <td className="px-3 py-2">
                       {h.paymentMethod} · <span className="font-mono text-[11px]">{h.trxRef}</span>

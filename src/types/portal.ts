@@ -843,6 +843,7 @@ export interface ExamStudentMarkEntry {
   written: number;
   mcq: number;
   practical: number;
+  ctMark?: number;
   absent: boolean;
   total: number;
   percentage: number;
@@ -888,6 +889,9 @@ export interface ExamStudentSubjectBreakdown {
   written: number;
   mcq: number;
   practical: number;
+  ctMark?: number;
+  graceApplied?: number;
+  fourthSubject?: boolean;
   total: number;
   fullMarks: number;
   grade: string;
@@ -909,6 +913,10 @@ export interface ExamStudentTabulationRow {
   letterGrade: string;
   passed: boolean;
   meritPosition: number;
+  attendanceScore?: number;
+  cocurricularScore?: number;
+  presentDays?: number;
+  workingDays?: number;
 }
 
 export interface ExamResultSummary {
@@ -1615,6 +1623,55 @@ export interface AdminCredentialVault {
   portalUsername: string;
   portalPassword: string;
   updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicLinkFeeItem {
+  id: string;
+  feeName: string;
+  amount: number;
+  mandatory: boolean;
+}
+
+export interface PublicLinkDoc {
+  slug: string;
+  kind: 'admission' | 'open_payment';
+  instituteId: string;
+  instituteName: string;
+  instituteNameBn?: string;
+  instituteCode: string;
+  instituteLogoDataUrl?: string;
+  title: string;
+  description?: string;
+  academicYear?: string;
+  targetClass?: string;
+  category?: string;
+  defaultAmount?: number;
+  allowCustomAmount?: boolean;
+  expiresAt?: string;
+  applicationFee?: number;
+  availableClasses?: string[];
+  departments?: string[];
+  shifts?: string[];
+  groups?: string[];
+  feeItems?: PublicLinkFeeItem[];
+  active: boolean;
+  updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicSubmissionDoc {
+  id: string;
+  instituteId: string;
+  linkSlug: string;
+  linkTitle: string;
+  kind: 'admission' | 'open_payment';
+  status: 'new' | 'imported' | 'rejected';
+  submittedAt: string;
+  submitterUid: string;
+  payload: Record<string, string | number | boolean>;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

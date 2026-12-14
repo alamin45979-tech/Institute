@@ -593,7 +593,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
         </button>
 
         {isOpen && (
-          <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg overflow-hidden">
+          <div className="ip-anim-dropdown absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg overflow-hidden">
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
               {options.map((opt) => {
                 const selected = activeValues.includes(opt);
@@ -1018,8 +1018,8 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* View / Edit Groups Modal */}
       {groupsModalRow && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
             <div className="px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {tx('Mapped Class Groups', 'ম্যাপ করা শ্রেণির গ্রুপসমূহ')}
@@ -1098,8 +1098,8 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900">
               {tx('Confirm Delete', 'মুছে ফেলা নিশ্চিত করুন')}
             </h3>

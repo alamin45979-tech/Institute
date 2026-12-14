@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import type { User } from 'firebase/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
@@ -12,6 +13,31 @@ const PortalWorkspace = lazy(() =>
 const SuperAdminConsole = lazy(() =>
   import('./components/SuperAdminConsole').then((m) => ({ default: m.SuperAdminConsole }))
 );
+const PublicLinkPortal = lazy(() =>
+  import('./components/PublicLinkPortal').then((m) => ({ default: m.PublicLinkPortal }))
+);
+
+type PublicRoute = { mode: 'pay' | 'admission'; slug: string } | null;
+
+function parsePublicRouteFromLocation(): PublicRoute {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const paySlug = params.get('pay')?.trim();
+  if (paySlug) return { mode: 'pay', slug: paySlug };
+  const admSlug = params.get('admission')?.trim();
+  if (admSlug) return { mode: 'admission', slug: admSlug };
+  return null;
+}
+
+function stripScreenQueryFromUrl() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('screen')) {
+    url.searchParams.delete('screen');
+    const qs = url.searchParams.toString();
+    window.history.replaceState(window.history.state, '', `${url.pathname}${qs ? `?${qs}` : ''}${url.hash}`);
+  }
+}
 
 interface FirebaseRuntime {
   authMod: typeof import('firebase/auth');
@@ -68,11 +94,13 @@ function writeSessionHint(active: boolean) {
 
 function PortalApp() {
   const { tx } = useLanguage();
+  const [publicRoute, setPublicRoute] = useState<PublicRoute>(() => parsePublicRouteFromLocation());
   const [hasInitialSessionHint] = useState(() => readSessionHint());
   const [authReady, setAuthReady] = useState(() => !hasInitialSessionHint);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [forceInstituteModeKey, setForceInstituteModeKey] = useState(0);
 
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -82,6 +110,9 @@ function PortalApp() {
   const [activeMember, setActiveMember] = useState<InstituteMember | null>(null);
   const [isSupportMode, setIsSupportMode] = useState(false);
   const [landingConfig, setLandingConfig] = useState<PlatformLandingConfig>(readCachedLandingConfig);
+
+  const isSupportModeRef = { current: isSupportMode };
+  isSupportModeRef.current = isSupportMode;
 
   const refreshSuperAdminData = useCallback(async () => {
     setLoadingInstitutes(true);
@@ -100,6 +131,7 @@ function PortalApp() {
       setIsSuperAdmin(superAdminFlag);
 
       if (superAdminFlag) {
+        writeSessionHint(true);
         // Trigger data load in background so Super Admin Console appears immediately
         void portalMod.ensureUserProfile(user).catch(() => undefined);
         void refreshSuperAdminData();
@@ -113,17 +145,34 @@ function PortalApp() {
           portalMod.getMemberRecord(profile.activeInstituteId, user.uid),
         ]);
         if (inst && mem && mem.active) {
+          writeSessionHint(true);
           setActiveInstitute(inst);
           setActiveMember(mem);
           setIsSupportMode(false);
           return;
         }
       }
+      writeSessionHint(false);
       setActiveInstitute(null);
       setActiveMember(null);
     },
     [refreshSuperAdminData]
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePop = (event: PopStateEvent) => {
+      setPublicRoute(parsePublicRouteFromLocation());
+      if (isSupportModeRef.current && !event.state?.supportMode) {
+        setActiveInstitute(null);
+        setIsSupportMode(false);
+        stripScreenQueryFromUrl();
+        void refreshSuperAdminData();
+      }
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, [refreshSuperAdminData]);
 
   useEffect(() => {
     let disposed = false;
@@ -133,7 +182,7 @@ function PortalApp() {
     const fallbackTimer = hasInitialSessionHint
       ? window.setTimeout(() => {
           if (!disposed) setAuthReady(true);
-        }, 3500)
+        }, 4500)
       : undefined;
 
     const bootFirebase = async () => {
@@ -158,30 +207,38 @@ function PortalApp() {
           });
 
         unsubAuth = authMod.onAuthStateChanged(fbMod.auth, async (user) => {
-          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
           if (disposed) return;
           setCurrentUser(user);
           setAuthError(null);
           if (user) {
-            writeSessionHint(true);
             const sa = portalMod.isSuperAdminUser(user);
             setIsSuperAdmin(sa);
             void import(sa ? './components/SuperAdminConsole' : './components/PortalWorkspace');
-            setAuthReady(true);
+            if (sa) {
+              if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+              setAuthReady(true);
+            }
             try {
               await syncSignedInUser(user, portalMod);
             } catch (err) {
               if (!disposed) {
                 setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
               }
+            } finally {
+              if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+              if (!disposed) setAuthReady(true);
             }
           } else {
+            if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
             writeSessionHint(false);
             setIsSuperAdmin(false);
             setInstitutes([]);
             setActiveInstitute(null);
             setActiveMember(null);
             setIsSupportMode(false);
+            if (!parsePublicRouteFromLocation()) {
+              stripScreenQueryFromUrl();
+            }
             setAuthReady(true);
           }
         });
@@ -195,10 +252,10 @@ function PortalApp() {
       // Returning user: restore session immediately
       void bootFirebase();
     } else {
-      // First-time visitor: let LoginScreen paint first before warming up Firebase SDKs
+      // First-time visitor: let LoginScreen/PublicLink paint first frame before warming up Firebase SDKs
       deferTimer = window.setTimeout(() => {
         if (!disposed) void bootFirebase();
-      }, 650);
+      }, 80);
     }
 
     return () => {
@@ -208,6 +265,21 @@ function PortalApp() {
       if (unsubAuth) unsubAuth();
     };
   }, [hasInitialSessionHint, syncSignedInUser]);
+
+  const handleRetrySession = async () => {
+    setBusy(true);
+    setAuthError(null);
+    try {
+      const { fbMod, portalMod } = await loadFirebaseRuntime();
+      if (fbMod.auth.currentUser) {
+        await syncSignedInUser(fbMod.auth.currentUser, portalMod);
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     setBusy(true);
@@ -223,10 +295,11 @@ function PortalApp() {
       await syncSignedInUser(cred.user, portalMod);
       const profile = await portalMod.ensureUserProfile(cred.user);
       if (!profile.activeInstituteId) {
+        setForceInstituteModeKey((k) => k + 1);
         setAuthError(
           tx(
-            'Your Google account is verified, but not yet linked to an institute. Enter the Institute Username and Password issued by the Super Admin above.',
-            'আপনার গুগল অ্যাকাউন্ট যাচাই হয়েছে, তবে এখনো কোনো প্রতিষ্ঠানের সাথে যুক্ত নয়। অনুগ্রহ করে সুপার অ্যাডমিনের দেওয়া ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।'
+            'Your Google account is verified, but not yet linked to an institute. Enter the Institute Username and Password issued by the Super Admin below.',
+            'আপনার গুগল অ্যাকাউন্ট যাচাই হয়েছে, তবে এখনো কোনো প্রতিষ্ঠানের সাথে যুক্ত নয়। নিচে সুপার অ্যাডমিনের দেওয়া ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।'
           )
         );
       }
@@ -263,6 +336,7 @@ function PortalApp() {
         username,
         password
       );
+      writeSessionHint(true);
       setActiveInstitute(institute);
       setActiveMember(member);
       setIsSupportMode(false);
@@ -308,24 +382,47 @@ function PortalApp() {
     try {
       const { authMod, fbMod } = await loadFirebaseRuntime();
       await authMod.signOut(fbMod.auth);
+      writeSessionHint(false);
       setActiveInstitute(null);
       setActiveMember(null);
       setIsSupportMode(false);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({ gateway: true }, '', '/');
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const handleOpenInstitutePortal = async (institute: Institute) => {
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ saConsole: true }, '', '/');
+      window.history.pushState(
+        { supportMode: true, instituteId: institute.id, portalScreen: 'home' },
+        '',
+        '/'
+      );
+    }
     setActiveInstitute(institute);
     setActiveMember(null);
     setIsSupportMode(true);
   };
 
   const handleExitSupportMode = () => {
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ saConsole: true }, '', '/');
+    }
     setActiveInstitute(null);
     setIsSupportMode(false);
     void refreshSuperAdminData();
+  };
+
+  const handleExitPublicLink = () => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ gateway: true }, '', '/');
+    }
+    setPublicRoute(null);
+    setAuthError(null);
   };
 
   const workspaceFallback = (
@@ -337,78 +434,102 @@ function PortalApp() {
     </div>
   );
 
+  if (publicRoute) {
+    return (
+      <div key={`public-${publicRoute.mode}-${publicRoute.slug}`} className="ip-anim-fade">
+        <Suspense fallback={workspaceFallback}>
+          <PublicLinkPortal
+            mode={publicRoute.mode}
+            slug={publicRoute.slug}
+            onExitToLogin={handleExitPublicLink}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   if (!authReady) {
     return workspaceFallback;
   }
 
   if (currentUser && activeInstitute) {
     return (
-      <Suspense fallback={workspaceFallback}>
-        <PortalWorkspace
-          institute={activeInstitute}
-          currentUid={currentUser.uid}
-          currentEmail={currentUser.email || activeMember?.username || activeInstitute.portalUsername}
-          currentDisplayName={
-            isSupportMode
-              ? tx('Super Admin', 'সুপার অ্যাডমিন')
-              : activeMember?.displayName || activeInstitute.principalName || activeInstitute.name
-          }
-          currentRole={isSupportMode ? 'superadmin' : activeMember?.role || 'staff'}
-          isSupportMode={isSupportMode}
-          onExitSupportMode={handleExitSupportMode}
-          onSignOut={handleSignOut}
-          onInstitutePatched={(patch) =>
-            setActiveInstitute((prev) => (prev ? { ...prev, ...patch } : prev))
-          }
-        />
-      </Suspense>
+      <div key={`portal-${activeInstitute.id}`} className="ip-anim-fade">
+        <Suspense fallback={workspaceFallback}>
+          <PortalWorkspace
+            institute={activeInstitute}
+            currentUid={currentUser.uid}
+            currentEmail={currentUser.email || activeMember?.username || activeInstitute.portalUsername}
+            currentDisplayName={
+              isSupportMode
+                ? tx('Super Admin', 'সুপার অ্যাডমিন')
+                : activeMember?.displayName || activeInstitute.principalName || activeInstitute.name
+            }
+            currentRole={isSupportMode ? 'superadmin' : activeMember?.role || 'staff'}
+            isSupportMode={isSupportMode}
+            onExitSupportMode={handleExitSupportMode}
+            onSignOut={handleSignOut}
+            onInstitutePatched={(patch) =>
+              setActiveInstitute((prev) => (prev ? { ...prev, ...patch } : prev))
+            }
+          />
+        </Suspense>
+      </div>
     );
   }
 
   if (currentUser && isSuperAdmin) {
     return (
-      <Suspense fallback={workspaceFallback}>
-        <SuperAdminConsole
-          superAdminUid={currentUser.uid}
-          superAdminEmail={currentUser.email || ''}
-          institutes={institutes}
-          loading={loadingInstitutes}
-          landingConfig={landingConfig}
-          onLandingConfigUpdated={(next) => {
-            setLandingConfig(next);
-            try {
-              window.localStorage.setItem(LANDING_CACHE_KEY, JSON.stringify(next));
-            } catch {
-              // Ignore storage quota errors
-            }
-          }}
-          onRefresh={refreshSuperAdminData}
-          onOpenInstitutePortal={handleOpenInstitutePortal}
-          onSignOut={handleSignOut}
-        />
-      </Suspense>
+      <div key="superadmin" className="ip-anim-fade">
+        <Suspense fallback={workspaceFallback}>
+          <SuperAdminConsole
+            superAdminUid={currentUser.uid}
+            superAdminEmail={currentUser.email || ''}
+            institutes={institutes}
+            loading={loadingInstitutes}
+            landingConfig={landingConfig}
+            onLandingConfigUpdated={(next) => {
+              setLandingConfig(next);
+              try {
+                window.localStorage.setItem(LANDING_CACHE_KEY, JSON.stringify(next));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }}
+            onRefresh={refreshSuperAdminData}
+            onOpenInstitutePortal={handleOpenInstitutePortal}
+            onSignOut={handleSignOut}
+          />
+        </Suspense>
+      </div>
     );
   }
 
   return (
-    <LoginScreen
-      loading={busy}
-      error={authError}
-      signedInEmail={currentUser?.email || null}
-      landingConfig={landingConfig}
-      onInstituteCredentialLogin={handleInstituteCredentialLogin}
-      onGoogleLogin={handleGoogleLogin}
-      onSignOut={handleSignOut}
-    />
+    <div key="login" className="ip-anim-fade">
+      <LoginScreen
+        loading={busy}
+        error={authError}
+        signedInEmail={currentUser?.email || null}
+        landingConfig={landingConfig}
+        forceInstituteModeKey={forceInstituteModeKey}
+        onRetrySession={currentUser ? handleRetrySession : undefined}
+        onInstituteCredentialLogin={handleInstituteCredentialLogin}
+        onGoogleLogin={handleGoogleLogin}
+        onSignOut={handleSignOut}
+      />
+    </div>
   );
 }
 
 export default function App() {
   return (
     <ErrorBoundary>
-      <LanguageProvider>
-        <PortalApp />
-      </LanguageProvider>
+      <MotionConfig reducedMotion="user">
+        <LanguageProvider>
+          <PortalApp />
+        </LanguageProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

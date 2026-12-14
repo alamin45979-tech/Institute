@@ -10,16 +10,26 @@ import {
   Receipt,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { saveFeeConfigMeta } from '../services/financeService';
+import {
+  deletePublicLink,
+  getPublicLinkBySlug,
+  listPublicSubmissions,
+  syncPublicLink,
+  updatePublicSubmissionStatus,
+} from '../services/publicLinkService';
 import type {
   FeeConfigPayload,
+  GeneralConfigurationPayload,
   Institute,
   InstituteStats,
   OpenPaymentFeeConfigItem,
   OpenPaymentLinkItem,
   OpenPaymentTransactionItem,
+  PublicSubmissionDoc,
 } from '../types/portal';
 
 export type OpenPaymentScreen = 'op-link-manage' | 'op-fee-config' | 'op-rep-transaction';
@@ -30,6 +40,7 @@ interface OpenPaymentSuiteProps {
   currentUid: string;
   canEdit: boolean;
   feeConfig: FeeConfigPayload;
+  generalConfig?: GeneralConfigurationPayload;
   onFeeConfigUpdated: (nextConfig: FeeConfigPayload, nextStats: InstituteStats) => void;
 }
 
@@ -69,10 +80,14 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
   currentUid,
   canEdit,
   feeConfig,
+  generalConfig,
   onFeeConfigUpdated,
 }) => {
   const { lang } = useLanguage();
   const isBn = lang === 'bn';
+
+  const webPayEnabled = generalConfig?.enableFeesPaymentByWeb !== 'no';
+  const portalReceiptType = generalConfig?.paymentPortalReceiptType || 'A5 Single v2';
 
   const links = feeConfig.openPaymentLinks || [];
   const feeItems = feeConfig.openPaymentFees || [];
@@ -81,10 +96,91 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pendingSubmissions, setPendingSubmissions] = useState<PublicSubmissionDoc[]>([]);
+  const [loadingSubs, setLoadingSubs] = useState(false);
+  const [printableTrx, setPrintableTrx] = useState<OpenPaymentTransactionItem | null>(null);
+
+  const syncOpenPayLinkToPublic = React.useCallback(
+    async (link: OpenPaymentLinkItem, allFeeItems: OpenPaymentFeeConfigItem[]) => {
+      const itemsForLink = allFeeItems
+        .filter((f) => f.linkId === link.id && f.active)
+        .map((f) => ({
+          id: f.id,
+          feeName: f.feeName,
+          amount: Number(f.amount || 0),
+          mandatory: Boolean(f.mandatory),
+        }));
+      await syncPublicLink({
+        slug: link.slug,
+        kind: 'open_payment',
+        instituteId: institute.id,
+        instituteName: institute.name,
+        instituteNameBn: institute.nameBn,
+        instituteCode: institute.code,
+        instituteLogoDataUrl: institute.logoDataUrl,
+        title: link.title,
+        description: link.description,
+        category: link.category,
+        defaultAmount: link.defaultAmount,
+        allowCustomAmount: link.allowCustomAmount,
+        expiresAt: link.expiresAt,
+        feeItems: itemsForLink,
+        active: link.active && webPayEnabled,
+        updatedByUid: currentUid,
+      });
+    },
+    [
+      currentUid,
+      institute.code,
+      institute.id,
+      institute.logoDataUrl,
+      institute.name,
+      institute.nameBn,
+      webPayEnabled,
+    ]
+  );
 
   useEffect(() => {
     setFeedback(null);
   }, [screen]);
+
+  // Ensure open payment links stay in sync with /publicLinks and enableFeesPaymentByWeb setting
+  useEffect(() => {
+    if (!canEdit || links.length === 0 || screen !== 'op-link-manage') return;
+    let active = true;
+    void Promise.all(
+      links.map(async (l) => {
+        const existing = await getPublicLinkBySlug(l.slug).catch(() => null);
+        const expectedActive = l.active && webPayEnabled;
+        if ((!existing || existing.active !== expectedActive) && active) {
+          await syncOpenPayLinkToPublic(l, feeItems).catch(() => undefined);
+        }
+      })
+    );
+    return () => {
+      active = false;
+    };
+  }, [canEdit, links, feeItems, screen, webPayEnabled, syncOpenPayLinkToPublic]);
+
+  // Load pending online submissions for Transactions tab
+  useEffect(() => {
+    if (screen !== 'op-rep-transaction') return;
+    let active = true;
+    setLoadingSubs(true);
+    void listPublicSubmissions(institute.id, 'open_payment')
+      .then((rows) => {
+        if (active) setPendingSubmissions(rows.filter((r) => r.status === 'new'));
+      })
+      .catch(() => {
+        if (active) setPendingSubmissions([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSubs(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [institute.id, screen]);
 
   const persistPatch = async (patch: Partial<FeeConfigPayload>, msg: string) => {
     if (!canEdit) return;
@@ -136,8 +232,31 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
       { openPaymentLinks: [item, ...links] },
       isBn ? 'নতুন পেমেন্ট লিংক তৈরি হয়েছে।' : 'Open payment link created.'
     );
+    await syncOpenPayLinkToPublic(item, feeItems).catch(() => undefined);
     setLinkTitle('');
     setLinkDesc('');
+  };
+
+  const handleToggleLink = async (link: OpenPaymentLinkItem) => {
+    if (!canEdit) return;
+    const updatedLink = { ...link, active: !link.active };
+    const nextLinks = links.map((x) => (x.id === link.id ? updatedLink : x));
+    await persistPatch(
+      { openPaymentLinks: nextLinks },
+      updatedLink.active
+        ? isBn ? 'পেমেন্ট লিংক চালু করা হয়েছে।' : 'Payment link activated.'
+        : isBn ? 'পেমেন্ট লিংক বন্ধ করা হয়েছে।' : 'Payment link paused.'
+    );
+    await syncOpenPayLinkToPublic(updatedLink, feeItems).catch(() => undefined);
+  };
+
+  const handleDeleteLink = async (link: OpenPaymentLinkItem) => {
+    if (!canEdit) return;
+    await persistPatch(
+      { openPaymentLinks: links.filter((x) => x.id !== link.id) },
+      isBn ? 'লিংক মুছে ফেলা হয়েছে।' : 'Payment link deleted.'
+    );
+    await deletePublicLink(link.slug).catch(() => undefined);
   };
 
   const handleCopyUrl = (link: OpenPaymentLinkItem) => {
@@ -178,10 +297,12 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
       mandatory: cfgMandatory,
       active: true,
     };
+    const nextFeeItems = [item, ...feeItems];
     await persistPatch(
-      { openPaymentFees: [item, ...feeItems] },
+      { openPaymentFees: nextFeeItems },
       isBn ? 'ওপেন পেমেন্ট ফি যুক্ত হয়েছে।' : 'Open payment fee item saved.'
     );
+    await syncOpenPayLinkToPublic(link, nextFeeItems).catch(() => undefined);
     setCfgFeeName('');
   };
 
@@ -219,6 +340,57 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
     setTrxPayer('');
     setTrxPhone('');
     setTrxRef('');
+  };
+
+  const handleApproveSubmission = async (sub: PublicSubmissionDoc) => {
+    if (!canEdit) return;
+    const rawChannel = String(sub.payload.channel || 'bKash');
+    const channel: OpenPaymentTransactionItem['channel'] = CHANNELS.includes(
+      rawChannel as OpenPaymentTransactionItem['channel']
+    )
+      ? (rawChannel as OpenPaymentTransactionItem['channel'])
+      : 'bKash';
+    const matchedLink = links.find((l) => l.slug === sub.linkSlug);
+    const item: OpenPaymentTransactionItem = {
+      id: `opt_${Date.now().toString(36)}`,
+      trxId: String(sub.payload.trxId || `TRX-${Date.now().toString().slice(-6)}`),
+      date: sub.submittedAt.slice(0, 10) || new Date().toISOString().slice(0, 10),
+      linkId: matchedLink?.id || sub.linkSlug,
+      linkTitle: sub.linkTitle,
+      payerName: String(sub.payload.payerName || 'Visitor'),
+      payerPhone: String(sub.payload.payerPhone || ''),
+      reference: String(sub.payload.reference || 'Public Link'),
+      amount: Math.max(0, Number(sub.payload.amount) || 0),
+      channel,
+      status: 'paid',
+      note: String(sub.payload.note || ''),
+    };
+    await persistPatch(
+      { openPaymentTransactions: [item, ...transactions] },
+      isBn ? 'অনলাইন পেমেন্ট অনুমোদন ও রেকর্ড হয়েছে।' : 'Online payment approved & recorded.'
+    );
+    await updatePublicSubmissionStatus(institute.id, sub.id, 'imported').catch(() => undefined);
+    setPendingSubmissions((prev) => prev.filter((x) => x.id !== sub.id));
+  };
+
+  const handleRejectSubmission = async (subId: string) => {
+    if (!canEdit) return;
+    setSaving(true);
+    try {
+      await updatePublicSubmissionStatus(institute.id, subId, 'rejected');
+      setPendingSubmissions((prev) => prev.filter((x) => x.id !== subId));
+      setFeedback({
+        type: 'success',
+        text: isBn ? 'আবেদনটি বাতিল করা হয়েছে।' : 'Online submission rejected.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to reject submission.',
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const visibleTrx = useMemo(
@@ -259,32 +431,44 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
-        <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-          {cur.icon}
+      <div className={`space-y-5 ${printableTrx ? 'print:hidden' : ''}`}>
+        <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
+          <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+            {cur.icon}
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">{cur.title}</h2>
+            <p className="text-sm text-slate-500 mt-0.5">{cur.subtitle}</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{cur.title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{cur.subtitle}</p>
-        </div>
-      </div>
 
-      {feedback && (
-        <div
-          className={`rounded-xl px-4 py-3 text-sm flex items-center gap-2 border print:hidden ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
-      )}
+        {!webPayEnabled && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex items-center gap-2 print:hidden">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>
+              {isBn
+                ? 'সতর্কতা: জেনারেল কনফিগারেশনে "Enable Fees Payment by Web" বর্তমানে বন্ধ (no) করা আছে। তাই পাবলিক ওপেন পেমেন্ট লিংকগুলো সাময়িকভাবে স্থগিত থাকবে।'
+                : 'Notice: "Enable Fees Payment by Web" is set to No in General Configuration. Public Open Payment links are currently paused.'}
+            </span>
+          </div>
+        )}
+
+        {feedback && (
+          <div
+            className={`ip-anim-toast rounded-xl px-4 py-3 text-sm flex items-center gap-2 border print:hidden ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
 
       {/* 1. LINK MANAGE */}
       {screen === 'op-link-manage' && (
@@ -395,7 +579,18 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                     links.map((l) => (
                       <tr key={l.id}>
                         <td className="px-4 py-2.5">
-                          <div className="font-medium text-slate-900">{l.title}</div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-slate-900">{l.title}</span>
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] font-bold rounded ${
+                                l.active
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-500 border border-slate-200'
+                              }`}
+                            >
+                              {l.active ? 'ACTIVE' : 'PAUSED'}
+                            </span>
+                          </div>
                           <div className="text-xs text-blue-600 font-mono">/?pay={l.slug}</div>
                         </td>
                         <td className="px-3 py-2.5 text-xs text-slate-600">{l.category}</td>
@@ -411,18 +606,22 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                             {copiedId === l.id ? (isBn ? 'কপি হয়েছে' : 'Copied') : (isBn ? 'কপি' : 'Copy')}
                           </button>
                           {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                persistPatch(
-                                  { openPaymentLinks: links.filter((x) => x.id !== l.id) },
-                                  isBn ? 'লিংক মুছে ফেলা হয়েছে।' : 'Payment link deleted.'
-                                )
-                              }
-                              className="p-1.5 rounded text-rose-600 hover:bg-rose-50 align-middle"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleLink(l)}
+                                className="h-7 px-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 mr-1"
+                              >
+                                {l.active ? (isBn ? 'বন্ধ' : 'Pause') : (isBn ? 'চালু' : 'Activate')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteLink(l)}
+                                className="p-1.5 rounded text-rose-600 hover:bg-rose-50 align-middle"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
                           )}
                         </td>
                       </tr>
@@ -531,12 +730,17 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                         <td className="px-3 py-2 text-right">
                           <button
                             type="button"
-                            onClick={() =>
-                              persistPatch(
-                                { openPaymentFees: feeItems.filter((x) => x.id !== f.id) },
+                            onClick={async () => {
+                              const nextFeeItems = feeItems.filter((x) => x.id !== f.id);
+                              await persistPatch(
+                                { openPaymentFees: nextFeeItems },
                                 isBn ? 'মুছে ফেলা হয়েছে।' : 'Fee item removed.'
-                              )
-                            }
+                              );
+                              const parentLink = links.find((l) => l.id === f.linkId);
+                              if (parentLink) {
+                                await syncOpenPayLinkToPublic(parentLink, nextFeeItems).catch(() => undefined);
+                              }
+                            }}
                             className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -555,6 +759,68 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
       {/* 3. TRANSACTION REPORT */}
       {screen === 'op-rep-transaction' && (
         <div className="space-y-5">
+          {!loadingSubs && pendingSubmissions.length > 0 && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-3 print:hidden">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    {isBn
+                      ? `অনলাইন পেমেন্ট লিংক থেকে জমা (${pendingSubmissions.length})`
+                      : `Pending Public Link Submissions (${pendingSubmissions.length})`}
+                  </h3>
+                  <p className="text-xs text-amber-800">
+                    {isBn
+                      ? 'TrxID যাচাই করে Approve করলে লেনদেন তালিকায় যুক্ত হবে।'
+                      : 'Verify the TrxID below and approve to record it in Open Payment Transactions.'}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {pendingSubmissions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="bg-white border border-amber-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        {String(sub.payload.payerName || '')} ·{' '}
+                        <span className="font-mono-num text-emerald-700">
+                          ৳{String(sub.payload.amount || 0)}
+                        </span>{' '}
+                        ({String(sub.payload.channel || '')})
+                      </div>
+                      <div className="text-slate-600 mt-0.5">
+                        {sub.linkTitle} · TrxID:{' '}
+                        <strong className="font-mono-num">{String(sub.payload.trxId || '')}</strong> ·{' '}
+                        {String(sub.payload.payerPhone || '')}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleApproveSubmission(sub)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
+                        >
+                          {isBn ? 'অনুমোদন ও রেকর্ড' : 'Approve & Record'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleRejectSubmission(sub.id)}
+                          className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold disabled:opacity-50"
+                        >
+                          {isBn ? 'বাতিল' : 'Reject'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {canEdit && (
             <form
               onSubmit={handleRecordTrx}
@@ -722,8 +988,16 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                         <td className="px-4 py-2 text-right tabular-nums font-semibold text-emerald-700">
                           {fmtTk(t.amount)}
                         </td>
-                        {canEdit && (
-                          <td className="px-3 py-2 text-right print:hidden">
+                        <td className="px-3 py-2 text-right whitespace-nowrap print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => setPrintableTrx(t)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 mr-1"
+                          >
+                            <Receipt className="w-3.5 h-3.5 text-blue-600" />
+                            <span>{isBn ? 'রসিদ' : 'Receipt'}</span>
+                          </button>
+                          {canEdit && (
                             <button
                               type="button"
                               onClick={() =>
@@ -732,17 +1006,170 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                                   isBn ? 'লেনদেন মুছে ফেলা হয়েছে।' : 'Transaction removed.'
                                 )
                               }
-                              className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
+                              className="p-1.5 rounded text-rose-600 hover:bg-rose-50 align-middle"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          </td>
-                        )}
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+
+      {printableTrx && (
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            className={`ip-anim-modal bg-white border border-slate-200 rounded-2xl w-full shadow-lg overflow-hidden print:border-0 print:shadow-none ${
+              portalReceiptType === 'POS Thermal 58mm'
+                ? 'max-w-[240px]'
+                : portalReceiptType === 'POS Thermal 80mm'
+                  ? 'max-w-[320px]'
+                  : portalReceiptType === 'A5 Double' || portalReceiptType === 'A4'
+                    ? 'max-w-3xl'
+                    : 'max-w-lg'
+            }`}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between print:hidden">
+              <div className="text-xs font-bold text-slate-900">
+                {isBn ? 'পেমেন্ট পোর্টাল রসিদ' : 'Open Payment Receipt'} ({portalReceiptType})
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrintableTrx(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {portalReceiptType === 'POS Thermal 58mm' || portalReceiptType === 'POS Thermal 80mm' ? (
+              <div className="p-4 text-[11px] font-mono-num space-y-2 text-slate-900">
+                <div className="text-center border-b border-dashed border-slate-400 pb-2">
+                  <div className="font-bold text-xs">{institute.name}</div>
+                  <div className="text-[10px] text-slate-600">{institute.address}</div>
+                  <div className="font-bold mt-1">OPEN PAYMENT RECEIPT</div>
+                </div>
+                <div className="space-y-0.5 border-b border-dashed border-slate-400 pb-2">
+                  <div className="flex justify-between">
+                    <span>TrxID:</span>
+                    <strong>{printableTrx.trxId}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Date:</span>
+                    <span>{printableTrx.date}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Payer:</span>
+                    <span className="truncate max-w-[130px]">{printableTrx.payerName}</span>
+                  </div>
+                  {printableTrx.payerPhone && (
+                    <div className="flex justify-between">
+                      <span>Phone:</span>
+                      <span>{printableTrx.payerPhone}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>Purpose:</span>
+                    <span className="truncate max-w-[130px]">{printableTrx.linkTitle}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Method:</span>
+                    <span>{printableTrx.channel}</span>
+                  </div>
+                </div>
+                <div className="flex justify-between font-bold text-xs pt-1">
+                  <span>TOTAL PAID:</span>
+                  <span>{fmtTk(printableTrx.amount)}</span>
+                </div>
+                <div className="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-400">
+                  Thank you · Ref: {printableTrx.reference}
+                </div>
+              </div>
+            ) : (
+              <div
+                className={`p-5 ${
+                  portalReceiptType === 'A5 Double' ? 'grid grid-cols-1 md:grid-cols-2 gap-6 divide-y md:divide-y-0 md:divide-x divide-dashed divide-slate-300' : ''
+                }`}
+              >
+                {(portalReceiptType === 'A5 Double' ? ['Office Copy', 'Payer Copy'] : ['Payment Receipt']).map(
+                  (copyTitle, copyIdx) => (
+                    <div key={copyTitle} className={copyIdx > 0 ? 'pt-4 md:pt-0 md:pl-6 space-y-3 text-xs' : 'space-y-3 text-xs'}>
+                      <div className="flex items-start justify-between border-b border-slate-200 pb-2.5">
+                        <div>
+                          <div className="text-sm font-bold text-slate-900">{institute.name}</div>
+                          <div className="text-[11px] text-slate-500">{institute.address}</div>
+                        </div>
+                        <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-800 rounded border border-blue-200">
+                          {copyTitle}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                        <div>
+                          <div className="text-[10px] text-slate-500">Transaction ID</div>
+                          <div className="font-mono-num font-bold text-slate-900">{printableTrx.trxId}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Date</div>
+                          <div className="font-mono-num font-semibold text-slate-900">{printableTrx.date}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Payer Name</div>
+                          <div className="font-semibold text-slate-900">{printableTrx.payerName}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Mobile</div>
+                          <div className="font-mono-num text-slate-800">{printableTrx.payerPhone || '—'}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Link / Purpose</div>
+                          <div className="text-slate-800">{printableTrx.linkTitle}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Channel / Ref</div>
+                          <div className="text-slate-800">
+                            {printableTrx.channel} · {printableTrx.reference}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between px-3 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
+                        <span className="font-bold text-emerald-950">Paid Amount</span>
+                        <span className="font-mono-num font-bold text-base text-emerald-700">
+                          {fmtTk(printableTrx.amount)}
+                        </span>
+                      </div>
+                      <div className="pt-4 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>Format: {portalReceiptType}</span>
+                        <span className="border-t border-slate-300 pt-1 px-3">Authorized Signature</span>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
+            <div className="px-5 py-3.5 border-t border-slate-200 flex justify-end gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{isBn ? 'প্রিন্ট রসিদ' : 'Print Receipt'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintableTrx(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                {isBn ? 'বন্ধ করুন' : 'Close'}
+              </button>
             </div>
           </div>
         </div>

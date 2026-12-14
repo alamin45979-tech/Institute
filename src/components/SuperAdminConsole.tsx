@@ -151,6 +151,26 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
   // Welcome / Gateway & Contact Settings Modal
   const [showLandingModal, setShowLandingModal] = useState(false);
+
+  const hasAnyModalOpen =
+    showCreate || Boolean(manageTarget) || Boolean(resetTarget) || showLandingModal;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasAnyModalOpen) return;
+    if (!window.history.state?.saModal) {
+      window.history.pushState({ ...window.history.state, saConsole: true, saModal: true }, '', window.location.pathname + window.location.search);
+    }
+    const handlePop = (event: PopStateEvent) => {
+      if (!event.state?.saModal) {
+        setShowCreate(false);
+        setManageTarget(null);
+        setResetTarget(null);
+        setShowLandingModal(false);
+      }
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, [hasAnyModalOpen]);
   const [savingLanding, setSavingLanding] = useState(false);
   const [landingError, setLandingError] = useState<string | null>(null);
   const [landingSuccess, setLandingSuccess] = useState(false);
@@ -495,25 +515,25 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Top Bar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             <div className="w-9 h-9 rounded-lg bg-[#1e3a8a] text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
+              <div className="text-sm font-bold text-slate-900 truncate">
                 {tx('Super Admin Console', 'সুপার অ্যাডমিন কনসোল')}
               </div>
-              <div className="text-xs text-slate-500 truncate">{superAdminEmail}</div>
+              <div className="text-[11px] sm:text-xs text-slate-500 truncate">{superAdminEmail}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap justify-end w-full sm:w-auto shrink-0">
             <LanguageToggle variant="light" />
             <button
               type="button"
               onClick={openLandingSettingsModal}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1e3a8a] bg-[#eff6ff] border border-[#bfdbfe] hover:bg-[#dbeafe] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-[#1e3a8a] bg-[#eff6ff] border border-[#bfdbfe] hover:bg-[#dbeafe] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Phone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{tx('Contact & Welcome Page', 'যোগাযোগ ও ওয়েলকাম পেজ')}</span>
@@ -524,7 +544,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
               onClick={() => {
                 setShowCreate(true);
               }}
-              className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>{tx('Add Institute', 'প্রতিষ্ঠান যোগ করুন')}</span>
@@ -532,7 +552,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{tx('Logout', 'লগআউট')}</span>
@@ -544,7 +564,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Issued Credentials Banner */}
         {issuedList.length > 0 && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5">
+          <div className="ip-anim-toast bg-emerald-50 border border-emerald-200 rounded-xl p-5">
             <div className="flex items-start justify-between gap-4 mb-3">
               <div>
                 <h3 className="text-sm font-bold text-emerald-950">
@@ -605,7 +625,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
         )}
 
         {errorMsg && (
-          <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800">
+          <div className="ip-anim-toast bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800">
             {errorMsg}
           </div>
         )}
@@ -644,7 +664,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
               {tx('Licensed Seat Capacity', 'মোট শিক্ষার্থী কোটা')}
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-              {metrics.totalCapacity.toLocaleString()}
+              {metrics.totalCapacity.toLocaleString('en-US')}
             </div>
             <div className="text-xs text-slate-500 mt-1">
               {tx('Combined student quota', 'সমন্বিত আসন সংখ্যা')}
@@ -948,8 +968,8 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
       {/* Create Institute Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
               <div>
                 <h2 className="text-base font-bold text-slate-900">Register Client Institute</h2>
@@ -1209,8 +1229,8 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
       {/* Manage Institute Identity / Subscription / Modules / SMS Modal */}
       {manageTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
               <div>
                 <h2 className="text-base font-bold text-slate-900">{manageTarget.name}</h2>
@@ -1484,8 +1504,8 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
       {/* Reset Credentials Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -1609,8 +1629,8 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
       {/* Welcome Screen & Contact Settings Modal */}
       {showLandingModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 my-8 max-h-[90vh] overflow-y-auto">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-5">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -1633,13 +1653,13 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
             </div>
 
             {landingError && (
-              <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+              <div className="ip-anim-toast mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
                 {landingError}
               </div>
             )}
 
             {landingSuccess && (
-              <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+              <div className="ip-anim-toast mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{tx('Welcome screen settings saved!', 'ওয়েলকাম স্ক্রিন সেটিংস সংরক্ষিত হয়েছে!')}</span>
               </div>

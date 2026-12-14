@@ -598,7 +598,7 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
 
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
+          className={`ip-anim-toast p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -856,7 +856,7 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                         <td className="px-3 py-2 text-slate-600">{r.department}</td>
                         <td className="px-3 py-2 font-mono-num">{r.phone}</td>
                         <td className="px-3 py-2 text-right font-mono-num">
-                          {(r.basicSalary + r.allowances).toLocaleString()}
+                          {(r.basicSalary + r.allowances).toLocaleString('en-US')}
                         </td>
                         <td className="px-3 py-2 text-right">
                           <button

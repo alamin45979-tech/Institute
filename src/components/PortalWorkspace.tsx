@@ -1,9 +1,9 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Ban,
   Bell,
-  ChevronDown,
   ChevronRight,
   CreditCard,
   Home,
@@ -169,6 +169,249 @@ interface PortalWorkspaceProps {
   onInstitutePatched: (patch: Partial<Institute>) => void;
 }
 
+const STATIC_SCREEN_IDS: ReadonlySet<string> = new Set([
+  'home',
+  'dashboard',
+  'view-profile',
+  'help-subscription',
+  'portal-users',
+  'stu-promotion',
+  'att-reports',
+  'hr-att',
+  'exam-setup',
+  'exam-marks',
+  'exam-reports',
+  'fee-setup',
+  'fee-collect',
+  'acc-voucher',
+  'acc-reports',
+  'routine-manage',
+  'layout-cards',
+  'msg-sms',
+  'adm-online',
+]);
+
+const collectSidebarScreenIds = (nodes: SidebarNavItem[], acc: Set<string>) => {
+  for (const n of nodes) {
+    if (n.screen && n.screen !== 'coming-soon') acc.add(n.screen);
+    if (n.children) collectSidebarScreenIds(n.children, acc);
+  }
+};
+
+const KNOWN_SCREEN_IDS: ReadonlySet<string> = (() => {
+  const set = new Set<string>(STATIC_SCREEN_IDS);
+  for (const sec of SIDEBAR_SECTIONS) {
+    for (const grp of sec.groups) {
+      collectSidebarScreenIds(grp.children, set);
+    }
+  }
+  return set;
+})();
+
+const parseScreenFromLocation = (): ScreenId => {
+  if (typeof window === 'undefined') return 'home';
+  const raw = new URLSearchParams(window.location.search).get('screen');
+  if (raw && KNOWN_SCREEN_IDS.has(raw)) {
+    return raw as ScreenId;
+  }
+  return 'home';
+};
+
+const buildScreenUrl = (screen: ScreenId): string => {
+  if (typeof window === 'undefined') return '/';
+  const url = new URL(window.location.href);
+  if (screen === 'home') {
+    url.searchParams.delete('screen');
+  } else {
+    url.searchParams.set('screen', screen);
+  }
+  const qs = url.searchParams.toString();
+  return `${url.pathname}${qs ? `?${qs}` : ''}${url.hash}`;
+};
+
+const clearScreenQueryParam = () => {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('screen')) {
+    url.searchParams.delete('screen');
+    const qs = url.searchParams.toString();
+    window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}${url.hash}`);
+  }
+};
+
+type WorkspaceResourceKey =
+  | 'mappings'
+  | 'subjects'
+  | 'staff'
+  | 'hrAssignments'
+  | 'examSetup'
+  | 'feeConfig'
+  | 'accountsSetup'
+  | 'routineConfig'
+  | 'layoutConfig'
+  | 'smsConfig'
+  | 'admissionConfig'
+  | 'students'
+  | 'todayAttendance';
+
+const getRequiredResourcesForScreen = (screen: ScreenId): WorkspaceResourceKey[] => {
+  if (
+    screen === 'home' ||
+    screen === 'help-subscription' ||
+    screen === 'portal-users' ||
+    screen === 'um-create-role' ||
+    screen === 'um-create-user' ||
+    screen === 'coming-soon'
+  ) {
+    return [];
+  }
+  if (screen === 'view-profile') return ['staff'];
+  if (screen === 'dashboard') {
+    return [
+      'mappings',
+      'subjects',
+      'examSetup',
+      'feeConfig',
+      'smsConfig',
+      'staff',
+      'students',
+      'todayAttendance',
+    ];
+  }
+  if (
+    screen === 'ms-fourth-subject-assign' ||
+    screen === 'ms-irregular-assign' ||
+    screen === 'ms-irregular-update'
+  ) {
+    return ['mappings', 'subjects', 'students'];
+  }
+  if (screen === 'ms-general-config') {
+    return ['mappings', 'subjects', 'feeConfig'];
+  }
+  if (screen.startsWith('ms-')) {
+    return ['mappings', 'subjects'];
+  }
+  if (screen === 'stu-promo-merit') {
+    return ['students', 'examSetup'];
+  }
+  if (screen.startsWith('stu-') || screen.startsWith('att-')) {
+    return ['students'];
+  }
+  if (
+    screen === 'hr-staff' ||
+    screen === 'hr-enrollment-form' ||
+    screen === 'hr-assign' ||
+    screen === 'hr-subject-teacher' ||
+    screen === 'hr-class-teacher'
+  ) {
+    return ['subjects', 'staff', 'hrAssignments'];
+  }
+  if (
+    screen === 'hr-settings' ||
+    screen === 'hr-excel-form' ||
+    screen === 'hr-profile' ||
+    screen === 'hr-status' ||
+    screen === 'hr-account-mapping' ||
+    screen === 'hr-assigned-subjects' ||
+    screen === 'hr-teacher-list'
+  ) {
+    return ['staff', 'hrAssignments'];
+  }
+  if (screen.startsWith('hr-')) {
+    return ['staff'];
+  }
+  if (
+    screen === 'exam-setup' ||
+    screen === 'ct-create' ||
+    screen === 'sem-exam-create' ||
+    screen === 'sem-exam-grade'
+  ) {
+    return ['examSetup'];
+  }
+  if (
+    screen === 'exam-reports' ||
+    screen === 'ct-tabulation' ||
+    screen === 'ct-marksheet-section' ||
+    screen === 'sem-rep-tabulation' ||
+    screen === 'sem-rep-marksheet'
+  ) {
+    return ['examSetup', 'mappings'];
+  }
+  if (
+    screen.startsWith('exam-') ||
+    screen.startsWith('ct-') ||
+    screen.startsWith('sem-') ||
+    screen.startsWith('comb-')
+  ) {
+    return ['examSetup', 'subjects', 'mappings', 'students'];
+  }
+  if (screen.startsWith('op-')) {
+    return ['feeConfig'];
+  }
+  if (
+    screen === 'fee-amount-setup' ||
+    screen === 'fee-date-setup' ||
+    screen === 'fee-remove-head' ||
+    screen === 'fee-remove-subhead' ||
+    screen === 'fee-rep-ratio' ||
+    screen === 'fee-rep-headwise' ||
+    screen === 'fee-rep-remove' ||
+    screen === 'fee-rep-online'
+  ) {
+    return ['feeConfig', 'mappings'];
+  }
+  if (screen.startsWith('fee-')) {
+    return ['feeConfig', 'mappings', 'students'];
+  }
+  if (screen.startsWith('acc-')) {
+    return ['accountsSetup'];
+  }
+  if (screen === 'routine-manage' || screen.startsWith('rt-create-')) {
+    return ['subjects', 'examSetup', 'routineConfig', 'layoutConfig', 'staff', 'students'];
+  }
+  if (screen === 'layout-cards' || screen.startsWith('ly-template-') || screen === 'ly-student-id' || screen === 'ly-admit-card' || screen === 'ly-tc' || screen === 'ly-testimonial') {
+    return ['subjects', 'examSetup', 'routineConfig', 'layoutConfig', 'staff', 'students'];
+  }
+  if (screen === 'rt-rep-hr' || screen === 'ly-hr-id') {
+    return ['examSetup', 'routineConfig', 'layoutConfig', 'smsConfig', 'staff'];
+  }
+  if (
+    screen === 'msg-tpl-general' ||
+    screen === 'msg-tpl-custom' ||
+    screen === 'msg-phonebook' ||
+    screen === 'msg-purchase-sms' ||
+    screen === 'msg-rep-sent' ||
+    screen === 'msg-rep-purchase'
+  ) {
+    return ['examSetup', 'routineConfig', 'layoutConfig', 'smsConfig'];
+  }
+  if (screen.startsWith('rt-') || screen.startsWith('ly-')) {
+    return ['examSetup', 'routineConfig', 'layoutConfig', 'smsConfig', 'staff', 'students'];
+  }
+  if (screen === 'msg-send-person') {
+    return ['smsConfig', 'admissionConfig'];
+  }
+  if (screen === 'msg-sms' || screen.startsWith('msg-')) {
+    return ['smsConfig', 'admissionConfig', 'students', 'staff'];
+  }
+  if (screen === 'adm-online' || screen === 'adm-config' || screen === 'adm-admit-student') {
+    return ['smsConfig', 'admissionConfig'];
+  }
+  if (screen === 'um-auto-enroll') {
+    return ['subjects', 'admissionConfig', 'staff'];
+  }
+  if (screen === 'help-support' || screen === 'help-token') {
+    return ['subjects', 'admissionConfig'];
+  }
+  if (screen === 'help-billing') {
+    return ['subjects', 'admissionConfig', 'students'];
+  }
+  if (screen.startsWith('adm-')) {
+    return ['subjects', 'admissionConfig'];
+  }
+  return [];
+};
+
 export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   institute,
   currentUid,
@@ -181,7 +424,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   onInstitutePatched,
 }) => {
   const { tx } = useLanguage();
-  const [activeScreen, setActiveScreen] = useState<ScreenId>('home');
+  const [activeScreen, setActiveScreen] = useState<ScreenId>(() => parseScreenFromLocation());
   const [comingSoonLabel, setComingSoonLabel] = useState<{ label: string; phase?: string }>({
     label: '',
   });
@@ -193,9 +436,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
+  const activeScreenRef = useRef<ScreenId>(activeScreen);
+  activeScreenRef.current = activeScreen;
+  const isSupportModeRef = useRef<boolean>(isSupportMode);
+  isSupportModeRef.current = isSupportMode;
+  const overlayPushedRef = useRef<boolean>(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   const [loadingConfigs, setLoadingConfigs] = useState(true);
+  const [loadingScreenData, setLoadingScreenData] = useState(false);
+  const [dashboardRefreshToken, setDashboardRefreshToken] = useState(0);
+  const [loadedResources, setLoadedResources] = useState<Partial<Record<WorkspaceResourceKey, boolean>>>({});
+  const loadedResourcesRef = useRef<Partial<Record<WorkspaceResourceKey, boolean>>>({});
+  const inflightResourcesRef = useRef<Partial<Record<WorkspaceResourceKey, Promise<void>>>>({});
+  const permSnapshotRef = useRef<RolePermissionsPayload>(DEFAULT_ROLE_PERMISSIONS);
   const [configError, setConfigError] = useState<string | null>(null);
   const [masterConfig, setMasterConfig] = useState<AcademicMasterPayload | null>(null);
   const [mappingsConfig, setMappingsConfig] = useState<ClassMappingsPayload | null>(null);
@@ -245,19 +499,140 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     [resolvePermFrom, rolePermissions]
   );
 
+  const fetchSingleResource = useCallback(
+    (key: WorkspaceResourceKey, perms: RolePermissionsPayload, force = false): Promise<void> => {
+      if (!force && loadedResourcesRef.current[key]) {
+        return Promise.resolve();
+      }
+      const existing = inflightResourcesRef.current[key];
+      if (!force && existing) {
+        return existing;
+      }
+
+      const canReadStudents =
+        resolvePermFrom(perms, 'students') !== 'none' ||
+        resolvePermFrom(perms, 'attendance') !== 'none' ||
+        resolvePermFrom(perms, 'exams') !== 'none' ||
+        resolvePermFrom(perms, 'fees') !== 'none' ||
+        resolvePermFrom(perms, 'settings') !== 'none';
+      const canReadAtt = resolvePermFrom(perms, 'attendance') !== 'none';
+      const todayStr = getTodayStr();
+
+      const task = (async () => {
+        switch (key) {
+          case 'mappings': {
+            const val = await getAcademicConfig<ClassMappingsPayload>(institute.id, 'mappings');
+            setMappingsConfig(val);
+            break;
+          }
+          case 'subjects': {
+            const val = await getAcademicConfig<SubjectsPayload>(institute.id, 'subjects');
+            setSubjectsConfig(val);
+            break;
+          }
+          case 'staff': {
+            const val = await getHrDirectory(institute.id);
+            setStaff(val.staff);
+            break;
+          }
+          case 'hrAssignments': {
+            const val = await getHrAssignments(institute.id);
+            setHrAssignments(val);
+            break;
+          }
+          case 'examSetup': {
+            const val = await getExamSetup(institute.id, institute.instituteType);
+            setExamSetup(val);
+            break;
+          }
+          case 'feeConfig': {
+            const val = await getFeeConfig(institute.id, institute.instituteType);
+            setFeeConfig(val);
+            break;
+          }
+          case 'accountsSetup': {
+            const val = await getAccountsSetup(institute.id);
+            setAccountsSetup(val);
+            break;
+          }
+          case 'routineConfig': {
+            const val = await getRoutineConfig(institute.id);
+            setRoutineConfig(val);
+            break;
+          }
+          case 'layoutConfig': {
+            const val = await getLayoutConfig(institute.id);
+            setLayoutConfig(val);
+            break;
+          }
+          case 'smsConfig': {
+            const val = await getSmsConfig(institute.id);
+            setSmsConfig(val);
+            break;
+          }
+          case 'admissionConfig': {
+            const val = await getAdmissionConfig(institute.id, institute.instituteType);
+            setAdmissionConfig(val);
+            break;
+          }
+          case 'students': {
+            const val = canReadStudents
+              ? await loadAllStudents(institute.id)
+              : { students: [] as StudentRecord[], index: { registries: [] } };
+            setStudents(val.students);
+            break;
+          }
+          case 'todayAttendance': {
+            const val = canReadAtt
+              ? await getAttendanceMonthSummary(institute.id, makeMonthId(todayStr))
+              : null;
+            setTodayAttendance(val?.dailyTotals?.[todayStr] || null);
+            break;
+          }
+        }
+        loadedResourcesRef.current = { ...loadedResourcesRef.current, [key]: true };
+        setLoadedResources((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+      })().finally(() => {
+        delete inflightResourcesRef.current[key];
+      });
+
+      inflightResourcesRef.current[key] = task;
+      return task;
+    },
+    [institute.id, institute.instituteType, resolvePermFrom]
+  );
+
+  const ensureResourcesForScreen = useCallback(
+    async (screen: ScreenId, perms: RolePermissionsPayload, force = false) => {
+      const required = getRequiredResourcesForScreen(screen);
+      const missing = force ? required : required.filter((k) => !loadedResourcesRef.current[k]);
+      if (missing.length === 0) return;
+      setLoadingScreenData(true);
+      try {
+        await Promise.all(missing.map((k) => fetchSingleResource(k, perms, force)));
+      } finally {
+        setLoadingScreenData(false);
+      }
+    },
+    [fetchSingleResource]
+  );
+
   const loadWorkspaceData = useCallback(
     async (isManualRefresh = false) => {
       if (isSuspendedBlocked) {
         setLoadingConfigs(false);
+        setLoadingScreenData(false);
         return;
       }
       if (isManualRefresh) {
         setRefreshing(true);
       } else {
         setLoadingConfigs(true);
+        loadedResourcesRef.current = {};
+        inflightResourcesRef.current = {};
+        setLoadedResources({});
       }
       setConfigError(null);
-      const todayStr = getTodayStr();
       try {
         // Stage 1: Minimal core docs to paint Home + Sidebar immediately
         const [m, cal, perms] = await Promise.all([
@@ -266,6 +641,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           getRolePermissions(institute.id),
         ]);
 
+        permSnapshotRef.current = perms;
         setMasterConfig(m);
         setCalendarConfig(cal);
         setRolePermissions(perms);
@@ -273,74 +649,59 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           setLoadingConfigs(false);
         }
 
-        // Stage 2: Load remaining module configs, staff, students, and today's attendance in parallel
-        const canReadStudents =
-          resolvePermFrom(perms, 'students') !== 'none' ||
-          resolvePermFrom(perms, 'exams') !== 'none' ||
-          resolvePermFrom(perms, 'fees') !== 'none' ||
-          resolvePermFrom(perms, 'settings') !== 'none';
-        const canReadAtt = resolvePermFrom(perms, 'attendance') !== 'none';
-
-        const [
-          map,
-          sub,
-          hrDir,
-          hrAssign,
-          exSetup,
-          fCfg,
-          accCfg,
-          rtCfg,
-          layCfg,
-          smsCfg,
-          admCfg,
-          stuRes,
-          attSum,
-        ] = await Promise.all([
-          getAcademicConfig<ClassMappingsPayload>(institute.id, 'mappings'),
-          getAcademicConfig<SubjectsPayload>(institute.id, 'subjects'),
-          getHrDirectory(institute.id),
-          getHrAssignments(institute.id),
-          getExamSetup(institute.id, institute.instituteType),
-          getFeeConfig(institute.id, institute.instituteType),
-          getAccountsSetup(institute.id),
-          getRoutineConfig(institute.id),
-          getLayoutConfig(institute.id),
-          getSmsConfig(institute.id),
-          getAdmissionConfig(institute.id, institute.instituteType),
-          canReadStudents
-            ? loadAllStudents(institute.id)
-            : Promise.resolve({ students: [] as StudentRecord[], index: { registries: [] } }),
-          canReadAtt
-            ? getAttendanceMonthSummary(institute.id, makeMonthId(todayStr))
-            : Promise.resolve(null),
-        ]);
-
-        setMappingsConfig(map);
-        setSubjectsConfig(sub);
-        setExamSetup(exSetup);
-        setFeeConfig(fCfg);
-        setAccountsSetup(accCfg);
-        setRoutineConfig(rtCfg);
-        setLayoutConfig(layCfg);
-        setSmsConfig(smsCfg);
-        setAdmissionConfig(admCfg);
-        setStaff(hrDir.staff);
-        setHrAssignments(hrAssign);
-        setStudents(stuRes.students);
-        setTodayAttendance(attSum?.dailyTotals?.[todayStr] || null);
+        if (isManualRefresh) {
+          const toRefresh = Array.from(
+            new Set<WorkspaceResourceKey>([
+              ...(Object.keys(loadedResourcesRef.current) as WorkspaceResourceKey[]),
+              ...getRequiredResourcesForScreen(activeScreenRef.current),
+            ])
+          );
+          if (toRefresh.length > 0) {
+            await Promise.all(toRefresh.map((k) => fetchSingleResource(k, perms, true)));
+          }
+          setDashboardRefreshToken((t) => t + 1);
+        } else {
+          await ensureResourcesForScreen(activeScreenRef.current, perms, false);
+        }
       } catch (err) {
         setConfigError(err instanceof Error ? err.message : 'Unable to load institute configuration.');
       } finally {
         setLoadingConfigs(false);
+        setLoadingScreenData(false);
         setRefreshing(false);
       }
     },
-    [institute.id, institute.instituteType, isSuspendedBlocked, resolvePermFrom]
+    [
+      institute.id,
+      isSuspendedBlocked,
+      fetchSingleResource,
+      ensureResourcesForScreen,
+    ]
   );
 
   useEffect(() => {
     void loadWorkspaceData(false);
   }, [loadWorkspaceData]);
+
+  // Fetch only the resources needed by the newly selected screen
+  useEffect(() => {
+    if (loadingConfigs || isSuspendedBlocked) return;
+    setConfigError(null);
+    void ensureResourcesForScreen(activeScreen, permSnapshotRef.current, false).catch((err) => {
+      setConfigError(err instanceof Error ? err.message : 'Unable to load screen data.');
+    });
+  }, [activeScreen, loadingConfigs, isSuspendedBlocked, ensureResourcesForScreen]);
+
+  // Gently pre-warm lightweight header badges (attendance alert + avatar) after initial screen paints
+  useEffect(() => {
+    if (loadingConfigs || isSuspendedBlocked) return;
+    const timer = window.setTimeout(() => {
+      const perms = permSnapshotRef.current;
+      void fetchSingleResource('todayAttendance', perms).catch(() => undefined);
+      void fetchSingleResource('staff', perms).catch(() => undefined);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [loadingConfigs, isSuspendedBlocked, fetchSingleResource]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -370,7 +731,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   }, [institute.id, isSuspendedBlocked, isAdminOrSupport]);
 
   useEffect(() => {
-    if (activeScreen === 'portal-users' || activeScreen.startsWith('um-')) {
+    if (
+      activeScreen === 'portal-users' ||
+      activeScreen.startsWith('um-') ||
+      activeScreen === 'acc-tx-user'
+    ) {
       void loadMembers();
     }
   }, [activeScreen, loadMembers]);
@@ -417,56 +782,165 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     });
   };
 
+  const canViewScreen = useCallback(
+    (screen: ScreenId): boolean => {
+      if (
+        screen === 'home' ||
+        screen === 'dashboard' ||
+        screen === 'view-profile' ||
+        screen === 'help-subscription' ||
+        screen === 'coming-soon'
+      ) {
+        return true;
+      }
+      if (screen === 'portal-users' || screen.startsWith('um-')) return isAdminOrSupport;
+      if (screen.startsWith('ms-')) return getModulePerm('settings') !== 'none';
+      if (screen.startsWith('stu-')) return getModulePerm('students') !== 'none';
+      if (screen.startsWith('att-')) return getModulePerm('attendance') !== 'none';
+      if (screen === 'hr-payroll') return getModulePerm('payroll') !== 'none';
+      if (screen.startsWith('hr-')) return getModulePerm('hr') !== 'none';
+      if (
+        screen.startsWith('exam-') ||
+        screen.startsWith('ct-') ||
+        screen.startsWith('sem-') ||
+        screen.startsWith('comb-')
+      ) {
+        return getModulePerm('exams') !== 'none';
+      }
+      if (screen.startsWith('fee-') || screen.startsWith('op-')) {
+        return getModulePerm('fees') !== 'none';
+      }
+      if (screen.startsWith('acc-')) return getModulePerm('accounts') !== 'none';
+      if (screen === 'routine-manage' || screen.startsWith('rt-')) {
+        return isAdminOrSupport || getModulePerm('exams') !== 'none' || getModulePerm('settings') !== 'none';
+      }
+      if (
+        screen === 'layout-cards' ||
+        screen.startsWith('ly-') ||
+        screen === 'msg-sms' ||
+        screen.startsWith('msg-') ||
+        screen === 'adm-online' ||
+        screen.startsWith('adm-')
+      ) {
+        return isAdminOrSupport || getModulePerm('students') !== 'none';
+      }
+      return true;
+    },
+    [getModulePerm, isAdminOrSupport]
+  );
+
+  const canViewScreenRef = useRef(canViewScreen);
+  canViewScreenRef.current = canViewScreen;
+
+  const buildHistoryState = useCallback(
+    (screen: ScreenId, extra?: { portalOverlay?: boolean }) => ({
+      portalScreen: screen,
+      ...(isSupportModeRef.current ? { supportMode: true, instituteId: institute.id } : {}),
+      ...(extra?.portalOverlay ? { portalOverlay: true } : {}),
+    }),
+    [institute.id]
+  );
+
+  const navigateToScreen = useCallback(
+    (next: ScreenId, options?: { replace?: boolean }) => {
+      const changed = activeScreenRef.current !== next;
+      setActiveScreen(next);
+      setSidebarOpen(false);
+      setNotifOpen(false);
+      setProfileOpen(false);
+      setChangePasswordOpen(false);
+      if (typeof window !== 'undefined') {
+        const targetUrl = buildScreenUrl(next);
+        const state = buildHistoryState(next);
+        const replacingOverlay = Boolean(window.history.state?.portalOverlay);
+        overlayPushedRef.current = false;
+        if (options?.replace || replacingOverlay) {
+          window.history.replaceState(state, '', targetUrl);
+        } else if (changed || window.location.search.includes('screen=') !== (next !== 'home')) {
+          window.history.pushState(state, '', targetUrl);
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [buildHistoryState]
+  );
+
+  const closeOverlaysWithHistory = useCallback(() => {
+    setSidebarOpen(false);
+    setChangePasswordOpen(false);
+    setNotifOpen(false);
+    setProfileOpen(false);
+    if (typeof window !== 'undefined' && overlayPushedRef.current && window.history.state?.portalOverlay) {
+      overlayPushedRef.current = false;
+      window.history.back();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.history.replaceState(
+      buildHistoryState(activeScreenRef.current),
+      '',
+      buildScreenUrl(activeScreenRef.current)
+    );
+    const handlePopState = (event: PopStateEvent) => {
+      overlayPushedRef.current = Boolean(event.state?.portalOverlay);
+      if (!event.state?.portalOverlay) {
+        setSidebarOpen(false);
+        setChangePasswordOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+      const stateScreen = event.state?.portalScreen as string | undefined;
+      const fromUrl = parseScreenFromLocation();
+      const candidate: ScreenId =
+        stateScreen && KNOWN_SCREEN_IDS.has(stateScreen) ? (stateScreen as ScreenId) : fromUrl;
+      const resolved: ScreenId = canViewScreenRef.current(candidate) ? candidate : 'home';
+      const screenChanged = activeScreenRef.current !== resolved;
+      setActiveScreen(resolved);
+      if (screenChanged) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [buildHistoryState]);
+
+  const hasModalOverlay = sidebarOpen || changePasswordOpen;
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasModalOverlay) return;
+    if (!window.history.state?.portalOverlay) {
+      overlayPushedRef.current = true;
+      window.history.pushState(
+        buildHistoryState(activeScreenRef.current, { portalOverlay: true }),
+        '',
+        buildScreenUrl(activeScreenRef.current)
+      );
+    }
+  }, [hasModalOverlay, buildHistoryState]);
+
+  useEffect(() => {
+    if (!loadingConfigs && activeScreen !== 'home' && !canViewScreen(activeScreen)) {
+      navigateToScreen('home', { replace: true });
+    }
+  }, [loadingConfigs, activeScreen, canViewScreen, navigateToScreen]);
+
   const handleSelectNav = (screen: ScreenId, label: string, phase?: string) => {
-    setActiveScreen(screen);
+    navigateToScreen(screen);
     if (screen === 'coming-soon') {
       setComingSoonLabel({ label, phase });
     }
     setSidebarOpen(false);
   };
 
-  const canViewScreen = (screen: ScreenId): boolean => {
-    if (
-      screen === 'home' ||
-      screen === 'dashboard' ||
-      screen === 'view-profile' ||
-      screen === 'help-subscription' ||
-      screen === 'coming-soon'
-    ) {
-      return true;
-    }
-    if (screen === 'portal-users' || screen.startsWith('um-')) return isAdminOrSupport;
-    if (screen.startsWith('ms-')) return getModulePerm('settings') !== 'none';
-    if (screen.startsWith('stu-')) return getModulePerm('students') !== 'none';
-    if (screen.startsWith('att-')) return getModulePerm('attendance') !== 'none';
-    if (screen === 'hr-payroll') return getModulePerm('payroll') !== 'none';
-    if (screen.startsWith('hr-')) return getModulePerm('hr') !== 'none';
-    if (
-      screen.startsWith('exam-') ||
-      screen.startsWith('ct-') ||
-      screen.startsWith('sem-') ||
-      screen.startsWith('comb-')
-    ) {
-      return getModulePerm('exams') !== 'none';
-    }
-    if (screen.startsWith('fee-') || screen.startsWith('op-')) {
-      return getModulePerm('fees') !== 'none';
-    }
-    if (screen.startsWith('acc-')) return getModulePerm('accounts') !== 'none';
-    if (screen === 'routine-manage' || screen.startsWith('rt-')) {
-      return isAdminOrSupport || getModulePerm('exams') !== 'none' || getModulePerm('settings') !== 'none';
-    }
-    if (
-      screen === 'layout-cards' ||
-      screen.startsWith('ly-') ||
-      screen === 'msg-sms' ||
-      screen.startsWith('msg-') ||
-      screen === 'adm-online' ||
-      screen.startsWith('adm-')
-    ) {
-      return isAdminOrSupport || getModulePerm('students') !== 'none';
-    }
-    return true;
+  const handleExitSupportClean = () => {
+    clearScreenQueryParam();
+    onExitSupportMode();
+  };
+
+  const handleSignOutClean = async () => {
+    clearScreenQueryParam();
+    await onSignOut();
   };
 
   const portalNotifications = useMemo(() => {
@@ -625,7 +1099,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </div>
           <button
             type="button"
-            onClick={onSignOut}
+            onClick={() => void handleSignOutClean()}
             className="mt-6 w-full py-2.5 px-4 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
           >
             {tx('Sign Out', 'লগআউট করুন')}
@@ -942,7 +1416,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     (!normalizedQuery || 'dashboard analytics overview ড্যাশবোর্ড'.includes(normalizedQuery));
 
   const sidebarBody = (
-    <div className="flex flex-col h-full bg-white text-slate-700 border-r border-slate-200">
+    <div className="flex flex-col h-full overflow-hidden bg-white text-slate-700 border-r border-slate-200">
       <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           {institute.logoDataUrl ? (
@@ -964,7 +1438,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => setSidebarOpen(false)}
+          onClick={closeOverlaysWithHistory}
           className="lg:hidden p-1 text-slate-400 hover:text-slate-700 rounded-md"
           aria-label="Close menu"
         >
@@ -1116,27 +1590,36 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                           />
                           <span className="truncate">{itemLabel}</span>
                         </span>
-                        {isSubOpen ? (
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isNodeOnTrail ? 'text-[#2563eb]' : 'text-slate-400'
-                            }`}
-                          />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        )}
-                      </button>
-                      {isSubOpen && (
-                        <div
-                          className={`pl-2.5 py-0.5 space-y-0.5 border-l-2 ml-3 ${
-                            isNodeOnTrail ? 'border-[#2563eb]' : 'border-slate-200'
+                        <ChevronRight
+                          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                            isSubOpen ? 'rotate-90' : ''
+                          } ${
+                            isNodeOnTrail ? 'text-[#2563eb]' : 'text-slate-400'
                           }`}
-                        >
-                          {subItems.map((sub) =>
-                            renderSidebarNode(sub, nestedSiblingIds, depth + 1)
-                          )}
-                        </div>
-                      )}
+                        />
+                      </button>
+                      <AnimatePresence initial={false}>
+                        {isSubOpen && (
+                          <motion.div
+                            key={`sub-${item.id}`}
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                            className="overflow-hidden"
+                          >
+                            <div
+                              className={`pl-2.5 py-0.5 space-y-0.5 border-l-2 ml-3 ${
+                                isNodeOnTrail ? 'border-[#2563eb]' : 'border-slate-200'
+                              }`}
+                            >
+                              {subItems.map((sub) =>
+                                renderSidebarNode(sub, nestedSiblingIds, depth + 1)
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                   );
                 }
@@ -1221,23 +1704,32 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       />
                       <span className="truncate">{tx(grp.label, groupLabelBn)}</span>
                     </span>
-                    {isGroupOpen ? (
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          isGroupOnTrail ? 'text-[#2563eb]' : 'text-slate-500'
-                        }`}
-                      />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    )}
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                        isGroupOpen ? 'rotate-90' : ''
+                      } ${
+                        isGroupOnTrail ? 'text-[#2563eb]' : isGroupOpen ? 'text-slate-500' : 'text-slate-400'
+                      }`}
+                    />
                   </button>
-                  {isGroupOpen && (
-                    <div className="mt-1 pl-2 space-y-0.5 border-l-2 border-slate-200 ml-3">
-                      {visibleChildren.map((item) =>
-                        renderSidebarNode(item, level2FolderIds, 0)
-                      )}
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {isGroupOpen && (
+                      <motion.div
+                        key={`grp-${grp.id}`}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mt-1 pl-2 space-y-0.5 border-l-2 border-slate-200 ml-3">
+                          {visibleChildren.map((item) =>
+                            renderSidebarNode(item, level2FolderIds, 0)
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })
@@ -1273,12 +1765,29 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       </aside>
 
       {/* Mobile Drawer */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden print:hidden flex">
-          <div className="w-[272px] h-full shadow-xl">{sidebarBody}</div>
-          <div className="flex-1 bg-slate-900/40 backdrop-blur-[1px]" onClick={() => setSidebarOpen(false)} />
-        </div>
-      )}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <div className="fixed inset-0 h-dvh overflow-hidden z-50 lg:hidden print:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+              onClick={closeOverlaysWithHistory}
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-[272px] h-full shadow-xl"
+            >
+              {sidebarBody}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
@@ -1302,7 +1811,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             {isSupportMode && (
               <button
                 type="button"
-                onClick={onExitSupportMode}
+                onClick={handleExitSupportClean}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#1e40af] bg-white hover:bg-blue-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -1346,49 +1855,58 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 )}
               </button>
 
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900">
-                      {tx('Portal Alerts', 'পোর্টাল নোটিশ')} ({portalNotifications.length})
-                    </span>
-                    {unreadNotifCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setReadNotifIds(portalNotifications.map((n) => n.id))}
-                        className="text-[11px] font-semibold text-[#2563eb] hover:underline"
-                      >
-                        {tx('Mark all read', 'সব পঠিত করুন')}
-                      </button>
-                    )}
-                  </div>
-                  {portalNotifications.length === 0 ? (
-                    <div className="px-4 py-6 text-center text-xs text-slate-500">
-                      {tx('All caught up. No pending alerts.', 'কোনো নতুন নোটিশ বা সতর্কবার্তা নেই।')}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                      {portalNotifications.map((item) => (
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ transformOrigin: 'top right' }}
+                    className="absolute right-0 mt-2 w-80 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
+                  >
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">
+                        {tx('Portal Alerts', 'পোর্টাল নোটিশ')} ({portalNotifications.length})
+                      </span>
+                      {unreadNotifCount > 0 && (
                         <button
-                          key={item.id}
                           type="button"
-                          onClick={() => {
-                            setReadNotifIds((prev) =>
-                              prev.includes(item.id) ? prev : [...prev, item.id]
-                            );
-                            setActiveScreen(item.screen);
-                            setNotifOpen(false);
-                          }}
-                          className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors"
+                          onClick={() => setReadNotifIds(portalNotifications.map((n) => n.id))}
+                          className="text-[11px] font-semibold text-[#2563eb] hover:underline"
                         >
-                          <div className="text-xs font-semibold text-slate-900">{item.title}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{item.detail}</div>
+                          {tx('Mark all read', 'সব পঠিত করুন')}
                         </button>
-                      ))}
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+                    {portalNotifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-slate-500">
+                        {tx('All caught up. No pending alerts.', 'কোনো নতুন নোটিশ বা সতর্কবার্তা নেই।')}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                        {portalNotifications.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setReadNotifIds((prev) =>
+                                prev.includes(item.id) ? prev : [...prev, item.id]
+                              );
+                              navigateToScreen(item.screen);
+                              setNotifOpen(false);
+                            }}
+                            className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors"
+                          >
+                            <div className="text-xs font-semibold text-slate-900">{item.title}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">{item.detail}</div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Profile Avatar Dropdown */}
@@ -1415,58 +1933,67 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 )}
               </button>
 
-              {profileOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30">
-                  <div className="px-4 py-3 border-b border-slate-100">
-                    <div className="text-xs font-bold text-slate-900 truncate">
-                      {resolvedDisplayName}
+              <AnimatePresence>
+                {profileOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ transformOrigin: 'top right' }}
+                    className="absolute right-0 mt-2 w-64 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
+                  >
+                    <div className="px-4 py-3 border-b border-slate-100">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {resolvedDisplayName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {currentEmail}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {currentEmail}
+                    <div className="p-1.5 space-y-0.5">
+                      <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        {tx('Account', 'অ্যাকাউন্ট')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigateToScreen('view-profile');
+                          setProfileOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 rounded-lg text-left transition-colors"
+                      >
+                        <UserIcon className="w-3.5 h-3.5 text-[#2563eb]" />
+                        <span>{tx('View Profile', 'প্রোফাইল দেখুন')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          setChangePasswordOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 rounded-lg text-left transition-colors"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#2563eb]" />
+                        <span>{tx('Change Password', 'পাসওয়ার্ড পরিবর্তন')}</span>
+                      </button>
                     </div>
-                  </div>
-                  <div className="p-1.5 space-y-0.5">
-                    <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      {tx('Account', 'অ্যাকাউন্ট')}
+                    <div className="p-1.5 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          void handleSignOutClean();
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg text-left transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>{tx('Logout', 'লগআউট')}</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveScreen('view-profile');
-                        setProfileOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 rounded-lg text-left"
-                    >
-                      <UserIcon className="w-3.5 h-3.5 text-[#2563eb]" />
-                      <span>{tx('View Profile', 'প্রোফাইল দেখুন')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        setChangePasswordOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 rounded-lg text-left"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-[#2563eb]" />
-                      <span>{tx('Change Password', 'পাসওয়ার্ড পরিবর্তন')}</span>
-                    </button>
-                  </div>
-                  <div className="p-1.5 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        void onSignOut();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg text-left"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>{tx('Logout', 'লগআউট')}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </header>
@@ -1490,7 +2017,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                   <button
                     type="button"
-                    onClick={() => setActiveScreen('home')}
+                    onClick={() => navigateToScreen('home')}
                     className="inline-flex items-center gap-1 hover:text-[#1d4ed8] transition-colors font-medium"
                   >
                     <Home className="w-3.5 h-3.5" />
@@ -1515,24 +2042,36 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   {activeNavTrail.currentTitle}
                 </h1>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveScreen('home')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-[#1d4ed8] bg-white border border-slate-200 hover:border-blue-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <Home className="w-3.5 h-3.5" />
-                <span>{tx('Back to Home', 'হোমে ফিরুন')}</span>
-              </button>
+              {(activeScreen === 'view-profile' || activeScreen === 'coming-soon' || Boolean(configError)) && (
+                <button
+                  type="button"
+                  onClick={() => navigateToScreen('home')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-[#1d4ed8] bg-white border border-slate-200 hover:border-blue-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{tx('Back to Home', 'হোমে ফিরুন')}</span>
+                </button>
+              )}
             </div>
           )}
 
           {configError && (
-            <div className="mb-5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-              {configError}
+            <div className="ip-anim-toast mb-5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-3">
+              <span>{configError}</span>
+              <button
+                type="button"
+                onClick={() => void loadWorkspaceData(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-900 bg-white border border-rose-300 hover:bg-rose-100 rounded-lg transition-colors shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{tx('Retry', 'আবার চেষ্টা করুন')}</span>
+              </button>
             </div>
           )}
 
-          {loadingConfigs ? (
+          {loadingConfigs ||
+          loadingScreenData ||
+          getRequiredResourcesForScreen(activeScreen).some((k) => !loadedResources[k]) ? (
             <div className="space-y-4">
               <div className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -1541,7 +2080,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 ))}
               </div>
             </div>
-          ) : activeScreen === 'home' ? (
+          ) : (
+            <div key={activeScreen} className="ip-anim-screen">
+              {activeScreen === 'home' ? (
             <InstituteHome
               institute={institute}
               currentEmail={currentEmail}
@@ -1556,7 +2097,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               }
               masterConfig={masterConfig}
               calendarConfig={calendarConfig}
-              onNavigate={setActiveScreen}
+              onNavigate={navigateToScreen}
             />
           ) : activeScreen === 'dashboard' ? (
             <InstituteDashboard
@@ -1571,7 +2112,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               examSetup={examSetup}
               feeConfig={feeConfig}
               smsConfig={smsConfig}
-              onNavigate={setActiveScreen}
+              refreshNonce={dashboardRefreshToken}
+              onNavigate={navigateToScreen}
             />
           ) : (activeScreen === 'ms-class-mapping' ||
               activeScreen === 'ms-subjects' ||
@@ -1596,19 +2138,22 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               mappingsConfig={mappingsConfig}
               subjectsConfig={subjectsConfig}
               calendarConfig={calendarConfig}
+              feeConfig={feeConfig}
               students={students}
               onMasterUpdated={setMasterConfig}
               onMappingsUpdated={setMappingsConfig}
               onSubjectsUpdated={setSubjectsConfig}
               onCalendarUpdated={setCalendarConfig}
               onInstituteUpdated={onInstitutePatched}
-              onNavigate={setActiveScreen}
+              onNavigate={navigateToScreen}
             />
           ) : (activeScreen === 'stu-enrollment' || activeScreen === 'stu-excel') && masterConfig ? (
             <StudentEnrollment
               institute={institute}
               currentUid={currentUid}
+              canEdit={getModulePerm('students') === 'edit'}
               masterConfig={masterConfig}
+              students={students}
               existingStudentsCount={students.length}
               initialTab={activeScreen === 'stu-excel' ? 'csv' : 'manual'}
               onEnrolled={handleStudentsUpdated}
@@ -1618,10 +2163,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               mode="stu-directory"
               institute={institute}
               currentUid={currentUid}
+              canEdit={getModulePerm('students') === 'edit'}
               masterConfig={masterConfig}
               students={students}
               onStudentsUpdated={handleStudentsUpdated}
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
             />
           ) : (activeScreen === 'stu-update-basic' ||
               activeScreen === 'stu-update-academic' ||
@@ -1643,9 +2189,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               currentUid={currentUid}
               canEdit={getModulePerm('students') === 'edit'}
               masterConfig={masterConfig}
+              examSetup={examSetup ?? undefined}
               students={students}
               onStudentsUpdated={handleStudentsUpdated}
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
             />
           ) : (activeScreen === 'att-take' ||
               activeScreen === 'att-take-exam' ||
@@ -1665,10 +2212,17 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               initialLeaveTab={activeScreen === 'att-leave-type' ? 'types' : 'applications'}
               institute={institute}
               currentUid={currentUid}
+              canEdit={getModulePerm('attendance') === 'edit'}
               masterConfig={masterConfig}
               students={students}
               onAttendanceSaved={handleAttendanceSaved}
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onSmsBalancesUpdated={(masking, nonMasking) =>
+                onInstitutePatched({
+                  smsBalanceMasking: masking,
+                  smsBalanceNonMasking: nonMasking,
+                })
+              }
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
             />
           ) : (activeScreen === 'att-time-day' ||
               activeScreen === 'att-id-map' ||
@@ -1733,7 +2287,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               staff={staff}
               assignments={hrAssignments}
               onStaffUpdated={handleStaffUpdated}
-              onGoEnroll={() => setActiveScreen('hr-enrollment-form')}
+              onGoEnroll={() => navigateToScreen('hr-enrollment-form')}
             />
           ) : (activeScreen === 'hr-att' ||
               activeScreen === 'hr-take-attendance' ||
@@ -1759,7 +2313,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               }
               masterConfig={masterConfig}
               staff={staff}
-              onGoStaffDirectory={() => setActiveScreen('hr-enrollment-form')}
+              onGoStaffDirectory={() => navigateToScreen('hr-enrollment-form')}
             />
           ) : (activeScreen === 'hr-att-type' ||
               activeScreen === 'hr-att-time-setup' ||
@@ -1791,7 +2345,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               examSetup={examSetup}
               onExamSetupUpdated={handleExamSetupUpdated}
               onGoMarks={() =>
-                setActiveScreen(activeScreen === 'ct-create' ? 'ct-mark-section' : 'sem-mark-input')
+                navigateToScreen(activeScreen === 'ct-create' ? 'ct-mark-section' : 'sem-mark-input')
               }
               initialSubTab={activeScreen === 'sem-exam-grade' ? 'grading' : 'terms'}
               defaultExamType={activeScreen === 'ct-create' ? 'Class Test' : 'Half-Yearly'}
@@ -1812,16 +2366,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               examSetup={examSetup}
               students={students}
               onGoSetup={() =>
-                setActiveScreen(
+                navigateToScreen(
                   activeScreen === 'ct-mark-section' ? 'ct-create' : 'sem-exam-create'
                 )
               }
               onGoReports={() =>
-                setActiveScreen(
+                navigateToScreen(
                   activeScreen === 'ct-mark-section' ? 'ct-tabulation' : 'sem-rep-tabulation'
                 )
               }
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
               examTypeFilter={
                 activeScreen === 'ct-mark-section'
                   ? 'Class Test'
@@ -1845,7 +2399,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               mappingsConfig={mappingsConfig}
               examSetup={examSetup}
               onGoMarks={() =>
-                setActiveScreen(
+                navigateToScreen(
                   activeScreen.startsWith('ct-') ? 'ct-mark-section' : 'sem-mark-input'
                 )
               }
@@ -1923,7 +2477,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               students={students}
               onExamSetupUpdated={handleExamSetupUpdated}
               onGoMarks={() =>
-                setActiveScreen(
+                navigateToScreen(
                   activeScreen === 'ct-list-section' ? 'ct-mark-section' : 'sem-mark-input'
                 )
               }
@@ -1954,9 +2508,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               students={students}
               onFeeConfigUpdated={handleFeeConfigUpdated}
               onInstituteStatsUpdated={(nextStats) => onInstitutePatched({ stats: nextStats })}
-              onGoCollect={() => setActiveScreen('fee-quick-collect')}
-              onGoSetup={() => setActiveScreen('fee-mapping')}
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onSmsBalancesUpdated={(masking, nonMasking) =>
+                onInstitutePatched({
+                  smsBalanceMasking: masking,
+                  smsBalanceNonMasking: nonMasking,
+                })
+              }
+              onGoCollect={() => navigateToScreen('fee-quick-collect')}
+              onGoSetup={() => navigateToScreen('fee-mapping')}
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
               initialSetupTab={
                 activeScreen === 'fee-startup'
                   ? 'heads'
@@ -2003,6 +2563,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               currentUid={currentUid}
               canEdit={getModulePerm('fees') === 'edit'}
               feeConfig={feeConfig}
+              generalConfig={masterConfig?.generalConfig}
               onFeeConfigUpdated={handleFeeConfigUpdated}
             />
           ) : (activeScreen === 'acc-voucher' ||
@@ -2030,8 +2591,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               masterConfig={masterConfig}
               accountsSetup={accountsSetup}
               onAccountsSetupUpdated={setAccountsSetup}
-              onGoReports={() => setActiveScreen('acc-rep-balance')}
-              onGoVouchers={() => setActiveScreen('acc-v-payment')}
+              onGoReports={() => navigateToScreen('acc-rep-balance')}
+              onGoVouchers={() => navigateToScreen('acc-v-payment')}
               initialVoucherType={
                 activeScreen === 'acc-v-payment'
                   ? 'Expense'
@@ -2040,6 +2601,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     : activeScreen === 'acc-v-receipt'
                       ? 'Income'
                       : undefined
+              }
+              initialReportSection={
+                activeScreen === 'acc-rep-balance'
+                  ? 'balance'
+                  : activeScreen === 'acc-rep-income'
+                    ? 'income'
+                    : activeScreen === 'acc-rep-cashflow'
+                      ? 'cashflow'
+                      : 'all'
               }
             />
           ) : (activeScreen === 'acc-v-contra' ||
@@ -2115,7 +2685,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               layoutConfig={layoutConfig}
               onRoutineUpdated={setRoutineConfig}
               onLayoutUpdated={setLayoutConfig}
-              onGoEnroll={() => setActiveScreen('stu-enrollment')}
+              onGoEnroll={() => navigateToScreen('stu-enrollment')}
             />
           ) : (activeScreen === 'msg-sms' ||
               activeScreen === 'msg-send-notification' ||
@@ -2186,7 +2756,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               layoutConfig={layoutConfig}
               smsConfig={smsConfig}
               onSmsConfigUpdated={setSmsConfig}
-              onNavigate={(target) => setActiveScreen(target)}
+              onNavigate={navigateToScreen}
             />
           ) : activeScreen === 'portal-users' ||
             activeScreen === 'um-create-role' ||
@@ -2200,7 +2770,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               loadingMembers={loadingMembers}
               rolePermissions={rolePermissions}
               onMembersReload={loadMembers}
-              onPermissionsUpdated={setRolePermissions}
+              onPermissionsUpdated={(next) => {
+                permSnapshotRef.current = next;
+                setRolePermissions(next);
+              }}
             />
           ) : (activeScreen === 'um-auto-enroll' ||
               activeScreen === 'adm-link-manage' ||
@@ -2232,7 +2805,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               members={members}
               admissionConfig={admissionConfig}
               onAdmissionConfigUpdated={setAdmissionConfig}
-              onNavigate={(target) => setActiveScreen(target)}
+              onNavigate={navigateToScreen}
             />
           ) : activeScreen === 'view-profile' ? (
             <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-5">
@@ -2265,7 +2838,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 {canViewScreen('hr-staff') && (
                   <button
                     type="button"
-                    onClick={() => setActiveScreen('hr-staff')}
+                    onClick={() => navigateToScreen('hr-staff')}
                     className="px-3.5 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
                   >
                     {tx('Manage in HR Profile', 'HR প্রোফাইলে আপডেট করুন')}
@@ -2354,12 +2927,29 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 </div>
               </div>
             </div>
+          ) : configError && activeScreen !== 'coming-soon' ? (
+            <div className="bg-white border border-rose-200 rounded-xl p-8 max-w-xl mx-auto text-center space-y-3">
+              <h2 className="text-base font-bold text-slate-900">
+                {tx('Unable to load module data', 'মডিউল ডেটা লোড করা যায়নি')}
+              </h2>
+              <p className="text-xs text-slate-600">{configError}</p>
+              <button
+                type="button"
+                onClick={() => void loadWorkspaceData(false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{tx('Retry Loading', 'পুনরায় লোড করুন')}</span>
+              </button>
+            </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-8 max-w-xl mx-auto text-center">
               <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#2563eb] flex items-center justify-center mx-auto mb-3">
                 <Layers className="w-5 h-5" />
               </div>
-              <h2 className="text-base font-bold text-slate-900">{comingSoonLabel.label}</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {comingSoonLabel.label || screenTitleMap[activeScreen]}
+              </h2>
               <p className="text-xs text-slate-600 mt-2 leading-relaxed">
                 {tx(
                   `This module is enabled for ${institute.name} and scheduled for ${comingSoonLabel.phase || 'upcoming release'}. Your Master Settings (Class Mapping, Subjects, and Calendar) are already configured and ready to power it.`,
@@ -2368,11 +2958,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => setActiveScreen('ms-class-mapping')}
+                onClick={() => navigateToScreen('ms-class-mapping')}
                 className="mt-5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
               >
                 {tx('Go to Master Settings', 'মাস্টার সেটিংসে যান')}
               </button>
+            </div>
+          )}
             </div>
           )}
           </Suspense>
@@ -2380,9 +2972,24 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       </div>
 
       {/* Change Password Modal */}
-      {changePasswordOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-lg">
+      <AnimatePresence>
+        {changePasswordOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+            onClick={closeOverlaysWithHistory}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.97 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#2563eb]" />
@@ -2392,7 +2999,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setChangePasswordOpen(false)}
+                onClick={closeOverlaysWithHistory}
                 className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
                 aria-label={tx('Close', 'বন্ধ করুন')}
               >
@@ -2436,8 +3043,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setChangePasswordOpen(false);
-                    setActiveScreen('portal-users');
+                    navigateToScreen('portal-users');
                   }}
                   className="px-3.5 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
                 >
@@ -2446,15 +3052,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => setChangePasswordOpen(false)}
+                onClick={closeOverlaysWithHistory}
                 className="px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50"
               >
                 {tx('Close', 'বন্ধ করুন')}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

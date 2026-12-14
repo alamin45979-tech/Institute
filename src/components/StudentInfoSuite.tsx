@@ -18,6 +18,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import { getExamResult, makeResultId } from '../services/examService';
 import {
   bulkUpdateStudents,
   getStudentIndexMeta,
@@ -26,6 +27,8 @@ import {
 } from '../services/studentService';
 import type {
   AcademicMasterPayload,
+  ExamSetupPayload,
+  ExamStudentTabulationRow,
   Institute,
   InstituteStats,
   StudentCategory,
@@ -55,6 +58,7 @@ interface StudentInfoSuiteProps {
   currentUid: string;
   canEdit: boolean;
   masterConfig: AcademicMasterPayload;
+  examSetup?: ExamSetupPayload;
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
   onGoEnroll: () => void;
@@ -95,6 +99,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   currentUid,
   canEdit,
   masterConfig,
+  examSetup,
   students,
   onStudentsUpdated,
   onGoEnroll,
@@ -140,6 +145,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   const [meritInputs, setMeritInputs] = useState<
     Record<string, { merit: string; gpa: string; newRoll: string }>
   >({});
+  const promoExamOptions = useMemo(() => {
+    const exams = examSetup?.exams || [];
+    const sems = exams.filter((e) => e.examType !== 'Class Test');
+    return sems.length > 0 ? sems : exams;
+  }, [examSetup]);
+  const [promoExamId, setPromoExamId] = useState<string>(promoExamOptions[0]?.id || '');
+  const [loadingExamResult, setLoadingExamResult] = useState(false);
+  const [loadedResultMap, setLoadedResultMap] = useState<Record<string, ExamStudentTabulationRow>>({});
+
+  useEffect(() => {
+    if (promoExamOptions.length > 0 && !promoExamOptions.some((e) => e.id === promoExamId)) {
+      setPromoExamId(promoExamOptions[0].id);
+    }
+  }, [promoExamOptions, promoExamId]);
 
   // Promotion pushback history
   const [batches, setBatches] = useState<StudentPromotionBatch[]>([]);
@@ -151,6 +170,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   useEffect(() => {
     setDrafts({});
     setSelectedIds(new Set());
+    setLoadedResultMap({});
     setFeedback(null);
     if (mode === 'stu-update-status') {
       setFStatus('all');
@@ -250,10 +270,47 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
 
   const dirtyCount = Object.keys(drafts).length;
 
+  const duplicateRollBlocked = (masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no';
+
   const handleSaveAllDrafts = async () => {
     if (!canEdit) return;
     const entries = Object.entries(drafts);
     if (!entries.length) return;
+
+    if (
+      duplicateRollBlocked &&
+      entries.some(
+        ([, patch]) =>
+          'roll' in patch ||
+          'academicYear' in patch ||
+          'department' in patch ||
+          'className' in patch ||
+          'shift' in patch ||
+          'section' in patch ||
+          'status' in patch
+      )
+    ) {
+      const merged = students.map((s) => (drafts[s.id] ? { ...s, ...drafts[s.id] } : s));
+      const seen = new Set<string>();
+      for (const st of merged) {
+        if (st.status !== 'active') continue;
+        const r = st.roll.trim();
+        if (!r) continue;
+        const key = `${st.academicYear}|||${st.department}|||${st.className}|||${st.shift}|||${st.section}|||${r}`;
+        if (seen.has(key)) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Duplicate roll ${r} is not allowed in ${st.className} (${st.shift} - ${st.section}).`,
+              `${st.className} (${st.shift} - ${st.section})-এ ডুপ্লিকেট রোল ${r} অনুমোদিত নয় (General Configuration)।`
+            ),
+          });
+          return;
+        }
+        seen.add(key);
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -363,6 +420,95 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     });
   };
 
+  const handleLoadAndFillFromExamResult = async () => {
+    if (!promoExamId || filteredStudents.length === 0) return;
+    setLoadingExamResult(true);
+    setFeedback(null);
+    try {
+      const comboMap = new Map<string, { className: string; shift: string; section: string }>();
+      for (const s of filteredStudents) {
+        const k = `${s.className}|||${s.shift}|||${s.section}`;
+        if (!comboMap.has(k)) {
+          comboMap.set(k, { className: s.className, shift: s.shift, section: s.section });
+        }
+      }
+      const docs = await Promise.all(
+        Array.from(comboMap.values()).map((c) =>
+          getExamResult(institute.id, makeResultId(promoExamId, c.className, c.shift, c.section))
+        )
+      );
+      const map: Record<string, ExamStudentTabulationRow> = {};
+      for (const d of docs) {
+        if (!d) continue;
+        for (const r of d.rows) {
+          map[r.studentId] = r;
+        }
+      }
+
+      if (Object.keys(map).length === 0) {
+        setLoadedResultMap({});
+        setFeedback({
+          type: 'error',
+          text: tx(
+            'No processed exam result found for the filtered students. Run Result Process first.',
+            'নির্বাচিত শিক্ষার্থীদের জন্য কোনো প্রসেসকৃত ফলাফল পাওয়া যায়নি। প্রথমে পরীক্ষার ফলাফল প্রসেস করুন।'
+          ),
+        });
+        return;
+      }
+
+      setLoadedResultMap(map);
+      const passedList = filteredStudents
+        .filter((s) => map[s.id]?.passed)
+        .sort((a, b) => {
+          const rA = map[a.id];
+          const rB = map[b.id];
+          if (rA.meritPosition && rB.meritPosition && rA.meritPosition !== rB.meritPosition) {
+            return rA.meritPosition - rB.meritPosition;
+          }
+          if (rB.gpa !== rA.gpa) return rB.gpa - rA.gpa;
+          return rB.totalObtained - rA.totalObtained;
+        });
+
+      const nextMerit: Record<string, { merit: string; gpa: string; newRoll: string }> = { ...meritInputs };
+      passedList.forEach((s, idx) => {
+        const row = map[s.id];
+        nextMerit[s.id] = {
+          merit: String(row.meritPosition || idx + 1),
+          gpa: row.gpa.toFixed(2),
+          newRoll: String(idx + 1),
+        };
+      });
+      for (const s of filteredStudents) {
+        const row = map[s.id];
+        if (row && !row.passed) {
+          nextMerit[s.id] = {
+            merit: '',
+            gpa: row.gpa.toFixed(2),
+            newRoll: s.roll,
+          };
+        }
+      }
+
+      setMeritInputs(nextMerit);
+      setSelectedIds(new Set(passedList.map((s) => s.id)));
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Loaded exam results: ${passedList.length} passed student(s) ranked & selected for promotion.`,
+          `পরীক্ষার ফলাফল লোড হয়েছে: ${passedList.length} জন উত্তীর্ণ শিক্ষার্থীর মেধাক্রম ও নতুন রোল অটো-ফিল করা হয়েছে।`
+        ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to load exam result.',
+      });
+    } finally {
+      setLoadingExamResult(false);
+    }
+  };
+
   const handleExecutePromotion = async () => {
     if (!canEdit) return;
     const chosen = filteredStudents.filter((s) => selectedIds.has(s.id));
@@ -377,27 +523,60 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
       return;
     }
 
+    const isMerit = mode === 'stu-promo-merit';
+    const items = chosen.map((s, idx) => {
+      if (isMerit) {
+        const entry = meritInputs[s.id];
+        const meritNum = entry?.merit ? Number.parseInt(entry.merit, 10) : undefined;
+        return {
+          studentId: s.id,
+          newRoll: (entry?.newRoll || s.roll).trim() || s.roll,
+          meritPosition: meritNum && !Number.isNaN(meritNum) ? meritNum : undefined,
+          gpa: entry?.gpa?.trim() || undefined,
+        };
+      }
+      return {
+        studentId: s.id,
+        newRoll: rollModeWithout === 'sequential' ? String(idx + 1) : s.roll,
+      };
+    });
+
+    if (duplicateRollBlocked) {
+      const chosenSet = new Set(chosen.map((s) => s.id));
+      const existingTargetRolls = new Set(
+        students
+          .filter(
+            (s) =>
+              s.status === 'active' &&
+              !chosenSet.has(s.id) &&
+              s.academicYear === tYear &&
+              s.department === tDept &&
+              s.className === tClass &&
+              s.shift === tShift &&
+              s.section === tSection
+          )
+          .map((s) => s.roll.trim())
+      );
+      const batchRolls = new Set<string>();
+      for (const it of items) {
+        const nr = it.newRoll.trim();
+        if (batchRolls.has(nr) || existingTargetRolls.has(nr)) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Duplicate roll ${nr} detected in target class ${tClass} (${tSection}).`,
+              `নতুন শ্রেণি ${tClass} (${tSection})-এ ডুপ্লিকেট রোল ${nr} পাওয়া গেছে।`
+            ),
+          });
+          return;
+        }
+        batchRolls.add(nr);
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
-      const isMerit = mode === 'stu-promo-merit';
-      const items = chosen.map((s, idx) => {
-        if (isMerit) {
-          const entry = meritInputs[s.id];
-          const meritNum = entry?.merit ? Number.parseInt(entry.merit, 10) : undefined;
-          return {
-            studentId: s.id,
-            newRoll: (entry?.newRoll || s.roll).trim() || s.roll,
-            meritPosition: meritNum && !Number.isNaN(meritNum) ? meritNum : undefined,
-            gpa: entry?.gpa?.trim() || undefined,
-          };
-        }
-        return {
-          studentId: s.id,
-          newRoll: rollModeWithout === 'sequential' ? String(idx + 1) : s.roll,
-        };
-      });
-
       const { allStudents, nextStats, batches: updatedBatches } =
         await promoteStudentsWithHistory(
           institute,
@@ -993,7 +1172,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
 
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
+          className={`ip-anim-toast p-3 rounded-xl border text-xs flex items-center gap-2 print:hidden ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1587,14 +1766,44 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                 <span>{tx('Target Promotion Destination', 'পরবর্তী শ্রেণির গন্তব্য সেটআপ')}</span>
               </div>
               {mode === 'stu-promo-merit' ? (
-                <button
-                  type="button"
-                  onClick={handleAutoAssignMeritRolls}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1d4ed8] bg-white border border-blue-200 hover:bg-blue-100/60 rounded-lg"
-                >
-                  <Award className="w-3.5 h-3.5" />
-                  <span>{tx('Auto-Assign Roll by Merit', 'মেধাক্রম অনুযায়ী রোল বসান')}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {promoExamOptions.length > 0 && (
+                    <>
+                      <select
+                        value={promoExamId}
+                        onChange={(e) => setPromoExamId(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
+                      >
+                        {promoExamOptions.map((ex) => (
+                          <option key={ex.id} value={ex.id}>
+                            {ex.title} ({ex.academicYear})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={loadingExamResult || filteredStudents.length === 0}
+                        onClick={() => void handleLoadAndFillFromExamResult()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 rounded-lg"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          {loadingExamResult
+                            ? tx('Loading Result...', 'ফলাফল লোড হচ্ছে...')
+                            : tx('Load Result & Auto-Fill', 'ফলাফল থেকে অটো-ফিল')}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAutoAssignMeritRolls}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1d4ed8] bg-white border border-blue-200 hover:bg-blue-100/60 rounded-lg"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    <span>{tx('Auto-Assign Roll by Merit', 'মেধাক্রম অনুযায়ী রোল বসান')}</span>
+                  </button>
+                </div>
               ) : (
                 <div className="flex items-center gap-3 text-xs text-slate-700">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1794,7 +2003,24 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                           </td>
                           <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
                           <td className="px-3 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{s.name}</td>
+                          <td className="px-3 py-2">
+                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span>{s.name}</span>
+                              {mode === 'stu-promo-merit' && loadedResultMap[s.id] && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    loadedResultMap[s.id].passed
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {loadedResultMap[s.id].passed
+                                    ? `${tx('Pass', 'উত্তীর্ণ')} #${loadedResultMap[s.id].meritPosition || '-'}`
+                                    : tx('Fail', 'অনুত্তীর্ণ')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-3 py-2 text-slate-600">
                             {s.academicYear} · {s.className} ({s.section})
                           </td>
@@ -1903,7 +2129,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                           {b.fromSummary} → {b.toSummary}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                          {new Date(b.createdAt).toLocaleString()} ·{' '}
+                          {new Date(b.createdAt).toLocaleString('en-US')} ·{' '}
                           {b.mode === 'with-merit'
                             ? tx('With Merit', 'মেধাক্রম সহ')
                             : tx('Without Merit', 'মেধাক্রম ছাড়া')}{' '}

@@ -450,7 +450,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
 
         {feedback && (
           <div
-            className={`print:hidden p-3.5 rounded-xl border text-xs ${
+            className={`ip-anim-toast print:hidden p-3.5 rounded-xl border text-xs ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -995,7 +995,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
 
       {feedback && (
         <div
-          className={`print:hidden p-3.5 rounded-xl border text-xs ${
+          className={`ip-anim-toast print:hidden p-3.5 rounded-xl border text-xs ${
             feedback.type === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'

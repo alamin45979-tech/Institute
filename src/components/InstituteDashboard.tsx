@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   Bell,
   Calendar,
   ChevronDown,
-  ChevronUp,
   CreditCard,
   GraduationCap,
   Settings,
@@ -12,7 +12,7 @@ import {
   UsersRound,
   Wallet,
 } from 'lucide-react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useLanguage } from '../lib/i18n';
 import { loadAllFeeLedgers } from '../services/financeService';
@@ -48,18 +48,34 @@ interface InstituteDashboardProps {
   examSetup?: ExamSetupPayload | null;
   feeConfig?: FeeConfigPayload | null;
   smsConfig?: SmsConfigPayload | null;
+  refreshNonce?: number;
   onNavigate: (screen: ScreenId) => void;
 }
 
+interface DashboardSnapshotCache {
+  fetchedAt: number;
+  staffAttDoc: StaffAttendanceDoc | null;
+  feeLedgers: FeeLedgerDoc[];
+  smsSentCount: number;
+  yearMarkSheets: ExamMarkSheetDoc[];
+}
+
+const DASHBOARD_CACHE_TTL_MS = 120_000;
+const dashboardSnapshotCache = new Map<string, DashboardSnapshotCache>();
+
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_LABELS_BN = ['জানু', 'ফেব', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+
+function fmtNum(val: number): string {
+  return Math.round(val).toLocaleString('en-US');
+}
 
 function formatCompactTk(val: number): string {
   const abs = Math.abs(val);
   if (abs >= 10000000) return `৳${(val / 10000000).toFixed(1)}Cr`;
   if (abs >= 100000) return `৳${(val / 100000).toFixed(1)}L`;
   if (abs >= 1000) return `৳${(val / 1000).toFixed(1)}K`;
-  return `৳${Math.round(val).toLocaleString()}`;
+  return `৳${fmtNum(val)}`;
 }
 
 interface DonutSlice {
@@ -142,6 +158,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
   examSetup,
   feeConfig,
   smsConfig,
+  refreshNonce = 0,
   onNavigate,
 }) => {
   const { lang, tx } = useLanguage();
@@ -155,12 +172,21 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
   }, []);
   const currentMonthKey = todayIso.slice(0, 7);
 
+  const cacheKey = `${institute.id}:${selectedYear}:${todayIso}`;
+  const cachedInitial = dashboardSnapshotCache.get(cacheKey);
+
   // Live Firestore snapshots for Staff Attendance, Fee Ledgers, Exam MarkSheets, SMS Logs
-  const [staffAttDoc, setStaffAttDoc] = useState<StaffAttendanceDoc | null>(null);
-  const [feeLedgers, setFeeLedgers] = useState<FeeLedgerDoc[]>([]);
-  const [smsSentCount, setSmsSentCount] = useState(0);
+  const [staffAttDoc, setStaffAttDoc] = useState<StaffAttendanceDoc | null>(
+    () => cachedInitial?.staffAttDoc ?? null
+  );
+  const [feeLedgers, setFeeLedgers] = useState<FeeLedgerDoc[]>(
+    () => cachedInitial?.feeLedgers ?? []
+  );
+  const [smsSentCount, setSmsSentCount] = useState(() => cachedInitial?.smsSentCount ?? 0);
   const [selectedExamId, setSelectedExamId] = useState(examSetup?.exams[0]?.id || '');
-  const [markSheets, setMarkSheets] = useState<ExamMarkSheetDoc[]>([]);
+  const [yearMarkSheets, setYearMarkSheets] = useState<ExamMarkSheetDoc[]>(
+    () => cachedInitial?.yearMarkSheets ?? []
+  );
 
   // Expandable module accordions (matching reference)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -179,86 +205,123 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
     setSelectedYear(defaultYear);
   }, [defaultYear]);
 
+  const yearExams = useMemo(
+    () => (examSetup?.exams || []).filter((e) => !selectedYear || e.academicYear === selectedYear),
+    [examSetup?.exams, selectedYear]
+  );
+
   useEffect(() => {
-    const yearExams = (examSetup?.exams || []).filter(
-      (e) => !selectedYear || e.academicYear === selectedYear
-    );
     if (yearExams.length > 0 && !yearExams.some((e) => e.id === selectedExamId)) {
       setSelectedExamId(yearExams[0].id);
-    } else if (yearExams.length === 0 && (examSetup?.exams || []).length > 0 && !selectedExamId) {
-      setSelectedExamId(examSetup!.exams[0].id);
+    } else if (yearExams.length === 0 && selectedExamId) {
+      setSelectedExamId('');
     }
-  }, [examSetup, selectedYear, selectedExamId]);
+  }, [yearExams, selectedExamId]);
 
   useEffect(() => {
+    const existingCache = dashboardSnapshotCache.get(cacheKey);
+    const cacheFresh =
+      refreshNonce === 0 &&
+      existingCache &&
+      Date.now() - existingCache.fetchedAt < DASHBOARD_CACHE_TTL_MS;
+
+    if (existingCache) {
+      setStaffAttDoc(existingCache.staffAttDoc);
+      setFeeLedgers(existingCache.feeLedgers);
+      setSmsSentCount(existingCache.smsSentCount);
+      setYearMarkSheets(existingCache.yearMarkSheets);
+    }
+    if (cacheFresh) return;
+
     let cancelled = false;
+    const markSheetsPromise =
+      selectedYear && yearExams.length > 0
+        ? getDocs(
+            query(
+              collection(db, 'institutes', institute.id, 'examMarkSheets'),
+              where('academicYear', '==', selectedYear),
+              limit(250)
+            )
+          ).then((snap) => snap.docs.map((d) => d.data() as ExamMarkSheetDoc))
+        : Promise.resolve([] as ExamMarkSheetDoc[]);
+
     Promise.allSettled([
       getStaffAttendanceSheet(institute.id, todayIso),
-      loadAllFeeLedgers(institute.id),
+      loadAllFeeLedgers(institute.id, selectedYear || undefined),
       getSmsLogs(institute.id, selectedYear),
-    ]).then(([stRes, feeRes, smsRes]) => {
+      markSheetsPromise,
+    ]).then(([stRes, feeRes, smsRes, msRes]) => {
       if (cancelled) return;
-      if (stRes.status === 'fulfilled') setStaffAttDoc(stRes.value);
-      if (feeRes.status === 'fulfilled') setFeeLedgers(feeRes.value);
-      if (smsRes.status === 'fulfilled') {
-        setSmsSentCount((smsRes.value.logs || []).reduce((s, l) => s + l.recipientCount, 0));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [institute.id, todayIso, selectedYear]);
+      const nextStaffAtt = stRes.status === 'fulfilled' ? stRes.value : null;
+      const nextLedgers = feeRes.status === 'fulfilled' ? feeRes.value : [];
+      const nextSmsCount =
+        smsRes.status === 'fulfilled'
+          ? (smsRes.value.logs || []).reduce((s, l) => s + l.recipientCount, 0)
+          : 0;
+      const nextMarkSheets = msRes.status === 'fulfilled' ? msRes.value : [];
 
-  useEffect(() => {
-    if (!selectedExamId) {
-      setMarkSheets([]);
-      return;
-    }
-    let cancelled = false;
-    const q = query(
-      collection(db, 'institutes', institute.id, 'examMarkSheets'),
-      where('examId', '==', selectedExamId)
-    );
-    getDocs(q)
-      .then((snap) => {
-        if (!cancelled) {
-          setMarkSheets(snap.docs.map((d) => d.data() as ExamMarkSheetDoc));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setMarkSheets([]);
+      setStaffAttDoc(nextStaffAtt);
+      setFeeLedgers(nextLedgers);
+      setSmsSentCount(nextSmsCount);
+      setYearMarkSheets(nextMarkSheets);
+
+      dashboardSnapshotCache.set(cacheKey, {
+        fetchedAt: Date.now(),
+        staffAttDoc: nextStaffAtt,
+        feeLedgers: nextLedgers,
+        smsSentCount: nextSmsCount,
+        yearMarkSheets: nextMarkSheets,
       });
+    });
+
     return () => {
       cancelled = true;
     };
-  }, [institute.id, selectedExamId]);
+  }, [institute.id, todayIso, selectedYear, cacheKey, refreshNonce, yearExams.length]);
+
+  const markSheets = useMemo(
+    () => (selectedExamId ? yearMarkSheets.filter((m) => m.examId === selectedExamId) : []),
+    [yearMarkSheets, selectedExamId]
+  );
+
+  const examsWithMarksSet = useMemo(
+    () => new Set(yearMarkSheets.map((m) => m.examId)),
+    [yearMarkSheets]
+  );
 
   // ==================== COMPUTED ANALYTICS ====================
   const stats = institute.stats;
-  const yearStudents = useMemo(() => {
-    if (students.length === 0) return [];
-    const exact = students.filter((s) => s.academicYear === selectedYear);
-    return exact.length > 0 ? exact : students;
-  }, [students, selectedYear]);
+  const yearStudents = useMemo(
+    () => students.filter((s) => s.academicYear === selectedYear),
+    [students, selectedYear]
+  );
+  const isStudentFallbackEmpty = students.length === 0 && selectedYear === defaultYear;
 
-  const totalStudentsCount = yearStudents.length > 0 ? yearStudents.length : stats.totalStudents;
+  const totalStudentsCount =
+    students.length > 0 ? yearStudents.length : isStudentFallbackEmpty ? stats.totalStudents : 0;
   const activeStudentsCount =
-    yearStudents.length > 0
+    students.length > 0
       ? yearStudents.filter((s) => s.status === 'active').length
-      : stats.activeStudents;
+      : isStudentFallbackEmpty
+        ? stats.activeStudents
+        : 0;
   const newStudentsThisMonth = useMemo(
     () => yearStudents.filter((s) => (s.admissionDate || '').startsWith(currentMonthKey)).length,
     [yearStudents, currentMonthKey]
   );
 
   const maleCount =
-    yearStudents.length > 0
+    students.length > 0
       ? yearStudents.filter((s) => s.gender === 'Male').length
-      : stats.maleStudents;
+      : isStudentFallbackEmpty
+        ? stats.maleStudents
+        : 0;
   const femaleCount =
-    yearStudents.length > 0
+    students.length > 0
       ? yearStudents.filter((s) => s.gender === 'Female').length
-      : stats.femaleStudents;
+      : isStudentFallbackEmpty
+        ? stats.femaleStudents
+        : 0;
   const otherGenderCount = Math.max(0, totalStudentsCount - maleCount - femaleCount);
 
   const activeStaffList = useMemo(() => staff.filter((s) => s.status === 'active'), [staff]);
@@ -284,6 +347,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
   const staffAbsent = stSummary?.absent || 0;
   const staffLeave = stSummary?.leave || 0;
   const staffMarked = staffPresent + staffAbsent + staffLeave;
+  const staffNotMarked = Math.max(0, totalStaffCount - staffMarked);
   const staffAttPct =
     totalStaffCount > 0 && staffMarked > 0
       ? Math.round((staffPresent / totalStaffCount) * 100)
@@ -295,25 +359,70 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
     [feeLedgers, selectedYear]
   );
 
-  const expectedMonthlyPerStudent = useMemo(() => {
-    const map = new Map<string, number>();
+  const expectedMonthlyByClassAndHead = useMemo(() => {
+    const classTotalMap = new Map<string, number>();
+    const classHeadMap = new Map<string, Map<string, number>>();
     const heads = new Map((feeConfig?.feeHeads || []).map((h) => [h.id, h]));
     (feeConfig?.feeMappings || []).forEach((m) => {
       if (!m.active) return;
+      if (m.academicYear && m.academicYear !== selectedYear) return;
       const head = heads.get(m.feeHeadId);
       if (head && head.frequency === 'Monthly') {
-        map.set(m.className, (map.get(m.className) || 0) + m.amount);
+        classTotalMap.set(m.className, (classTotalMap.get(m.className) || 0) + m.amount);
+        const hm = classHeadMap.get(m.className) || new Map<string, number>();
+        hm.set(m.feeHeadId, (hm.get(m.feeHeadId) || 0) + m.amount);
+        classHeadMap.set(m.className, hm);
       }
     });
+    return { classTotalMap, classHeadMap };
+  }, [feeConfig, selectedYear]);
+
+  const activeWaiversByStudent = useMemo(() => {
+    const map = new Map<string, NonNullable<FeeConfigPayload['waivers']>>();
+    (feeConfig?.waivers || []).forEach((w) => {
+      if (!w.active) return;
+      const arr = map.get(w.studentId) || [];
+      arr.push(w);
+      map.set(w.studentId, arr);
+    });
     return map;
-  }, [feeConfig]);
+  }, [feeConfig?.waivers]);
+
+  const getStudentNetMonthlyFee = useMemo(() => {
+    return (student: StudentRecord) => {
+      const baseTotal = expectedMonthlyByClassAndHead.classTotalMap.get(student.className) || 0;
+      if (baseTotal <= 0) return 0;
+      const waivers = activeWaiversByStudent.get(student.id) || [];
+      if (waivers.length === 0) return baseTotal;
+      const headMap = expectedMonthlyByClassAndHead.classHeadMap.get(student.className);
+      let discount = 0;
+      waivers.forEach((w) => {
+        const headBase = headMap?.get(w.feeHeadId) || 0;
+        if (headBase <= 0) return;
+        discount +=
+          w.discountType === 'percent'
+            ? Math.round((headBase * w.discountValue) / 100)
+            : Math.min(headBase, w.discountValue);
+      });
+      return Math.max(0, baseTotal - discount);
+    };
+  }, [expectedMonthlyByClassAndHead, activeWaiversByStudent]);
 
   const monthlyExpectedTotal = useMemo(() => {
     if (yearStudents.length === 0) return 0;
     return yearStudents
       .filter((s) => s.status === 'active')
-      .reduce((sum, s) => sum + (expectedMonthlyPerStudent.get(s.className) || 0), 0);
-  }, [yearStudents, expectedMonthlyPerStudent]);
+      .reduce((sum, s) => sum + getStudentNetMonthlyFee(s), 0);
+  }, [yearStudents, getStudentNetMonthlyFee]);
+
+  const currentCalYear = String(new Date().getFullYear());
+  const monthsElapsed = useMemo(() => {
+    const selNum = Number(selectedYear);
+    const curNum = Number(currentCalYear);
+    if (selectedYear === currentCalYear) return new Date().getMonth() + 1;
+    if (!Number.isNaN(selNum) && !Number.isNaN(curNum) && selNum < curNum) return 12;
+    return 0;
+  }, [selectedYear, currentCalYear]);
 
   const monthlyFeeSeries = useMemo(() => {
     const collectedByMonth = new Array(12).fill(0);
@@ -325,8 +434,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         }
       });
     });
-    const currentMonthIdx =
-      selectedYear === String(new Date().getFullYear()) ? new Date().getMonth() : 11;
+    const currentMonthIdx = monthsElapsed - 1;
 
     return MONTH_LABELS.map((label, idx) => {
       const collected = collectedByMonth[idx];
@@ -338,32 +446,34 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         due,
       };
     });
-  }, [yearLedgers, selectedYear, monthlyExpectedTotal, bn]);
+  }, [yearLedgers, selectedYear, monthlyExpectedTotal, monthsElapsed, bn]);
 
   const feeCollectedYear = useMemo(
     () => yearLedgers.reduce((s, l) => s + Number(l.totalCollectedYear || 0), 0),
     [yearLedgers]
   );
 
+  const isFeeFallbackEmpty =
+    feeLedgers.length === 0 && yearStudents.length === 0 && selectedYear === defaultYear;
+
   const feeCollectedThisMonth = useMemo(() => {
     let sum = 0;
     yearLedgers.forEach((l) => {
       sum += Number(l.monthTotals?.[currentMonthKey] || 0);
     });
-    return sum > 0 ? sum : stats.feeCollectedMonth;
-  }, [yearLedgers, currentMonthKey, stats.feeCollectedMonth]);
+    return isFeeFallbackEmpty ? stats.feeCollectedMonth : sum;
+  }, [yearLedgers, currentMonthKey, stats.feeCollectedMonth, isFeeFallbackEmpty]);
 
   const totalDueDisplay = useMemo(() => {
-    if (stats.feeDueTotal > 0) return stats.feeDueTotal;
-    const sumSeriesDue = monthlyFeeSeries.reduce((s, m) => s + m.due, 0);
-    return sumSeriesDue;
-  }, [stats.feeDueTotal, monthlyFeeSeries]);
+    if (isFeeFallbackEmpty && stats.feeDueTotal > 0) return stats.feeDueTotal;
+    return monthlyFeeSeries.reduce((s, m) => s + m.due, 0);
+  }, [isFeeFallbackEmpty, stats.feeDueTotal, monthlyFeeSeries]);
 
   const feeCollectionRate = useMemo(() => {
-    const denom = feeCollectedThisMonth + totalDueDisplay;
+    const denom = feeCollectedYear + totalDueDisplay;
     if (denom <= 0) return 0;
-    return Math.round((feeCollectedThisMonth / denom) * 100);
-  }, [feeCollectedThisMonth, totalDueDisplay]);
+    return Math.round((feeCollectedYear / denom) * 100);
+  }, [feeCollectedYear, totalDueDisplay]);
 
   const feeStatusCounts = useMemo(() => {
     const paidMap = new Map<string, number>();
@@ -381,23 +491,38 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
     let unpaid = 0;
     list.forEach((s) => {
       const paidAmt = paidMap.get(s.id) || 0;
-      const expected = expectedMonthlyPerStudent.get(s.className) || 0;
-      if (paidAmt <= 0) unpaid += 1;
-      else if (expected > 0 && paidAmt < expected) partial += 1;
-      else paid += 1;
+      const expectedToDate = getStudentNetMonthlyFee(s) * monthsElapsed;
+      if (expectedToDate <= 0) {
+        if (paidAmt > 0) paid += 1;
+      } else if (paidAmt <= 0) {
+        unpaid += 1;
+      } else if (paidAmt < expectedToDate) {
+        partial += 1;
+      } else {
+        paid += 1;
+      }
     });
-    const paidPct = list.length > 0 ? Math.round((paid / list.length) * 100) : 0;
+    const totalCounted = paid + partial + unpaid;
+    const paidPct = totalCounted > 0 ? Math.round((paid / totalCounted) * 100) : 0;
     return { paid, partial, unpaid, paidPct };
-  }, [yearLedgers, yearStudents, expectedMonthlyPerStudent, totalStudentsCount]);
+  }, [yearLedgers, yearStudents, getStudentNetMonthlyFee, monthsElapsed, totalStudentsCount]);
 
   // Exam Pass / Fail by Subject
-  const allExams = examSetup?.exams || [];
   const upcomingExamsCount = useMemo(
-    () => allExams.filter((e) => !e.endDate || e.endDate >= todayIso).length,
-    [allExams, todayIso]
+    () => yearExams.filter((e) => !e.endDate || e.endDate >= todayIso).length,
+    [yearExams, todayIso]
   );
-  const activeExamsCount = allExams.length > 0 ? allExams.length : stats.activeExams;
-  const selectedExam = allExams.find((e) => e.id === selectedExamId);
+  const activeExamsCount =
+    yearExams.length > 0
+      ? yearExams.length
+      : selectedYear === defaultYear && (examSetup?.exams || []).length === 0
+        ? stats.activeExams
+        : 0;
+  const pendingExamsCount = useMemo(
+    () => yearExams.filter((e) => !examsWithMarksSet.has(e.id)).length,
+    [yearExams, examsWithMarksSet]
+  );
+  const selectedExam = yearExams.find((e) => e.id === selectedExamId);
 
   const subjectPassFail = useMemo(() => {
     const map = new Map<string, { subject: string; pass: number; fail: number }>();
@@ -437,7 +562,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
 
   const waiversCount = (feeConfig?.waivers || []).filter((w) => w.active).length;
   const feeHeadsCount = (feeConfig?.feeHeads || []).filter((h) => h.active).length;
-  const classTestsCount = (examSetup?.exams || []).filter((e) => e.examType === 'Class Test').length;
+  const classTestsCount = yearExams.filter((e) => e.examType === 'Class Test').length;
   const totalDepartments = masterConfig?.departments.length || 0;
   const totalMappings = mappingsConfig?.rows.length || 0;
   const totalSubjects = (subjectsConfig?.items || []).filter((s) => s.active).length;
@@ -472,13 +597,6 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
               ))}
             </select>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-[#eff6ff] hover:text-[#1d4ed8] hover:border-[#bfdbfe] transition-colors"
-          >
-            {tx('Home & Calendar', 'হোম ও ক্যালেন্ডার')}
-          </button>
         </div>
       </div>
 
@@ -487,18 +605,18 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('stu-directory')}
-          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] rounded-xl p-4 transition-all group"
+          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] hover:-translate-y-0.5 active:scale-[0.985] rounded-xl p-4 transition-all duration-150 group"
         >
           <div className="flex items-start justify-between">
             <div>
               <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                {totalStudentsCount.toLocaleString()}
+                {fmtNum(totalStudentsCount)}
               </div>
               <div className="text-xs font-semibold text-slate-600 mt-0.5">
                 {tx('Total Students', 'মোট শিক্ষার্থী')}
               </div>
               <div className="text-[11px] font-medium text-[#2563eb] mt-1.5 tabular-nums">
-                {newStudentsThisMonth} {tx('new this month', 'জন এই মাসে নতুন')}
+                {fmtNum(newStudentsThisMonth)} {tx('new this month', 'জন এই মাসে নতুন')}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center group-hover:bg-[#2563eb] group-hover:text-white transition-colors">
@@ -510,18 +628,18 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('hr-staff')}
-          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] rounded-xl p-4 transition-all group"
+          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] hover:-translate-y-0.5 active:scale-[0.985] rounded-xl p-4 transition-all duration-150 group"
         >
           <div className="flex items-start justify-between">
             <div>
               <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                {totalStaffCount.toLocaleString()}
+                {fmtNum(totalStaffCount)}
               </div>
               <div className="text-xs font-semibold text-slate-600 mt-0.5">
                 {tx('Total Staff', 'মোট শিক্ষক ও স্টাফ')}
               </div>
               <div className="text-[11px] font-medium text-emerald-700 mt-1.5 tabular-nums">
-                {newStaffThisMonth} {tx('joined this month', 'জন এই মাসে যোগদান')}
+                {fmtNum(newStaffThisMonth)} {tx('joined this month', 'জন এই মাসে যোগদান')}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-[#eff6ff] text-[#1d4ed8] flex items-center justify-center group-hover:bg-[#1d4ed8] group-hover:text-white transition-colors">
@@ -533,7 +651,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('fee-quick-collect')}
-          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] rounded-xl p-4 transition-all group"
+          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] hover:-translate-y-0.5 active:scale-[0.985] rounded-xl p-4 transition-all duration-150 group"
         >
           <div className="flex items-start justify-between">
             <div>
@@ -556,18 +674,18 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('sem-exam-create')}
-          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] rounded-xl p-4 transition-all group"
+          className="text-left bg-white border border-slate-200 hover:border-[#2563eb] hover:-translate-y-0.5 active:scale-[0.985] rounded-xl p-4 transition-all duration-150 group"
         >
           <div className="flex items-start justify-between">
             <div>
               <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                {activeExamsCount}
+                {fmtNum(activeExamsCount)}
               </div>
               <div className="text-xs font-semibold text-slate-600 mt-0.5">
                 {tx('Active Exams', 'সক্রিয় পরীক্ষা')}
               </div>
               <div className="text-[11px] font-medium text-[#1e40af] mt-1.5 tabular-nums">
-                {upcomingExamsCount} {tx('upcoming', 'টি আসন্ন')}
+                {fmtNum(upcomingExamsCount)} {tx('upcoming', 'টি আসন্ন')}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-indigo-50 text-[#1e40af] flex items-center justify-center group-hover:bg-[#1e40af] group-hover:text-white transition-colors">
@@ -612,35 +730,35 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />
                   {tx('Present', 'উপস্থিত')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{stuPresent}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(stuPresent)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
                   {tx('Absent', 'অনুপস্থিত')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{stuAbsent}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(stuAbsent)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
                   {tx('Not Marked', 'বাকি')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{stuNotMarked}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(stuNotMarked)}</span>
               </div>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
             <div>
-              <div className="text-base font-extrabold text-[#2563eb] tabular-nums">{stuPresent}</div>
+              <div className="text-base font-extrabold text-[#2563eb] tabular-nums">{fmtNum(stuPresent)}</div>
               <div className="text-[11px] text-slate-500">{tx('Present', 'উপস্থিত')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-red-600 tabular-nums">{stuAbsent}</div>
+              <div className="text-base font-extrabold text-red-600 tabular-nums">{fmtNum(stuAbsent)}</div>
               <div className="text-[11px] text-slate-500">{tx('Absent', 'অনুপস্থিত')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-slate-600 tabular-nums">{stuNotMarked}</div>
+              <div className="text-base font-extrabold text-slate-600 tabular-nums">{fmtNum(stuNotMarked)}</div>
               <div className="text-[11px] text-slate-500">{tx('Not Marked', 'বাকি')}</div>
             </div>
           </div>
@@ -669,6 +787,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                 { label: 'Present', value: staffPresent, color: '#10b981' },
                 { label: 'Absent', value: staffAbsent, color: '#ef4444' },
                 { label: 'On Leave', value: staffLeave, color: '#f59e0b' },
+                { label: 'Not Marked', value: staffNotMarked, color: '#cbd5e1' },
               ]}
               centerTop={`${staffAttPct}%`}
               centerBottom={tx('Present', 'উপস্থিত')}
@@ -679,36 +798,47 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   {tx('Present', 'উপস্থিত')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{staffPresent}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(staffPresent)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
                   {tx('Absent', 'অনুপস্থিত')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{staffAbsent}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(staffAbsent)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                   {tx('On Leave', 'ছুটিতে')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{staffLeave}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(staffLeave)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="inline-flex items-center gap-2 text-slate-600">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                  {tx('Not Marked', 'বাকি')}
+                </span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(staffNotMarked)}</span>
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
+          <div className="grid grid-cols-4 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
             <div>
-              <div className="text-base font-extrabold text-emerald-600 tabular-nums">{staffPresent}</div>
+              <div className="text-base font-extrabold text-emerald-600 tabular-nums">{fmtNum(staffPresent)}</div>
               <div className="text-[11px] text-slate-500">{tx('Present', 'উপস্থিত')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-red-600 tabular-nums">{staffAbsent}</div>
+              <div className="text-base font-extrabold text-red-600 tabular-nums">{fmtNum(staffAbsent)}</div>
               <div className="text-[11px] text-slate-500">{tx('Absent', 'অনুপস্থিত')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-amber-600 tabular-nums">{staffLeave}</div>
+              <div className="text-base font-extrabold text-amber-600 tabular-nums">{fmtNum(staffLeave)}</div>
               <div className="text-[11px] text-slate-500">{tx('Leave', 'ছুটি')}</div>
+            </div>
+            <div>
+              <div className="text-base font-extrabold text-slate-600 tabular-nums">{fmtNum(staffNotMarked)}</div>
+              <div className="text-[11px] text-slate-500">{tx('Not Marked', 'বাকি')}</div>
             </div>
           </div>
         </div>
@@ -745,12 +875,12 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                     <div
                       className="w-2.5 sm:w-3 bg-[#2563eb] rounded-t transition-all duration-300"
                       style={{ height: `${m.collected > 0 ? Math.max(4, colH) : 2}%`, opacity: m.collected > 0 ? 1 : 0.2 }}
-                      title={`${m.label} Collected: ৳${m.collected.toLocaleString()}`}
+                      title={`${m.label} Collected: ৳${fmtNum(m.collected)}`}
                     />
                     <div
                       className="w-2.5 sm:w-3 bg-amber-400 rounded-t transition-all duration-300"
                       style={{ height: `${m.due > 0 ? Math.max(4, dueH) : 2}%`, opacity: m.due > 0 ? 1 : 0.2 }}
-                      title={`${m.label} Due: ৳${m.due.toLocaleString()}`}
+                      title={`${m.label} Due: ৳${fmtNum(m.due)}`}
                     />
                   </div>
                 </div>
@@ -788,13 +918,13 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {allExams.length > 0 && (
+              {yearExams.length > 0 && (
                 <select
                   value={selectedExamId}
                   onChange={(e) => setSelectedExamId(e.target.value)}
                   className="text-[11px] font-semibold border border-slate-200 rounded-lg px-2 py-1 bg-white max-w-[140px]"
                 >
-                  {allExams.map((ex) => (
+                  {yearExams.map((ex) => (
                     <option key={ex.id} value={ex.id}>
                       {ex.title}
                     </option>
@@ -895,7 +1025,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                 { label: 'Female', value: femaleCount, color: '#3b82f6' },
                 { label: 'Other', value: otherGenderCount, color: '#94a3b8' },
               ]}
-              centerTop={totalStudentsCount.toLocaleString()}
+              centerTop={fmtNum(totalStudentsCount)}
               centerBottom={tx('Total', 'মোট')}
             />
             <div className="flex flex-col gap-2 text-xs min-w-[150px]">
@@ -904,35 +1034,35 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-[#1e40af]" />
                   {tx('Male', 'ছাত্র')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{maleCount}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(maleCount)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                   {tx('Female', 'ছাত্রী')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{femaleCount}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(femaleCount)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
                   {tx('Other', 'অন্যান্য')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{otherGenderCount}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(otherGenderCount)}</span>
               </div>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
             <div>
-              <div className="text-base font-extrabold text-[#1e40af] tabular-nums">{maleCount}</div>
+              <div className="text-base font-extrabold text-[#1e40af] tabular-nums">{fmtNum(maleCount)}</div>
               <div className="text-[11px] text-slate-500">{tx('Male', 'ছাত্র')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-blue-600 tabular-nums">{femaleCount}</div>
+              <div className="text-base font-extrabold text-blue-600 tabular-nums">{fmtNum(femaleCount)}</div>
               <div className="text-[11px] text-slate-500">{tx('Female', 'ছাত্রী')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-slate-600 tabular-nums">{otherGenderCount}</div>
+              <div className="text-base font-extrabold text-slate-600 tabular-nums">{fmtNum(otherGenderCount)}</div>
               <div className="text-[11px] text-slate-500">{tx('Other', 'অন্যান্য')}</div>
             </div>
           </div>
@@ -971,35 +1101,35 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   {tx('Paid', 'পরিশোধিত')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{feeStatusCounts.paid}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(feeStatusCounts.paid)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
                   {tx('Unpaid', 'বকেয়া')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{feeStatusCounts.unpaid}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(feeStatusCounts.unpaid)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                   {tx('Partial', 'আংশিক')}
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">{feeStatusCounts.partial}</span>
+                <span className="font-bold text-slate-900 tabular-nums">{fmtNum(feeStatusCounts.partial)}</span>
               </div>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
             <div>
-              <div className="text-base font-extrabold text-emerald-600 tabular-nums">{feeStatusCounts.paid}</div>
+              <div className="text-base font-extrabold text-emerald-600 tabular-nums">{fmtNum(feeStatusCounts.paid)}</div>
               <div className="text-[11px] text-slate-500">{tx('Paid', 'পরিশোধিত')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-red-600 tabular-nums">{feeStatusCounts.unpaid}</div>
+              <div className="text-base font-extrabold text-red-600 tabular-nums">{fmtNum(feeStatusCounts.unpaid)}</div>
               <div className="text-[11px] text-slate-500">{tx('Unpaid', 'বকেয়া')}</div>
             </div>
             <div>
-              <div className="text-base font-extrabold text-amber-600 tabular-nums">{feeStatusCounts.partial}</div>
+              <div className="text-base font-extrabold text-amber-600 tabular-nums">{fmtNum(feeStatusCounts.partial)}</div>
               <div className="text-[11px] text-slate-500">{tx('Partial', 'আংশিক')}</div>
             </div>
           </div>
@@ -1010,14 +1140,14 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
           <div className="text-xl font-extrabold text-[#1e40af] tabular-nums">
-            {totalStudentsCount.toLocaleString()}
+            {fmtNum(totalStudentsCount)}
           </div>
           <div className="text-xs font-bold text-slate-800">
             {tx('Total Enrolled Students', 'মোট নিবন্ধিত শিক্ষার্থী')}
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-            <span>{tx('Active:', 'সক্রিয়:')} <strong className="text-slate-800">{activeStudentsCount}</strong></span>
-            <span>{tx('New:', 'নতুন:')} <strong className="text-slate-800">{newStudentsThisMonth}</strong></span>
+            <span>{tx('Active:', 'সক্রিয়:')} <strong className="text-slate-800">{fmtNum(activeStudentsCount)}</strong></span>
+            <span>{tx('New:', 'নতুন:')} <strong className="text-slate-800">{fmtNum(newStudentsThisMonth)}</strong></span>
           </div>
           <div className="pt-1">
             <div className="flex justify-between text-[11px] text-slate-500 mb-1 tabular-nums">
@@ -1032,14 +1162,14 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
           <div className="text-xl font-extrabold text-slate-900 tabular-nums">
-            {totalStaffCount.toLocaleString()}
+            {fmtNum(totalStaffCount)}
           </div>
           <div className="text-xs font-bold text-slate-800">
             {tx('Total Staff Members', 'মোট শিক্ষক ও স্টাফ')}
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-            <span>{tx('Present:', 'উপস্থিত:')} <strong className="text-emerald-700">{staffPresent}</strong></span>
-            <span>{tx('Absent:', 'অনুপস্থিত:')} <strong className="text-red-600">{staffAbsent}</strong></span>
+            <span>{tx('Present:', 'উপস্থিত:')} <strong className="text-emerald-700">{fmtNum(staffPresent)}</strong></span>
+            <span>{tx('Absent:', 'অনুপস্থিত:')} <strong className="text-red-600">{fmtNum(staffAbsent)}</strong></span>
           </div>
           <div className="pt-1">
             <div className="flex justify-between text-[11px] text-slate-500 mb-1 tabular-nums">
@@ -1076,14 +1206,14 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
           <div className="text-xl font-extrabold text-[#1e40af] tabular-nums">
-            {activeExamsCount}
+            {fmtNum(activeExamsCount)}
           </div>
           <div className="text-xs font-bold text-slate-800">
             {tx('Active Exams Running', 'চলমান পরীক্ষাসমূহ')}
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-            <span>{tx('Upcoming:', 'আসন্ন:')} <strong className="text-slate-800">{upcomingExamsCount}</strong></span>
-            <span>{tx('Pending:', 'অপেক্ষমাণ:')} <strong className="text-slate-800">{Math.max(0, activeExamsCount - (markSheets.length > 0 ? 1 : 0))}</strong></span>
+            <span>{tx('Upcoming:', 'আসন্ন:')} <strong className="text-slate-800">{fmtNum(upcomingExamsCount)}</strong></span>
+            <span>{tx('Pending:', 'অপেক্ষমাণ:')} <strong className="text-slate-800">{fmtNum(pendingExamsCount)}</strong></span>
           </div>
           <div className="pt-1">
             <div className="flex justify-between text-[11px] text-slate-500 mb-1 tabular-nums">
@@ -1108,12 +1238,12 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
           onToggle={() => toggleSection('students')}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <MetricTile value={totalStudentsCount} label={tx('Total Enrolled', 'মোট নিবন্ধিত')} sub={tx('Registered students', 'নিবন্ধিত শিক্ষার্থী')} onClick={() => onNavigate('stu-directory')} />
-            <MetricTile value={activeStudentsCount} label={tx('Active Students', 'সক্রিয় শিক্ষার্থী')} sub={tx('Currently studying', 'অধ্যয়নরত')} onClick={() => onNavigate('stu-directory')} />
-            <MetricTile value={stuPresent} label={tx('Present Today', 'আজ উপস্থিত')} sub={tx('Attendance', 'হাজিরা')} accent="text-[#2563eb]" onClick={() => onNavigate('att-take')} />
-            <MetricTile value={newStudentsThisMonth} label={tx('New This Month', 'এই মাসে নতুন')} sub={tx('Admission', 'ভর্তি')} onClick={() => onNavigate('stu-enrollment')} />
+            <MetricTile value={fmtNum(totalStudentsCount)} label={tx('Total Enrolled', 'মোট নিবন্ধিত')} sub={tx('Registered students', 'নিবন্ধিত শিক্ষার্থী')} onClick={() => onNavigate('stu-directory')} />
+            <MetricTile value={fmtNum(activeStudentsCount)} label={tx('Active Students', 'সক্রিয় শিক্ষার্থী')} sub={tx('Currently studying', 'অধ্যয়নরত')} onClick={() => onNavigate('stu-directory')} />
+            <MetricTile value={fmtNum(stuPresent)} label={tx('Present Today', 'আজ উপস্থিত')} sub={tx('Attendance', 'হাজিরা')} accent="text-[#2563eb]" onClick={() => onNavigate('att-take')} />
+            <MetricTile value={fmtNum(newStudentsThisMonth)} label={tx('New This Month', 'এই মাসে নতুন')} sub={tx('Admission', 'ভর্তি')} onClick={() => onNavigate('stu-enrollment')} />
             <MetricTile value={`${stuAttPct}%`} label={tx('Attendance Rate', 'হাজিরার হার')} sub={tx('Today', 'আজকের')} accent="text-emerald-700" onClick={() => onNavigate('att-reports')} />
-            <MetricTile value={stuAbsent} label={tx('Absent Today', 'আজ অনুপস্থিত')} sub={tx('Not present', 'অনুপস্থিত')} accent="text-red-600" onClick={() => onNavigate('att-take')} />
+            <MetricTile value={fmtNum(stuAbsent)} label={tx('Absent Today', 'আজ অনুপস্থিত')} sub={tx('Not present', 'অনুপস্থিত')} accent="text-red-600" onClick={() => onNavigate('att-take')} />
           </div>
         </AccordionSection>
 
@@ -1126,11 +1256,11 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
           onToggle={() => toggleSection('hr')}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <MetricTile value={totalStaffCount} label={tx('Total Staff', 'মোট স্টাফ')} sub={tx('All HR', 'সকল শিক্ষক ও স্টাফ')} onClick={() => onNavigate('hr-staff')} />
-            <MetricTile value={staffPresent} label={tx('Present Today', 'আজ উপস্থিত')} sub={tx('Attendance', 'হাজিরা')} accent="text-emerald-700" onClick={() => onNavigate('hr-att')} />
-            <MetricTile value={staffAbsent} label={tx('Absent Today', 'আজ অনুপস্থিত')} sub={tx('Not present', 'অনুপস্থিত')} accent="text-red-600" onClick={() => onNavigate('hr-att')} />
+            <MetricTile value={fmtNum(totalStaffCount)} label={tx('Total Staff', 'মোট স্টাফ')} sub={tx('All HR', 'সকল শিক্ষক ও স্টাফ')} onClick={() => onNavigate('hr-staff')} />
+            <MetricTile value={fmtNum(staffPresent)} label={tx('Present Today', 'আজ উপস্থিত')} sub={tx('Attendance', 'হাজিরা')} accent="text-emerald-700" onClick={() => onNavigate('hr-att')} />
+            <MetricTile value={fmtNum(staffAbsent)} label={tx('Absent Today', 'আজ অনুপস্থিত')} sub={tx('Not present', 'অনুপস্থিত')} accent="text-red-600" onClick={() => onNavigate('hr-att')} />
             <MetricTile value={`${staffAttPct}%`} label={tx('Attendance Rate', 'হাজিরার হার')} sub={tx('Today', 'আজকের')} accent="text-[#2563eb]" onClick={() => onNavigate('hr-att-record')} />
-            <MetricTile value={newStaffThisMonth} label={tx('New Joins', 'নতুন যোগদান')} sub={tx('This month', 'এই মাসে')} onClick={() => onNavigate('hr-staff')} />
+            <MetricTile value={fmtNum(newStaffThisMonth)} label={tx('New Joins', 'নতুন যোগদান')} sub={tx('This month', 'এই মাসে')} onClick={() => onNavigate('hr-staff')} />
           </div>
         </AccordionSection>
 
@@ -1143,11 +1273,11 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
           onToggle={() => toggleSection('exams')}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <MetricTile value={activeExamsCount} label={tx('Total Exams', 'মোট পরীক্ষা')} sub={tx('Configured terms', 'সেটকৃত পরীক্ষা')} onClick={() => onNavigate('sem-exam-create')} />
-            <MetricTile value={upcomingExamsCount} label={tx('Upcoming', 'আসন্ন')} sub={tx('Scheduled exams', 'নির্ধারিত')} onClick={() => onNavigate('sem-exam-date')} />
-            <MetricTile value={markSheets.length} label={tx('Mark Sheets', 'মার্কশীট')} sub={tx('Selected exam', 'নির্বাচিত পরীক্ষা')} onClick={() => onNavigate('sem-mark-input')} />
+            <MetricTile value={fmtNum(activeExamsCount)} label={tx('Total Exams', 'মোট পরীক্ষা')} sub={tx('Configured terms', 'সেটকৃত পরীক্ষা')} onClick={() => onNavigate('sem-exam-create')} />
+            <MetricTile value={fmtNum(upcomingExamsCount)} label={tx('Upcoming', 'আসন্ন')} sub={tx('Scheduled exams', 'নির্ধারিত')} onClick={() => onNavigate('sem-exam-date')} />
+            <MetricTile value={fmtNum(markSheets.length)} label={tx('Mark Sheets', 'মার্কশীট')} sub={tx('Selected exam', 'নির্বাচিত পরীক্ষা')} onClick={() => onNavigate('sem-mark-input')} />
             <MetricTile value={`${examTotals.rate}%`} label={tx('Pass Rate', 'পাসের হার')} sub={tx('Exam average', 'গড় পাস')} accent="text-emerald-700" onClick={() => onNavigate('sem-rep-passfail')} />
-            <MetricTile value={classTestsCount} label={tx('Class Tests', 'ক্লাস টেস্ট')} sub={tx('CT configured', 'মোট সিটি')} onClick={() => onNavigate('ct-create')} />
+            <MetricTile value={fmtNum(classTestsCount)} label={tx('Class Tests', 'ক্লাস টেস্ট')} sub={tx('CT configured', 'মোট সিটি')} onClick={() => onNavigate('ct-create')} />
           </div>
         </AccordionSection>
 
@@ -1163,9 +1293,9 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
             <MetricTile value={formatCompactTk(feeCollectedThisMonth)} label={tx('This Month', 'চলতি মাস')} sub={tx('Collected', 'আদায়')} accent="text-emerald-700" onClick={() => onNavigate('fee-quick-collect')} />
             <MetricTile value={formatCompactTk(feeCollectedYear)} label={tx('Year Collected', 'বার্ষিক আদায়')} sub={selectedYear} accent="text-[#2563eb]" onClick={() => onNavigate('fee-rep-headwise')} />
             <MetricTile value={formatCompactTk(totalDueDisplay)} label={tx('Total Due', 'মোট বকেয়া')} sub={tx('Outstanding', 'অপরিশোধিত')} accent="text-amber-700" onClick={() => onNavigate('fee-rep-unpaid')} />
-            <MetricTile value={feeHeadsCount} label={tx('Fee Heads', 'ফি খাত')} sub={tx('Active heads', 'সক্রিয় খাত')} onClick={() => onNavigate('fee-startup')} />
-            <MetricTile value={waiversCount} label={tx('Active Waivers', 'সক্রিয় ছাড়')} sub={tx('Scholarships', 'বৃত্তি/ছাড়')} onClick={() => onNavigate('fee-waiver')} />
-            <MetricTile value={feeStatusCounts.paid} label={tx('Paid Students', 'পরিশোধকারী')} sub={tx('Active year', 'চলতি বছর')} onClick={() => onNavigate('fee-rep-paid')} />
+            <MetricTile value={fmtNum(feeHeadsCount)} label={tx('Fee Heads', 'ফি খাত')} sub={tx('Active heads', 'সক্রিয় খাত')} onClick={() => onNavigate('fee-startup')} />
+            <MetricTile value={fmtNum(waiversCount)} label={tx('Active Waivers', 'সক্রিয় ছাড়')} sub={tx('Scholarships', 'বৃত্তি/ছাড়')} onClick={() => onNavigate('fee-waiver')} />
+            <MetricTile value={fmtNum(feeStatusCounts.paid)} label={tx('Paid Students', 'পরিশোধকারী')} sub={tx('Active year', 'চলতি বছর')} onClick={() => onNavigate('fee-rep-paid')} />
           </div>
         </AccordionSection>
 
@@ -1179,21 +1309,21 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <MetricTile
-              value={(institute.smsBalanceNonMasking ?? 0).toLocaleString()}
+              value={fmtNum(institute.smsBalanceNonMasking ?? 0)}
               label={tx('Non-Masking SMS', 'নন-মাস্কিং ব্যালেন্স')}
-              sub={`${tx('Masking:', 'মাস্কিং:')} ${(institute.smsBalanceMasking ?? 0).toLocaleString()}`}
+              sub={`${tx('Masking:', 'মাস্কিং:')} ${fmtNum(institute.smsBalanceMasking ?? 0)}`}
               accent="text-[#2563eb]"
               onClick={() => onNavigate('msg-purchase-sms')}
             />
             <MetricTile
-              value={smsSentCount.toLocaleString()}
+              value={fmtNum(smsSentCount)}
               label={tx('SMS Sent', 'প্রেরিত এসএমএস')}
               sub={`${tx('Year', 'বছর')} ${selectedYear}`}
               accent="text-emerald-700"
               onClick={() => onNavigate('msg-rep-sent')}
             />
             <MetricTile
-              value={smsTemplatesCount}
+              value={fmtNum(smsTemplatesCount)}
               label={tx('SMS Templates', 'এসএমএস টেমপ্লেট')}
               sub={tx('General & Custom', 'সাধারণ ও কাস্টম')}
               onClick={() => onNavigate('msg-tpl-general')}
@@ -1211,19 +1341,19 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <MetricTile
-              value={totalDepartments}
+              value={fmtNum(totalDepartments)}
               label={tx('Departments / Wings', 'বিভাগসমূহ')}
-              sub={`${totalHolidays} ${tx('holidays configured', 'টি ছুটি সেটকৃত')}`}
+              sub={`${fmtNum(totalHolidays)} ${tx('holidays configured', 'টি ছুটি সেটকৃত')}`}
               onClick={() => onNavigate('ms-startup')}
             />
             <MetricTile
-              value={totalMappings}
+              value={fmtNum(totalMappings)}
               label={tx('Mapped Classes', 'ম্যাপকৃত শ্রেণি')}
               sub={tx('Class-Shift-Section', 'শ্রেণি-শিফট-শাখা')}
               onClick={() => onNavigate('ms-class-mapping')}
             />
             <MetricTile
-              value={totalSubjects}
+              value={fmtNum(totalSubjects)}
               label={tx('Active Subjects', 'সক্রিয় বিষয়')}
               sub={tx('Subject configuration', 'বিষয় সেটআপ')}
               onClick={() => onNavigate('ms-subjects')}
@@ -1258,13 +1388,26 @@ const AccordionSection: React.FC<{
           {badge}
         </span>
       </div>
-      {open ? (
-        <ChevronUp className="w-4 h-4 text-slate-400" />
-      ) : (
-        <ChevronDown className="w-4 h-4 text-slate-400" />
-      )}
+      <ChevronDown
+        className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+          open ? 'rotate-180 text-[#2563eb]' : ''
+        }`}
+      />
     </button>
-    {open && <div className="px-5 pb-4 pt-1 border-t border-slate-100">{children}</div>}
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="accordion-body"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="overflow-hidden"
+        >
+          <div className="px-5 pb-4 pt-1 border-t border-slate-100">{children}</div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   </div>
 );
 
@@ -1278,7 +1421,7 @@ const MetricTile: React.FC<{
   <button
     type="button"
     onClick={onClick}
-    className="text-left bg-slate-50/70 hover:bg-[#eff6ff]/70 border border-slate-200 hover:border-[#bfdbfe] rounded-lg p-3 transition-colors"
+    className="text-left bg-slate-50/70 hover:bg-[#eff6ff]/70 border border-slate-200 hover:border-[#bfdbfe] active:scale-[0.985] rounded-lg p-3 transition-all duration-150"
   >
     <div className={`text-lg font-extrabold tabular-nums leading-tight ${accent}`}>{value}</div>
     <div className="text-xs font-semibold text-slate-800 mt-1 truncate">{label}</div>

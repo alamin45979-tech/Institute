@@ -1142,11 +1142,15 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                             .join(', ')
                         : tx('Select Subjects', 'বিষয়সমূহ নির্বাচন করুন')}
                     </span>
-                    <ChevronDown className="w-4 h-4 text-[#2563eb] shrink-0" />
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#2563eb] shrink-0 transition-transform duration-200 ${
+                        catalogDropdownOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
 
                   {catalogDropdownOpen && (
-                    <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-64 overflow-y-auto divide-y divide-slate-100">
+                    <div className="ip-anim-dropdown absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-64 overflow-y-auto divide-y divide-slate-100">
                       {STANDARD_BOARD_SUBJECTS.map((sub) => {
                         const checked = selectedCatalogCodes.includes(sub.code);
                         const alreadyExists = subjectsConfig.items.some(
@@ -1695,11 +1699,15 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                             'কনফিগারেশনে বিষয়সমূহ যুক্ত করুন'
                           )}
                     </span>
-                    <ChevronDown className="w-4 h-4 text-[#2563eb] shrink-0" />
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#2563eb] shrink-0 transition-transform duration-200 ${
+                        configDropdownOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
 
                   {configDropdownOpen && (
-                    <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
+                    <div className="ip-anim-dropdown absolute left-0 right-0 mt-1.5 z-30 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
                       {availableSubjectsForConfig.length === 0 ? (
                         <div className="p-3 text-xs text-slate-500 text-center">
                           {tx('All active subjects are already configured.', 'সব সক্রিয় বিষয় ইতোমধ্যেই যুক্ত আছে।')}
@@ -2583,8 +2591,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       {/* MODALS: Copy Configuration & Delete Subject Confirmation            */}
       {/* =================================================================== */}
       {copyModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full overflow-hidden shadow-xl">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full overflow-hidden shadow-xl">
             <div className="px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {tx('Copy Subject Configuration', 'বিষয় কনফিগারেশন কপি করুন')}
@@ -2669,8 +2677,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       )}
 
       {confirmDeleteSubject && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900">
               {tx('Delete Subject', 'বিষয় মুছে ফেলুন')}
             </h3>

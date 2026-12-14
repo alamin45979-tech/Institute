@@ -4,6 +4,7 @@ import type {
   AcademicMasterPayload,
   CalendarPayload,
   ClassMappingsPayload,
+  FeeConfigPayload,
   Institute,
   ScreenId,
   StudentRecord,
@@ -36,6 +37,7 @@ interface MasterSettingsProps {
   mappingsConfig: ClassMappingsPayload;
   subjectsConfig: SubjectsPayload;
   calendarConfig: CalendarPayload;
+  feeConfig?: FeeConfigPayload | null;
   students?: StudentRecord[];
   onMasterUpdated: (next: AcademicMasterPayload) => void;
   onMappingsUpdated: (next: ClassMappingsPayload) => void;
@@ -54,6 +56,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({
   mappingsConfig,
   subjectsConfig,
   calendarConfig,
+  feeConfig,
   students = [],
   onMasterUpdated,
   onMappingsUpdated,
@@ -73,7 +76,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between ${
+          className={`ip-anim-toast p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -147,6 +150,8 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({
       {mode === 'ms-general-config' && (
         <GeneralConfigSettings
           instituteId={institute.id}
+          institute={institute}
+          feeConfig={feeConfig}
           currentUid={currentUid}
           canEdit={canEdit}
           masterConfig={masterConfig}

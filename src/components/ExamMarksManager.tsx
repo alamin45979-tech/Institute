@@ -17,6 +17,7 @@ import {
   processAndSaveExamResult,
   saveExamMarkSheet,
 } from '../services/examService';
+import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -64,6 +65,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
   onGoEnroll,
   examTypeFilter = 'all',
 }) => {
+  const { tx } = useLanguage();
   const examOptions = useMemo(() => {
     const activeExams = examSetup.exams.filter((e) => e.active);
     const pool = activeExams.length > 0 ? activeExams : examSetup.exams;
@@ -124,9 +126,44 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
 
   const candidateSubjects = useMemo(() => {
     const activeSubs = subjectsConfig.items.filter((s) => s.active);
+    const targetYear = selectedExam?.academicYear || masterConfig.activeYear;
+    const configuredRows = (subjectsConfig.configurations || [])
+      .filter(
+        (c) =>
+          c.active &&
+          c.academicYear === targetYear &&
+          c.department === department &&
+          c.className === className
+      )
+      .sort((a, b) => (a.serial || 0) - (b.serial || 0));
+
+    if (configuredRows.length > 0) {
+      const subById = new Map(activeSubs.map((s) => [s.id, s]));
+      const mapped = configuredRows
+        .map((cfg) => {
+          const base = subById.get(cfg.subjectId);
+          if (!base) return null;
+          return {
+            ...base,
+            subjectType: cfg.subjectType || base.subjectType,
+            fullMarks: cfg.fullMarks > 0 ? cfg.fullMarks : base.fullMarks,
+            passMarks: cfg.passMarks >= 0 ? cfg.passMarks : base.passMarks,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      if (mapped.length > 0) return mapped;
+    }
+
     const deptSubs = activeSubs.filter((s) => s.department === department);
     return deptSubs.length > 0 ? deptSubs : activeSubs;
-  }, [subjectsConfig.items, department]);
+  }, [
+    subjectsConfig.items,
+    subjectsConfig.configurations,
+    selectedExam,
+    masterConfig.activeYear,
+    department,
+    className,
+  ]);
 
   useEffect(() => {
     if (candidateSubjects.length > 0 && !candidateSubjects.some((s) => s.id === selectedSubjectId)) {
@@ -138,6 +175,46 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     () => candidateSubjects.find((s) => s.id === selectedSubjectId) || candidateSubjects[0] || null,
     [candidateSubjects, selectedSubjectId]
   );
+
+  const examCfg = useMemo(
+    () => (selectedExam ? examSetup.examConfigs?.[selectedExam.id] : undefined),
+    [examSetup.examConfigs, selectedExam]
+  );
+
+  const markCfg = useMemo(
+    () =>
+      selectedExam && selectedSubject
+        ? (examSetup.markConfigs || []).find(
+            (m) =>
+              m.examId === selectedExam.id &&
+              m.className === className &&
+              m.subjectId === selectedSubject.id
+          )
+        : undefined,
+    [examSetup.markConfigs, selectedExam, className, selectedSubject]
+  );
+
+  const fourthAssignByStudent = useMemo(() => {
+    const targetYear = selectedExam?.academicYear || masterConfig.activeYear;
+    const map = new Map<string, string>();
+    for (const a of subjectsConfig.fourthSubjectAssignments || []) {
+      if (a.academicYear === targetYear && a.className === className) {
+        map.set(a.studentId, a.subjectId);
+      }
+    }
+    return map;
+  }, [subjectsConfig.fourthSubjectAssignments, selectedExam, masterConfig.activeYear, className]);
+
+  const irregularAssignByStudent = useMemo(() => {
+    const targetYear = selectedExam?.academicYear || masterConfig.activeYear;
+    const map = new Map<string, string[]>();
+    for (const a of subjectsConfig.irregularAssignments || []) {
+      if (a.academicYear === targetYear && a.className === className) {
+        map.set(a.studentId, a.subjectIds);
+      }
+    }
+    return map;
+  }, [subjectsConfig.irregularAssignments, selectedExam, masterConfig.activeYear, className]);
 
   const matchingStudents = useMemo(() => {
     const targetYear = selectedExam?.academicYear || masterConfig.activeYear;
@@ -223,6 +300,17 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           setWrittenMax(sheet.writtenMax);
           setMcqMax(sheet.mcqMax);
           setPracticalMax(sheet.practicalMax);
+        } else if (markCfg) {
+          const fm =
+            markCfg.fullMarks ||
+            markCfg.writtenMax + markCfg.mcqMax + markCfg.practicalMax ||
+            selectedSubject.fullMarks ||
+            100;
+          setFullMarks(Math.max(1, fm));
+          setPassMarks(markCfg.passMarks >= 0 ? markCfg.passMarks : selectedSubject.passMarks || 33);
+          setWrittenMax(Math.max(0, markCfg.writtenMax));
+          setMcqMax(Math.max(0, markCfg.mcqMax));
+          setPracticalMax(Math.max(0, markCfg.practicalMax));
         } else {
           const fm = selectedSubject.fullMarks || 100;
           const pm = selectedSubject.passMarks || Math.ceil(fm * 0.33);
@@ -259,7 +347,10 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
         if (!cancelled) {
           setFeedback({
             type: 'error',
-            text: err instanceof Error ? err.message : 'Failed to load subject mark sheet.',
+            text:
+              err instanceof Error
+                ? err.message
+                : tx('Failed to load subject mark sheet.', 'বিষয়ের নম্বরপত্র লোড করা যায়নি।'),
           });
         }
       })
@@ -270,7 +361,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [institute.id, selectedExam, selectedSubject, className, shift, section, matchingStudents]);
+  }, [institute.id, selectedExam, selectedSubject, markCfg, className, shift, section, matchingStudents, tx]);
 
   const updateDraft = (studentId: string, patch: Partial<DraftMarkRow>) => {
     setDrafts((prev) => ({
@@ -286,7 +377,8 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
   };
 
   const computedRows = useMemo(() => {
-    const passMode = selectedExam?.passMode || 'total';
+    const passMode = markCfg?.passMode || examCfg?.passMode || selectedExam?.passMode || 'total';
+    const roundingMode = examCfg?.roundingMode || 'none';
     const map: Record<string, ExamStudentMarkEntry> = {};
     for (const stu of matchingStudents) {
       const row = drafts[stu.id] || { written: '', mcq: '', practical: '', absent: false };
@@ -301,7 +393,11 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           writtenMax: Math.max(0, writtenMax),
           mcqMax: Math.max(0, mcqMax),
           practicalMax: Math.max(0, practicalMax),
+          writtenPass: markCfg?.writtenPass,
+          mcqPass: markCfg?.mcqPass,
+          practicalPass: markCfg?.practicalPass,
           passMode,
+          roundingMode,
         },
         examSetup.gradeRules
       );
@@ -316,6 +412,8 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     mcqMax,
     practicalMax,
     selectedExam,
+    markCfg,
+    examCfg,
     examSetup.gradeRules,
   ]);
 
@@ -343,7 +441,10 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     if (enteredCount === 0) {
       setFeedback({
         type: 'error',
-        text: 'Enter marks or mark absent for at least one student before saving.',
+        text: tx(
+          'Enter marks or mark absent for at least one student before saving.',
+          'সংরক্ষণ করার আগে অন্তত একজন শিক্ষার্থীর নম্বর দিন অথবা অনুপস্থিত চিহ্নিত করুন।'
+        ),
       });
       return;
     }
@@ -382,12 +483,18 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
       setSavedSubjectIds((prev) => new Set([...prev, selectedSubject.id]));
       setFeedback({
         type: 'success',
-        text: `Saved ${enteredCount} student marks for ${selectedSubject.name} (${className} - ${section}).`,
+        text: tx(
+          `Saved ${enteredCount.toLocaleString('en-US')} student marks for ${selectedSubject.name} (${className} - ${section}).`,
+          `${selectedSubject.name} (${className} - ${section})-এর ${enteredCount.toLocaleString('en-US')} জন শিক্ষার্থীর নম্বর সংরক্ষণ করা হয়েছে।`
+        ),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to save subject marks.',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Unable to save subject marks.', 'বিষয়ের নম্বর সংরক্ষণ করা যায়নি।'),
       });
     } finally {
       setSavingSheet(false);
@@ -410,16 +517,24 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
         gradeRules: examSetup.gradeRules,
         students: matchingStudents,
         subjects: candidateSubjects,
+        examSetup,
+        subjectsConfig,
       });
       setLastProcessedResult(resultDoc);
       setFeedback({
         type: 'success',
-        text: `Processed tabulation across ${resultDoc.subjectColumns.length} subjects (${resultDoc.summary.passedCount}/${resultDoc.summary.totalAppeared} passed · ${resultDoc.summary.passRate}% pass rate).`,
+        text: tx(
+          `Processed tabulation across ${resultDoc.subjectColumns.length.toLocaleString('en-US')} subjects (${resultDoc.summary.passedCount.toLocaleString('en-US')}/${resultDoc.summary.totalAppeared.toLocaleString('en-US')} passed · ${resultDoc.summary.passRate}% pass rate).`,
+          `${resultDoc.subjectColumns.length.toLocaleString('en-US')}টি বিষয়ের ফলাফল তৈরি হয়েছে (${resultDoc.summary.passedCount.toLocaleString('en-US')}/${resultDoc.summary.totalAppeared.toLocaleString('en-US')} জন উত্তীর্ণ · পাসের হার ${resultDoc.summary.passRate}%)।`
+        ),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to process class result.',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Unable to process class result.', 'শ্রেণির ফলাফল তৈরি করা যায়নি।'),
       });
     } finally {
       setProcessingResult(false);
@@ -430,16 +545,21 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-xl mx-auto">
         <ClipboardEdit className="w-8 h-8 text-[#2563eb] mx-auto mb-3" />
-        <h2 className="text-base font-bold text-slate-900">No Exam Terms Configured</h2>
+        <h2 className="text-base font-bold text-slate-900">
+          {tx('No Exam Terms Configured', 'কোনো পরীক্ষা এখনো কনফিগার করা হয়নি')}
+        </h2>
         <p className="text-xs text-slate-500 mt-1.5">
-          Create a Class Test, Half-Yearly, or Annual Exam first to begin mark entry.
+          {tx(
+            'Create a Class Test, Half-Yearly, or Annual Exam first to begin mark entry.',
+            'নম্বর এন্ট্রি শুরু করতে প্রথমে একটি ক্লাস টেস্ট, অর্ধবার্ষিক বা বার্ষিক পরীক্ষা তৈরি করুন।'
+          )}
         </p>
         <button
           type="button"
           onClick={onGoSetup}
           className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
         >
-          Open Exam &amp; Grading Setup
+          {tx('Open Exam & Grading Setup', 'পরীক্ষা ও গ্রেডিং সেটআপে যান')}
         </button>
       </div>
     );
@@ -449,7 +569,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
     <div className="space-y-5">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+          className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -469,7 +589,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
               onClick={onGoReports}
               className="px-3 py-1 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-md hover:bg-emerald-100"
             >
-              Open Tabulation &amp; Marksheets
+              {tx('Open Tabulation & Marksheets', 'ট্যাবুলেশন ও মার্কশিট দেখুন')}
             </button>
           )}
         </div>
@@ -478,9 +598,14 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-base font-bold text-slate-900">Subject Mark Input &amp; Result Processing</h1>
+          <h1 className="text-base font-bold text-slate-900">
+            {tx('Subject Mark Input & Result Processing', 'বিষয়ভিত্তিক নম্বর এন্ট্রি ও ফলাফল প্রক্রিয়াকরণ')}
+          </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Enter Written, MCQ, and Practical marks per subject, then aggregate GPA/CGPA tabulation &amp; merit rank.
+            {tx(
+              'Enter Written, MCQ, and Practical marks per subject, then aggregate GPA/CGPA tabulation & merit rank.',
+              'লিখিত, নৈর্ব্যক্তিক ও ব্যবহারিক নম্বর দিন এবং শ্রেণির সমন্বিত GPA/CGPA ফলাফল ও মেধাক্রম তৈরি করুন।'
+            )}
           </p>
         </div>
 
@@ -491,7 +616,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#2563eb]" />
-            <span>View Tabulation</span>
+            <span>{tx('View Tabulation', 'ট্যাবুলেশন দেখুন')}</span>
           </button>
           {canEdit && (
             <button
@@ -503,20 +628,29 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
               <Calculator className="w-3.5 h-3.5" />
               <span>
                 {processingResult
-                  ? 'Processing...'
-                  : `Process Class Result (${savedSubjectIds.size} subj)`}
+                  ? tx('Processing...', 'প্রক্রিয়া হচ্ছে...')
+                  : `${tx('Process Class Result', 'ফলাফল তৈরি করুন')} (${savedSubjectIds.size.toLocaleString('en-US')} ${tx('subj', 'বিষয়')})`}
               </span>
             </button>
           )}
         </div>
       </div>
 
+      {!canEdit && (
+        <div className="px-4 py-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-800 text-xs font-medium">
+          {tx(
+            'View-only access: Editing marks and processing exam results are disabled for your role.',
+            'শুধুমাত্র দেখার অনুমতি: আপনার রোলের জন্য নম্বর পরিবর্তন ও ফলাফল প্রক্রিয়াকরণ বন্ধ আছে।'
+          )}
+        </div>
+      )}
+
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <div className="lg:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              Examination Term
+              {tx('Examination Term', 'পরীক্ষার নাম')}
             </label>
             <select
               value={selectedExam?.id || ''}
@@ -533,7 +667,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              Department / Wing
+              {tx('Department / Wing', 'বিভাগ / শাখা')}
             </label>
             <select
               value={department}
@@ -549,7 +683,9 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Class</label>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              {tx('Class', 'শ্রেণি')}
+            </label>
             <select
               value={className}
               onChange={(e) => setClassName(e.target.value)}
@@ -564,7 +700,9 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Shift</label>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              {tx('Shift', 'শিফট')}
+            </label>
             <select
               value={shift}
               onChange={(e) => setShift(e.target.value)}
@@ -579,7 +717,9 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Section</label>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              {tx('Section', 'শাখা')}
+            </label>
             <select
               value={section}
               onChange={(e) => setSection(e.target.value)}
@@ -598,7 +738,10 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
         <div className="pt-3 border-t border-slate-100">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-semibold text-slate-600">
-              Select Subject ({savedSubjectIds.size} of {candidateSubjects.length} saved for this section)
+              {tx('Select Subject', 'বিষয় নির্বাচন করুন')} (
+              {savedSubjectIds.size.toLocaleString('en-US')} /{' '}
+              {candidateSubjects.length.toLocaleString('en-US')}{' '}
+              {tx('saved for this section', 'টি বিষয় সংরক্ষিত')})
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -636,7 +779,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Written Max
+                {tx('Written Max', 'লিখিত পূর্ণমান')}
               </label>
               <input
                 type="number"
@@ -653,7 +796,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                MCQ Max
+                {tx('MCQ Max', 'নৈর্ব্যক্তিক পূর্ণমান')}
               </label>
               <input
                 type="number"
@@ -670,7 +813,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Practical Max
+                {tx('Practical Max', 'ব্যবহারিক পূর্ণমান')}
               </label>
               <input
                 type="number"
@@ -687,7 +830,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Full Marks
+                {tx('Full Marks', 'মোট পূর্ণমান')}
               </label>
               <input
                 type="number"
@@ -700,7 +843,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Pass Marks
+                {tx('Pass Marks', 'পাস নম্বর')}
               </label>
               <input
                 type="number"
@@ -720,7 +863,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg transition-colors disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{savingSheet ? 'Saving...' : 'Save Subject Marks'}</span>
+                  <span>{savingSheet ? tx('Saving...', 'সংরক্ষণ হচ্ছে...') : tx('Save Subject Marks', 'নম্বর সংরক্ষণ করুন')}</span>
                 </button>
               )}
             </div>
@@ -734,56 +877,67 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#2563eb]" />
             <span className="text-sm font-bold text-slate-900">
-              {selectedSubject ? `${selectedSubject.code} · ${selectedSubject.name}` : 'Mark Sheet'}
+              {selectedSubject ? `${selectedSubject.code} · ${selectedSubject.name}` : tx('Mark Sheet', 'নম্বরপত্র')}
             </span>
             {selectedSubject && (
               <span className="text-xs text-slate-500">
-                ({selectedSubject.subjectType} · Pass Mode:{' '}
-                {selectedExam?.passMode === 'component' ? 'CQ + MCQ Split' : 'Total'})
+                ({selectedSubject.subjectType} · {tx('Pass Mode', 'পাস পদ্ধতি')}:{' '}
+                {(markCfg?.passMode || examCfg?.passMode || selectedExam?.passMode) === 'component'
+                  ? tx('CQ + MCQ Split', 'CQ + MCQ আলাদা')
+                  : tx('Total', 'মোট')}
+                {markCfg && markCfg.ctMax > 0 ? ` · CT Max: ${markCfg.ctMax}` : ''}
+                {examCfg?.roundingMode && examCfg.roundingMode !== 'none'
+                  ? ` · ${examCfg.roundingMode}`
+                  : ''}
+                )
               </span>
             )}
           </div>
           <span className="text-xs text-slate-500 font-mono-num">
-            {matchingStudents.length} students
+            {matchingStudents.length.toLocaleString('en-US')} {tx('students', 'জন শিক্ষার্থী')}
           </span>
         </div>
 
         {loadingSheet ? (
-          <div className="p-8 text-center text-xs text-slate-500">Loading mark sheet...</div>
+          <div className="p-8 text-center text-xs text-slate-500">
+            {tx('Loading mark sheet...', 'নম্বরপত্র লোড হচ্ছে...')}
+          </div>
         ) : matchingStudents.length === 0 ? (
           <div className="p-8 text-center space-y-3">
             <Layers className="w-7 h-7 text-slate-400 mx-auto" />
             <div className="text-xs text-slate-600">
-              No active students found in{' '}
+              {tx('No active students found in', 'সক্রিয় শিক্ষার্থী পাওয়া যায়নি:')}{' '}
               <strong>
-                {department} · {className} · {shift} · Section {section}
+                {department} · {className} · {shift} · {tx('Section', 'শাখা')} {section}
               </strong>{' '}
-              for Year <strong className="font-mono-num">{selectedExam?.academicYear}</strong>.
+              ({tx('Year', 'সাল')} <strong className="font-mono-num">{selectedExam?.academicYear}</strong>).
             </div>
-            <button
-              type="button"
-              onClick={onGoEnroll}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
-            >
-              Enroll Students
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={onGoEnroll}
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+              >
+                {tx('Enroll Students', 'শিক্ষার্থী ভর্তি করুন')}
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <th className="py-2.5 px-3">Roll</th>
-                  <th className="py-2.5 px-3">Student ID</th>
-                  <th className="py-2.5 px-3">Student Name</th>
-                  <th className="py-2.5 px-3 text-center">Absent</th>
-                  <th className="py-2.5 px-3">Written ({writtenMax})</th>
-                  <th className="py-2.5 px-3">MCQ ({mcqMax})</th>
-                  <th className="py-2.5 px-3">Practical ({practicalMax})</th>
-                  <th className="py-2.5 px-3 text-right">Total</th>
-                  <th className="py-2.5 px-3 text-center">Grade</th>
-                  <th className="py-2.5 px-3 text-right">GPA</th>
-                  <th className="py-2.5 px-3 text-center">Status</th>
+                  <th className="py-2.5 px-3">{tx('Roll', 'রোল')}</th>
+                  <th className="py-2.5 px-3">{tx('Student ID', 'আইডি')}</th>
+                  <th className="py-2.5 px-3">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                  <th className="py-2.5 px-3 text-center">{tx('Absent', 'অনুপস্থিত')}</th>
+                  <th className="py-2.5 px-3">{tx('Written', 'লিখিত')} ({writtenMax})</th>
+                  <th className="py-2.5 px-3">{tx('MCQ', 'নৈর্ব্যক্তিক')} ({mcqMax})</th>
+                  <th className="py-2.5 px-3">{tx('Practical', 'ব্যবহারিক')} ({practicalMax})</th>
+                  <th className="py-2.5 px-3 text-right">{tx('Total', 'মোট')}</th>
+                  <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
+                  <th className="py-2.5 px-3 text-right">{tx('GPA', 'জিপিএ')}</th>
+                  <th className="py-2.5 px-3 text-center">{tx('Status', 'অবস্থা')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -809,7 +963,21 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                       <td className="py-2 px-3 font-mono-num text-slate-600">{stu.studentCode}</td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">{stu.name}</div>
-                        <div className="text-[11px] text-slate-500">{stu.group}</div>
+                        <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                          <span>{stu.group}</span>
+                          {selectedSubject && fourthAssignByStudent.get(stu.id) === selectedSubject.id && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
+                              {tx('4th Subject', '৪র্থ বিষয়')}
+                            </span>
+                          )}
+                          {selectedSubject &&
+                            irregularAssignByStudent.has(stu.id) &&
+                            !irregularAssignByStudent.get(stu.id)!.includes(selectedSubject.id) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold text-[10px]">
+                                {tx('Not Assigned', 'নির্ধারিত নয়')}
+                              </span>
+                            )}
+                        </div>
                       </td>
                       <td className="py-2 px-3 text-center">
                         <input
@@ -857,7 +1025,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                         />
                       </td>
                       <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
-                        {hasInput ? computed.total : '—'}
+                        {hasInput ? computed.total.toLocaleString('en-US') : '—'}
                       </td>
                       <td className="py-2 px-3 text-center font-semibold">
                         {hasInput ? (
@@ -877,13 +1045,13 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                       </td>
                       <td className="py-2 px-3 text-center">
                         {!hasInput ? (
-                          <span className="text-slate-400">Pending</span>
+                          <span className="text-slate-400">{tx('Pending', 'বাকি')}</span>
                         ) : d.absent ? (
-                          <span className="text-rose-700 font-semibold">Absent</span>
+                          <span className="text-rose-700 font-semibold">{tx('Absent', 'অনুপস্থিত')}</span>
                         ) : computed.passed ? (
-                          <span className="text-emerald-700 font-semibold">Pass</span>
+                          <span className="text-emerald-700 font-semibold">{tx('Pass', 'উত্তীর্ণ')}</span>
                         ) : (
-                          <span className="text-rose-700 font-semibold">Fail</span>
+                          <span className="text-rose-700 font-semibold">{tx('Fail', 'অকৃতকার্য')}</span>
                         )}
                       </td>
                     </tr>

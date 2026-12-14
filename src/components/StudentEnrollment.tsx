@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Download, FileSpreadsheet, Plus, Save, Trash2, Upload, UserPlus } from 'lucide-react';
 import { enrollStudentsBatch } from '../services/studentService';
+import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
   Institute,
@@ -14,7 +15,9 @@ import type {
 interface StudentEnrollmentProps {
   institute: Institute;
   currentUid: string;
+  canEdit?: boolean;
   masterConfig: AcademicMasterPayload;
+  students?: StudentRecord[];
   existingStudentsCount: number;
   initialTab?: 'manual' | 'csv';
   onEnrolled: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
@@ -49,11 +52,14 @@ function createEmptyRow(index: number): DraftStudentRow {
 export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   institute,
   currentUid,
+  canEdit = true,
   masterConfig,
+  students = [],
   existingStudentsCount,
   initialTab,
   onEnrolled,
 }) => {
+  const { tx } = useLanguage();
   const [tab, setTab] = useState<'manual' | 'csv'>(initialTab || 'manual');
 
   useEffect(() => {
@@ -126,29 +132,79 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     }));
   };
 
+  const validateDuplicateRolls = (records: StudentRecord[]): string | null => {
+    if ((masterConfig.generalConfig?.duplicateRollAllow || 'no') !== 'no') return null;
+    const existingRolls = new Set(
+      students
+        .filter(
+          (s) =>
+            s.academicYear === academicYear &&
+            s.department === department &&
+            s.className === className &&
+            s.shift === shift &&
+            s.section === section
+        )
+        .map((s) => s.roll.trim())
+    );
+    const batchRolls = new Set<string>();
+    for (const r of records) {
+      const roll = r.roll.trim();
+      if (existingRolls.has(roll) || batchRolls.has(roll)) {
+        return roll;
+      }
+      batchRolls.add(roll);
+    }
+    return null;
+  };
+
   const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEdit) return;
     const validDrafts = rows.filter((r) => r.name.trim().length >= 2);
     if (validDrafts.length === 0) {
-      setFeedback({ type: 'error', text: 'Enter at least one student with a valid name.' });
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Enter at least one student with a valid name.',
+          'অন্তত একজন শিক্ষার্থীর সঠিক নাম লিখুন।'
+        ),
+      });
+      return;
+    }
+
+    const records = buildRecordsFromDrafts(validDrafts);
+    const dupRoll = validateDuplicateRolls(records);
+    if (dupRoll) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          `Duplicate roll "${dupRoll}" is not allowed in ${className} (${section}). Disable this check or allow duplicate rolls in Master Settings.`,
+          `${className} (${section})-এ রোল "${dupRoll}" ইতিমধ্যে বিদ্যমান। মাস্টার সেটিংসে ডুপ্লিকেট রোল বন্ধ রয়েছে।`
+        ),
+      });
       return;
     }
 
     setSaving(true);
     setFeedback(null);
     try {
-      const records = buildRecordsFromDrafts(validDrafts);
       const { allStudents, nextStats } = await enrollStudentsBatch(institute, currentUid, records);
       onEnrolled(allStudents, nextStats);
       setRows([createEmptyRow(0)]);
       setFeedback({
         type: 'success',
-        text: `Successfully enrolled ${records.length} student(s) into ${department} · ${className} (${section}).`,
+        text: tx(
+          `Successfully enrolled ${records.length.toLocaleString('en-US')} student(s) into ${department} · ${className} (${section}).`,
+          `${records.length.toLocaleString('en-US')} জন শিক্ষার্থীকে ${department} · ${className} (${section})-এ সফলভাবে ভর্তি করা হয়েছে।`
+        ),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to enroll students.',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to enroll students.', 'শিক্ষার্থী ভর্তি করা যায়নি।'),
       });
     } finally {
       setSaving(false);
@@ -175,7 +231,13 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length < 2) {
-      setFeedback({ type: 'error', text: 'CSV must contain a header row and at least one student row.' });
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'CSV must contain a header row and at least one student row.',
+          'CSV ফাইলে হেডার সারি এবং অন্তত একটি শিক্ষার্থীর তথ্য থাকতে হবে।'
+        ),
+      });
       return;
     }
     const parsed: DraftStudentRow[] = [];
@@ -209,6 +271,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   };
 
   const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canEdit) return;
     const file = e.target.files?.[0];
     if (!file) return;
     setCsvFileName(file.name);
@@ -222,23 +285,38 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   };
 
   const handleImportCsv = async () => {
-    if (csvRows.length === 0) return;
+    if (!canEdit || csvRows.length === 0) return;
+    const records = buildRecordsFromDrafts(csvRows);
+    const dupRoll = validateDuplicateRolls(records);
+    if (dupRoll) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          `Duplicate roll "${dupRoll}" found for ${className} (${section}). Resolve duplicates or change General Configuration.`,
+          `${className} (${section})-এ ডুপ্লিকেট রোল "${dupRoll}" পাওয়া গেছে।`
+        ),
+      });
+      return;
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
-      const records = buildRecordsFromDrafts(csvRows);
       const { allStudents, nextStats } = await enrollStudentsBatch(institute, currentUid, records);
       onEnrolled(allStudents, nextStats);
       setCsvRows([]);
       setCsvFileName('');
       setFeedback({
         type: 'success',
-        text: `Imported ${records.length} student(s) from CSV into ${department} · ${className}.`,
+        text: tx(
+          `Imported ${records.length.toLocaleString('en-US')} student(s) from CSV into ${department} · ${className}.`,
+          `CSV থেকে ${records.length.toLocaleString('en-US')} জন শিক্ষার্থীকে ${department} · ${className}-এ ইমপোর্ট করা হয়েছে।`
+        ),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to import CSV.',
+        text: err instanceof Error ? err.message : tx('Failed to import CSV.', 'CSV ইমপোর্ট করা যায়নি।'),
       });
     } finally {
       setSaving(false);
@@ -255,17 +333,24 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
       {/* Header & Quota Strip */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-base font-bold text-slate-900">Student Enrollment</h1>
+          <h1 className="text-base font-bold text-slate-900">
+            {tx('Student Enrollment', 'শিক্ষার্থী ভর্তি')}
+          </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Admit individual students or import bulk rosters via CSV under configured academic combinations.
+            {tx(
+              'Admit individual students or import bulk rosters via CSV under configured academic combinations.',
+              'নির্ধারিত শ্রেণি ও শাখায় এককভাবে শিক্ষার্থী ভর্তি করুন অথবা CSV ফাইল থেকে একসাথে ইমপোর্ট করুন।'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="text-right">
-            <div className="text-xs text-slate-500">Seat Usage</div>
+            <div className="text-xs text-slate-500">{tx('Seat Usage', 'আসন ব্যবহার')}</div>
             <div className="text-sm font-bold font-mono-num text-slate-900">
-              {existingStudentsCount} / {institute.studentLimit} ({remainingQuota} left)
+              {existingStudentsCount.toLocaleString('en-US')} /{' '}
+              {institute.studentLimit.toLocaleString('en-US')} (
+              {remainingQuota.toLocaleString('en-US')} {tx('left', 'বাকি')})
             </div>
           </div>
           <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -277,6 +362,15 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
         </div>
       </div>
 
+      {!canEdit && (
+        <div className="px-4 py-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-800 text-xs font-medium">
+          {tx(
+            'View-only access: New student enrollment is disabled for your role.',
+            'শুধুমাত্র দেখার অনুমতি: আপনার রোলের জন্য নতুন শিক্ষার্থী ভর্তি বন্ধ আছে।'
+          )}
+        </div>
+      )}
+
       {/* Mode Switch */}
       <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-fit">
         <button
@@ -287,7 +381,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           }`}
         >
           <UserPlus className="w-3.5 h-3.5" />
-          <span>Manual Entry</span>
+          <span>{tx('Manual Entry', 'ম্যানুয়াল ভর্তি')}</span>
         </button>
         <button
           type="button"
@@ -297,13 +391,13 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           }`}
         >
           <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Bulk CSV Import</span>
+          <span>{tx('Bulk CSV Import', 'বাল্ক CSV ইমপোর্ট')}</span>
         </button>
       </div>
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
+          className={`ip-anim-toast p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -316,10 +410,14 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
 
       {/* Academic Selection Filter Card */}
       <div className="bg-white border border-slate-200 rounded-xl p-5">
-        <h2 className="text-xs font-bold text-slate-700 mb-3">Target Academic Placement</h2>
+        <h2 className="text-xs font-bold text-slate-700 mb-3">
+          {tx('Target Academic Placement', 'নির্ধারিত একাডেমিক শ্রেণি ও শাখা')}
+        </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Academic Year</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Academic Year', 'শিক্ষাবর্ষ')}
+            </label>
             <select
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value)}
@@ -333,7 +431,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Session</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Session', 'সেশন')}
+            </label>
             <select
               value={session}
               onChange={(e) => setSession(e.target.value)}
@@ -347,7 +447,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Department</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Department', 'বিভাগ')}
+            </label>
             <select
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
@@ -361,7 +463,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Class / Year</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Class / Year', 'শ্রেণি / বর্ষ')}
+            </label>
             <select
               value={className}
               onChange={(e) => setClassName(e.target.value)}
@@ -375,7 +479,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Shift</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Shift', 'শিফট')}
+            </label>
             <select
               value={shift}
               onChange={(e) => setShift(e.target.value)}
@@ -389,7 +495,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Section</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Section', 'শাখা')}
+            </label>
             <select
               value={section}
               onChange={(e) => setSection(e.target.value)}
@@ -403,7 +511,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Group</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Group', 'গ্রুপ')}
+            </label>
             <select
               value={group}
               onChange={(e) => setGroup(e.target.value)}
@@ -417,34 +527,38 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Category</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('Category', 'ক্যাটাগরি')}
+            </label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as StudentCategory)}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
             >
-              <option value="General">General</option>
-              <option value="Scholarship">Scholarship</option>
-              <option value="Special">Special</option>
-              <option value="Residential">Residential</option>
+              <option value="General">{tx('General', 'সাধারণ')}</option>
+              <option value="Scholarship">{tx('Scholarship', 'বৃত্তিপ্রাপ্ত')}</option>
+              <option value="Special">{tx('Special', 'বিশেষ')}</option>
+              <option value="Residential">{tx('Residential', 'আবাসিক')}</option>
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">ID Generation</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {tx('ID Generation', 'আইডি তৈরির ধরন')}
+            </label>
             <select
               value={idMode}
               onChange={(e) => setIdMode(e.target.value as 'auto' | 'custom')}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
             >
-              <option value="auto">Auto ID</option>
-              <option value="custom">Custom ID</option>
+              <option value="auto">{tx('Auto ID', 'অটো আইডি')}</option>
+              <option value="custom">{tx('Custom ID', 'কাস্টম আইডি')}</option>
             </select>
           </div>
         </div>
       </div>
 
       {tab === 'manual' ? (
-        <form onSubmit={handleSaveManual} className="space-y-4">
+        <form key="manual" onSubmit={handleSaveManual} className="ip-anim-screen space-y-4">
           <div className="space-y-3">
             {rows.map((row, idx) => (
               <div
@@ -453,16 +567,16 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800">
-                    Student Count {idx + 1}
+                    {tx('Student', 'শিক্ষার্থী')} #{(idx + 1).toLocaleString('en-US')}
                   </span>
-                  {rows.length > 1 && (
+                  {rows.length > 1 && canEdit && (
                     <button
                       type="button"
                       onClick={() => removeDraftRow(row.tempId)}
                       className="text-xs text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove</span>
+                      <span>{tx('Remove', 'মুছুন')}</span>
                     </button>
                   )}
                 </div>
@@ -470,36 +584,40 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Student Name *
+                      {tx('Student Name *', 'শিক্ষার্থীর নাম *')}
                     </label>
                     <input
                       type="text"
                       required
+                      disabled={!canEdit}
                       value={row.name}
                       onChange={(e) => updateRow(row.tempId, { name: e.target.value })}
-                      placeholder="Full name"
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                      placeholder={tx('Full name', 'পূর্ণ নাম')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Class Roll *
+                      {tx('Class Roll *', 'শ্রেণি রোল *')}
                     </label>
                     <input
                       type="text"
                       required
+                      disabled={!canEdit}
                       value={row.roll}
                       onChange={(e) => updateRow(row.tempId, { roll: e.target.value })}
-                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      {idMode === 'custom' ? 'Custom Student ID *' : 'Auto Student ID'}
+                      {idMode === 'custom'
+                        ? tx('Custom Student ID *', 'কাস্টম শিক্ষার্থী আইডি *')
+                        : tx('Auto Student ID', 'অটো শিক্ষার্থী আইডি')}
                     </label>
                     <input
                       type="text"
-                      disabled={idMode === 'auto'}
+                      disabled={!canEdit || idMode === 'auto'}
                       required={idMode === 'custom'}
                       value={idMode === 'auto' ? makeAutoStudentCode(idx) : row.studentCode}
                       onChange={(e) => updateRow(row.tempId, { studentCode: e.target.value })}
@@ -509,69 +627,78 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Gender</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {tx('Gender', 'লিঙ্গ')}
+                      </label>
                       <select
+                        disabled={!canEdit}
                         value={row.gender}
                         onChange={(e) =>
                           updateRow(row.tempId, { gender: e.target.value as StudentGender })
                         }
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
+                        <option value="Male">{tx('Male', 'ছাত্র')}</option>
+                        <option value="Female">{tx('Female', 'ছাত্রী')}</option>
+                        <option value="Other">{tx('Other', 'অন্যান্য')}</option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Religion</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {tx('Religion', 'ধর্ম')}
+                      </label>
                       <select
+                        disabled={!canEdit}
                         value={row.religion}
                         onChange={(e) =>
                           updateRow(row.tempId, { religion: e.target.value as StudentReligion })
                         }
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
-                        <option value="Islam">Islam</option>
-                        <option value="Hinduism">Hinduism</option>
-                        <option value="Christianity">Christianity</option>
-                        <option value="Buddhism">Buddhism</option>
-                        <option value="Other">Other</option>
+                        <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
+                        <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
+                        <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
+                        <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
+                        <option value="Other">{tx('Other', 'অন্যান্য')}</option>
                       </select>
                     </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Guardian Name
+                      {tx('Guardian Name', 'অভিভাবকের নাম')}
                     </label>
                     <input
                       type="text"
+                      disabled={!canEdit}
                       value={row.guardianName}
                       onChange={(e) => updateRow(row.tempId, { guardianName: e.target.value })}
-                      placeholder="Father / Mother / Guardian"
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                      placeholder={tx('Father / Mother / Guardian', 'পিতা / মাতা / অভিভাবক')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Guardian Mobile
+                      {tx('Guardian Mobile', 'অভিভাবকের মোবাইল')}
                     </label>
                     <input
                       type="text"
+                      disabled={!canEdit}
                       value={row.guardianPhone}
                       onChange={(e) => updateRow(row.tempId, { guardianPhone: e.target.value })}
                       placeholder="017..."
-                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Date of Birth
+                      {tx('Date of Birth', 'জন্ম তারিখ')}
                     </label>
                     <input
                       type="date"
+                      disabled={!canEdit}
                       value={row.dateOfBirth}
                       onChange={(e) => updateRow(row.tempId, { dateOfBirth: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                 </div>
@@ -579,33 +706,44 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={addDraftRow}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Another Student</span>
-            </button>
+          {canEdit && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={addDraftRow}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{tx('Add Another Student', 'আরও শিক্ষার্থী যোগ করুন')}</span>
+              </button>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-60 rounded-lg"
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'Saving...' : `Save Enrolled (${rows.length})`}</span>
-            </button>
-          </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-60 rounded-lg"
+              >
+                <Save className="w-4 h-4" />
+                <span>
+                  {saving
+                    ? tx('Saving...', 'সংরক্ষণ হচ্ছে...')
+                    : `${tx('Save Enrolled', 'ভর্তি সংরক্ষণ করুন')} (${rows.length.toLocaleString('en-US')})`}
+                </span>
+              </button>
+            </div>
+          )}
         </form>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div key="csv" className="ip-anim-screen bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Upload Student Roster (CSV)</h2>
+              <h2 className="text-sm font-bold text-slate-900">
+                {tx('Upload Student Roster (CSV)', 'শিক্ষার্থী তালিকা আপলোড (CSV)')}
+              </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Download the CSV template, fill student rows in Excel or Google Sheets, and upload.
+                {tx(
+                  'Download the CSV template, fill student rows in Excel or Google Sheets, and upload.',
+                  'CSV টেমপ্লেট ডাউনলোড করে Excel বা Google Sheets-এ তথ্য পূরণ করে আপলোড করুন।'
+                )}
               </p>
             </div>
             <button
@@ -614,24 +752,34 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1e3a8a] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download CSV Template</span>
+              <span>{tx('Download CSV Template', 'CSV টেমপ্লেট ডাউনলোড')}</span>
             </button>
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <label className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer">
+            <label
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-lg ${
+                canEdit ? 'hover:bg-slate-100 cursor-pointer' : 'opacity-50 cursor-not-allowed'
+              }`}
+            >
               <Upload className="w-4 h-4" />
-              <span>{csvFileName ? `Selected: ${csvFileName}` : 'Choose CSV File'}</span>
+              <span>
+                {csvFileName
+                  ? `${tx('Selected', 'নির্বাচিত')}: ${csvFileName}`
+                  : tx('Choose CSV File', 'CSV ফাইল বাছাই করুন')}
+              </span>
               <input
                 type="file"
                 accept=".csv,.txt"
+                disabled={!canEdit}
                 onChange={handleCsvFileChange}
                 className="hidden"
               />
             </label>
             {csvRows.length > 0 && (
               <span className="text-xs font-medium text-emerald-700">
-                {csvRows.length} student row(s) ready for import
+                {csvRows.length.toLocaleString('en-US')}{' '}
+                {tx('student row(s) ready for import', 'জন শিক্ষার্থীর সারি ইমপোর্টের জন্য প্রস্তুত')}
               </span>
             )}
           </div>
@@ -642,12 +790,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2 px-3">Roll</th>
-                      <th className="py-2 px-3">Name</th>
-                      <th className="py-2 px-3">Gender</th>
-                      <th className="py-2 px-3">Religion</th>
-                      <th className="py-2 px-3">Guardian</th>
-                      <th className="py-2 px-3">Mobile</th>
+                      <th className="py-2 px-3">{tx('Roll', 'রোল')}</th>
+                      <th className="py-2 px-3">{tx('Name', 'নাম')}</th>
+                      <th className="py-2 px-3">{tx('Gender', 'লিঙ্গ')}</th>
+                      <th className="py-2 px-3">{tx('Religion', 'ধর্ম')}</th>
+                      <th className="py-2 px-3">{tx('Guardian', 'অভিভাবক')}</th>
+                      <th className="py-2 px-3">{tx('Mobile', 'মোবাইল')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -665,17 +813,23 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 </table>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleImportCsv}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-60 rounded-lg"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? 'Importing...' : `Import ${csvRows.length} Students`}</span>
-                </button>
-              </div>
+              {canEdit && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleImportCsv}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-60 rounded-lg"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>
+                      {saving
+                        ? tx('Importing...', 'ইমপোর্ট হচ্ছে...')
+                        : `${tx('Import', 'ইমপোর্ট করুন')} ${csvRows.length.toLocaleString('en-US')} ${tx('Students', 'জন শিক্ষার্থী')}`}
+                    </span>
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

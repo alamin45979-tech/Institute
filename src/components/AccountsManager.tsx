@@ -24,6 +24,7 @@ import {
   saveAccountsSetup,
 } from '../services/financeService';
 import { getPayrollSheet } from '../services/hrService';
+import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
   AccountHeadItem,
@@ -47,6 +48,7 @@ interface AccountsManagerProps {
   onGoReports: () => void;
   onGoVouchers: () => void;
   initialVoucherType?: VoucherType;
+  initialReportSection?: 'all' | 'balance' | 'income' | 'cashflow';
 }
 
 function getTodayStr(): string {
@@ -67,8 +69,16 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   onGoReports,
   onGoVouchers,
   initialVoucherType,
+  initialReportSection = 'all',
 }) => {
+  const { tx } = useLanguage();
   const [subTab, setSubTab] = useState<'vouchers' | 'coa'>('vouchers');
+  const [reportSection, setReportSection] = useState<'all' | 'balance' | 'income' | 'cashflow'>(
+    initialReportSection
+  );
+  useEffect(() => {
+    setReportSection(initialReportSection);
+  }, [initialReportSection]);
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
   const [ledger, setLedger] = useState<AccountLedgerDoc | null>(null);
   const [loadingLedger, setLoadingLedger] = useState(false);
@@ -215,11 +225,17 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
       setAmount('');
       setDescription('');
       setReference('');
-      setFeedback({ type: 'success', text: `Posted voucher ${vNo} (৳${amt.toLocaleString()}).` });
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Posted voucher ${vNo} (৳${amt.toLocaleString('en-US')}).`,
+          `ভাউচার ${vNo} (৳${amt.toLocaleString('en-US')}) পোস্ট করা হয়েছে।`
+        ),
+      });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to save voucher.',
+        text: err instanceof Error ? err.message : tx('Unable to save voucher.', 'ভাউচার সংরক্ষণ করা যায়নি।'),
       });
     } finally {
       setSaving(false);
@@ -310,7 +326,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
       setLedger(saved);
       setFeedback({
         type: 'success',
-        text: `Synced ${monthKey}: Fee Income ৳${Math.round(feeSum).toLocaleString()} · Staff Payroll Expense ৳${Math.round(salarySum).toLocaleString()}.`,
+        text: `Synced ${monthKey}: Fee Income ৳${Math.round(feeSum).toLocaleString('en-US')} · Staff Payroll Expense ৳${Math.round(salarySum).toLocaleString('en-US')}.`,
       });
     } catch (err) {
       setFeedback({
@@ -462,7 +478,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
         <div className={printableVoucher ? 'print:hidden space-y-5' : 'space-y-5'}>
           {feedback && (
             <div
-              className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+              className={`ip-anim-toast px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
                 feedback.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -475,9 +491,14 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-base font-bold text-slate-900">Vouchers &amp; Fund Transfer</h1>
+              <h1 className="text-base font-bold text-slate-900">
+                {tx('Vouchers & Fund Transfer', 'ভাউচার ও ফান্ড ট্রান্সফার')}
+              </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Record income, expense, and cash/bank transfers, or sync fee &amp; payroll totals.
+                {tx(
+                  'Record income, expense, and cash/bank transfers, or sync fee & payroll totals.',
+                  'আয়, ব্যয় এবং ক্যাশ/ব্যাংক ট্রান্সফার লিখুন, অথবা ফি ও বেতন হিসাব সিঙ্ক করুন।'
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -489,7 +510,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     subTab === 'vouchers' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
-                  Monthly Vouchers
+                  {tx('Monthly Vouchers', 'মাসিক ভাউচার')}
                 </button>
                 <button
                   type="button"
@@ -498,7 +519,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     subTab === 'coa' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
-                  Chart of Accounts
+                  {tx('Chart of Accounts', 'চার্ট অব অ্যাকাউন্টস')}
                 </button>
               </div>
               <button
@@ -506,7 +527,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 onClick={onGoReports}
                 className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1e3a8a] hover:bg-[#172e6e] rounded-lg"
               >
-                Balance Sheet
+                {tx('Financial Reports', 'আর্থিক রিপোর্ট')}
               </button>
             </div>
           </div>
@@ -517,7 +538,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                    Accounting Month
+                    {tx('Accounting Month', 'হিসাবের মাস')}
                   </label>
                   <input
                     type="month"
@@ -528,30 +549,30 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
                   <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                    <span>Month Income</span>
+                    <span>{tx('Month Income', 'মাসিক আয়')}</span>
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
                   </div>
                   <div className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
-                    ৳{(ledger?.totalIncome || 0).toLocaleString()}
+                    ৳{(ledger?.totalIncome || 0).toLocaleString('en-US')}
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
                   <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                    <span>Month Expense</span>
+                    <span>{tx('Month Expense', 'মাসিক ব্যয়')}</span>
                     <TrendingDown className="w-3.5 h-3.5 text-rose-600" />
                   </div>
                   <div className="text-xl font-bold text-rose-700 mt-1 tabular-nums">
-                    ৳{(ledger?.totalExpense || 0).toLocaleString()}
+                    ৳{(ledger?.totalExpense || 0).toLocaleString('en-US')}
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] text-slate-500">Month Net Cash Flow</div>
+                  <div className="text-[11px] text-slate-500">{tx('Month Net Cash Flow', 'নিট নগদ প্রবাহ')}</div>
                   <div
                     className={`text-xl font-bold mt-1 tabular-nums ${
                       (ledger?.netBalance || 0) >= 0 ? 'text-[#2563eb]' : 'text-rose-700'
                     }`}
                   >
-                    ৳{(ledger?.netBalance || 0).toLocaleString()}
+                    ৳{(ledger?.netBalance || 0).toLocaleString('en-US')}
                   </div>
                 </div>
               </div>
@@ -563,16 +584,21 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 self-start"
                   >
                     <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-bold text-slate-900">New Voucher Entry</h2>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        {tx('New Voucher Entry', 'নতুন ভাউচার এন্ট্রি')}
+                      </h2>
                       <button
                         type="button"
                         disabled={syncingOps || loadingLedger}
                         onClick={handleSyncOperationalTotals}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563eb] hover:underline disabled:opacity-50"
-                        title="Sync this month's collected student fees and paid payroll into ledger"
+                        title={tx(
+                          "Sync this month's collected student fees and paid payroll into ledger",
+                          'এই মাসের আদায়কৃত ফি ও প্রদত্ত বেতন লেজারে সিঙ্ক করুন'
+                        )}
                       >
                         <RefreshCw className={`w-3 h-3 ${syncingOps ? 'animate-spin' : ''}`} />
-                        <span>Sync Fees &amp; Payroll</span>
+                        <span>{tx('Sync Fees & Payroll', 'ফি ও বেতন সিঙ্ক')}</span>
                       </button>
                     </div>
 
@@ -588,7 +614,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          {t === 'Fund Transfer' ? 'Transfer' : t}
+                          {t === 'Income'
+                            ? tx('Income', 'আয়')
+                            : t === 'Expense'
+                              ? tx('Expense', 'ব্যয়')
+                              : tx('Transfer', 'ট্রান্সফার')}
                         </button>
                       ))}
                     </div>
@@ -596,7 +626,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Date
+                          {tx('Date', 'তারিখ')}
                         </label>
                         <input
                           type="date"
@@ -607,7 +637,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Amount (৳) *
+                          {tx('Amount (৳) *', 'পরিমাণ (৳) *')}
                         </label>
                         <input
                           type="number"
@@ -624,7 +654,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     {voucherType !== 'Fund Transfer' ? (
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Account Head
+                          {tx('Account Head', 'অ্যাকাউন্ট খাত')}
                         </label>
                         <select
                           value={accountHeadId}
@@ -643,43 +673,45 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          {voucherType === 'Fund Transfer' ? 'From Account' : 'Payment Mode'}
+                          {voucherType === 'Fund Transfer'
+                            ? tx('From Account', 'প্রেরক অ্যাকাউন্ট')
+                            : tx('Payment Mode', 'পেমেন্ট মাধ্যম')}
                         </label>
                         <select
                           value={paymentMode}
                           onChange={(e) => setPaymentMode(e.target.value as AccountPaymentMode)}
                           className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         >
-                          <option value="Cash">Cash</option>
-                          <option value="Bank">Bank</option>
-                          <option value="Mobile Banking">Mobile Banking</option>
+                          <option value="Cash">{tx('Cash', 'নগদ (Cash)')}</option>
+                          <option value="Bank">{tx('Bank', 'ব্যাংক')}</option>
+                          <option value="Mobile Banking">{tx('Mobile Banking', 'মোবাইল ব্যাংকিং')}</option>
                         </select>
                       </div>
                       {voucherType === 'Fund Transfer' ? (
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            To Account
+                            {tx('To Account', 'প্রাপক অ্যাকাউন্ট')}
                           </label>
                           <select
                             value={toMode}
                             onChange={(e) => setToMode(e.target.value as AccountPaymentMode)}
                             className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                           >
-                            <option value="Cash">Cash</option>
-                            <option value="Bank">Bank</option>
-                            <option value="Mobile Banking">Mobile Banking</option>
+                            <option value="Cash">{tx('Cash', 'নগদ (Cash)')}</option>
+                            <option value="Bank">{tx('Bank', 'ব্যাংক')}</option>
+                            <option value="Mobile Banking">{tx('Mobile Banking', 'মোবাইল ব্যাংকিং')}</option>
                           </select>
                         </div>
                       ) : (
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Reference No
+                            {tx('Reference No', 'রেফারেন্স নং')}
                           </label>
                           <input
                             type="text"
                             value={reference}
                             onChange={(e) => setReference(e.target.value)}
-                            placeholder="Cheque / Memo #"
+                            placeholder={tx('Cheque / Memo #', 'চেক / মেমো নং')}
                             className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                           />
                         </div>
@@ -688,13 +720,13 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Description / Particulars
+                        {tx('Description / Particulars', 'বিবরণ')}
                       </label>
                       <input
                         type="text"
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Details of transaction"
+                        placeholder={tx('Details of transaction', 'লেনদেনের বিবরণ লিখুন')}
                         className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                       />
                     </div>
@@ -705,7 +737,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>{saving ? 'Posting...' : `Post ${voucherType} Voucher`}</span>
+                      <span>
+                        {saving
+                          ? tx('Posting...', 'পোস্ট হচ্ছে...')
+                          : tx(`Post ${voucherType} Voucher`, 'ভাউচার সংরক্ষণ করুন')}
+                      </span>
                     </button>
                   </form>
                 )}
@@ -717,20 +753,26 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 >
                   <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
                     <h2 className="text-sm font-bold text-slate-900">
-                      Voucher Register ({monthKey})
+                      {tx('Voucher Register', 'ভাউচার রেজিস্টার')} ({monthKey})
                     </h2>
                     <span className="text-xs text-slate-500 font-mono-num">
-                      {ledger?.vouchers.length || 0} entries
+                      {(ledger?.vouchers.length || 0).toLocaleString('en-US')}{' '}
+                      {tx('entries', 'টি এন্ট্রি')}
                     </span>
                   </div>
 
                   {loadingLedger ? (
-                    <div className="p-8 text-center text-xs text-slate-500">Loading vouchers...</div>
+                    <div className="p-8 text-center text-xs text-slate-500">
+                      {tx('Loading vouchers...', 'ভাউচার লোড হচ্ছে...')}
+                    </div>
                   ) : !ledger || ledger.vouchers.length === 0 ? (
                     <div className="p-8 text-center space-y-3">
                       <BookOpen className="w-7 h-7 text-slate-400 mx-auto" />
                       <div className="text-xs text-slate-600">
-                        No vouchers recorded for {monthKey} yet.
+                        {tx(
+                          `No vouchers recorded for ${monthKey} yet.`,
+                          `${monthKey} মাসের জন্য এখনো কোনো ভাউচার লেখা হয়নি।`
+                        )}
                       </div>
                       {canEdit && (
                         <button
@@ -739,7 +781,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] rounded-lg"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Sync Fee &amp; Payroll Totals</span>
+                          <span>{tx('Sync Fee & Payroll Totals', 'ফি ও বেতন হিসাব সিঙ্ক করুন')}</span>
                         </button>
                       )}
                     </div>
@@ -748,12 +790,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                            <th className="py-2.5 px-4">Voucher #</th>
-                            <th className="py-2.5 px-3">Date</th>
-                            <th className="py-2.5 px-3">Type / Mode</th>
-                            <th className="py-2.5 px-3">Particulars</th>
-                            <th className="py-2.5 px-3 text-right">Amount</th>
-                            <th className="py-2.5 px-4 text-right">Actions</th>
+                            <th className="py-2.5 px-4">{tx('Voucher #', 'ভাউচার নং')}</th>
+                            <th className="py-2.5 px-3">{tx('Date', 'তারিখ')}</th>
+                            <th className="py-2.5 px-3">{tx('Type / Mode', 'ধরন / মাধ্যম')}</th>
+                            <th className="py-2.5 px-3">{tx('Particulars', 'বিবরণ')}</th>
+                            <th className="py-2.5 px-3 text-right">{tx('Amount', 'পরিমাণ')}</th>
+                            <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -773,7 +815,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                                       : 'text-[#1e3a8a]'
                                   }`}
                                 >
-                                  {v.voucherType}
+                                  {v.voucherType === 'Income'
+                                    ? tx('Income', 'আয়')
+                                    : v.voucherType === 'Expense'
+                                      ? tx('Expense', 'ব্যয়')
+                                      : tx('Fund Transfer', 'ফান্ড ট্রান্সফার')}
                                 </div>
                                 <div className="text-[11px] text-slate-500">
                                   {v.voucherType === 'Fund Transfer'
@@ -786,7 +832,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                                 <div className="text-[11px] text-slate-500">{v.description}</div>
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
-                                ৳{v.amount.toLocaleString()}
+                                ৳{v.amount.toLocaleString('en-US')}
                               </td>
                               <td className="py-2.5 px-4 text-right whitespace-nowrap">
                                 <span className="inline-flex items-center gap-2.5">
@@ -796,7 +842,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                                     className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
                                   >
                                     <FileText className="w-3.5 h-3.5" />
-                                    <span>Voucher</span>
+                                    <span>{tx('Voucher', 'ভাউচার')}</span>
                                   </button>
                                   {canEdit &&
                                     (confirmDeleteId === v.id ? (
@@ -806,14 +852,14 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                                           onClick={() => handleDeleteVoucher(v.id)}
                                           className="text-rose-700 font-semibold hover:underline"
                                         >
-                                          Confirm
+                                          {tx('Confirm', 'নিশ্চিত')}
                                         </button>
                                         <button
                                           type="button"
                                           onClick={() => setConfirmDeleteId(null)}
                                           className="text-slate-500"
                                         >
-                                          Cancel
+                                          {tx('Cancel', 'বাতিল')}
                                         </button>
                                       </span>
                                     ) : (
@@ -842,11 +888,13 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
               {canEdit && (
                 <div className="lg:col-span-5 space-y-5">
                   <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                    <h2 className="text-sm font-bold text-slate-900">Opening Balances</h2>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {tx('Opening Balances', 'প্রারম্ভিক তহবিল (Opening Balance)')}
+                    </h2>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Cash in Hand (৳)
+                          {tx('Cash in Hand (৳)', 'হাতে নগদ (৳)')}
                         </label>
                         <input
                           type="number"
@@ -858,7 +906,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Bank Balance (৳)
+                          {tx('Bank Balance (৳)', 'ব্যাংক জমা (৳)')}
                         </label>
                         <input
                           type="number"
@@ -875,13 +923,13 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       onClick={() =>
                         handleSaveOpeningAndHeads(
                           accountsSetup.heads,
-                          'Updated opening Cash & Bank balances.'
+                          tx('Updated opening Cash & Bank balances.', 'প্রারম্ভিক নগদ ও ব্যাংক ব্যালেন্স আপডেট হয়েছে।')
                         )
                       }
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>Save Opening Balances</span>
+                      <span>{tx('Save Opening Balances', 'প্রারম্ভিক ব্যালেন্স সেভ করুন')}</span>
                     </button>
                   </div>
 
@@ -889,11 +937,13 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     onSubmit={handleAddAccountHead}
                     className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
                   >
-                    <h2 className="text-sm font-bold text-slate-900">Add Account Head</h2>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {tx('Add Account Head', 'নতুন অ্যাকাউন্ট খাত যোগ করুন')}
+                    </h2>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Code *
+                          {tx('Code *', 'কোড *')}
                         </label>
                         <input
                           type="text"
@@ -906,21 +956,21 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Type
+                          {tx('Type', 'ধরন')}
                         </label>
                         <select
                           value={newHeadType}
                           onChange={(e) => setNewHeadType(e.target.value as AccountHeadType)}
                           className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         >
-                          <option value="Income">Income</option>
-                          <option value="Expense">Expense</option>
+                          <option value="Income">{tx('Income', 'আয়')}</option>
+                          <option value="Expense">{tx('Expense', 'ব্যয়')}</option>
                         </select>
                       </div>
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Account Name *
+                        {tx('Account Name *', 'খাতের নাম *')}
                       </label>
                       <input
                         type="text"
@@ -937,7 +987,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1e3a8a] hover:bg-[#172e6e] rounded-lg"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Add Account Head</span>
+                      <span>{tx('Add Account Head', 'খাত যোগ করুন')}</span>
                     </button>
                   </form>
                 </div>
@@ -951,9 +1001,9 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-3 px-4">Code</th>
-                      <th className="py-3 px-3">Account Name</th>
-                      <th className="py-3 px-4 text-right">Type</th>
+                      <th className="py-3 px-4">{tx('Code', 'কোড')}</th>
+                      <th className="py-3 px-3">{tx('Account Name', 'খাতের নাম')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Type', 'ধরন')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -968,7 +1018,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                             h.type === 'Income' ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
-                          {h.type}
+                          {h.type === 'Income' ? tx('Income', 'আয়') : tx('Expense', 'ব্যয়')}
                         </td>
                       </tr>
                     ))}
@@ -981,10 +1031,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
         {/* Printable Voucher Modal */}
         {printableVoucher && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0">
-            <div className="bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full shadow-lg print:shadow-none overflow-hidden">
+          <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0">
+            <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full shadow-lg print:shadow-none overflow-hidden">
               <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                <div className="text-sm font-bold text-slate-900">Accounting Voucher</div>
+                <div className="text-sm font-bold text-slate-900">
+                  {tx('Accounting Voucher', 'অ্যাকাউন্টিং ভাউচার')}
+                </div>
                 <button
                   type="button"
                   onClick={() => setPrintableVoucher(null)}
@@ -1004,10 +1056,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
                 <div className="grid grid-cols-2 gap-2 text-slate-700">
                   <div>
-                    Date: <strong className="font-mono-num">{printableVoucher.date}</strong>
+                    {tx('Date:', 'তারিখ:')}{' '}
+                    <strong className="font-mono-num">{printableVoucher.date}</strong>
                   </div>
                   <div>
-                    Mode: <strong>{printableVoucher.paymentMode}</strong>
+                    {tx('Mode:', 'মাধ্যম:')} <strong>{printableVoucher.paymentMode}</strong>
                     {printableVoucher.toMode ? ` → ${printableVoucher.toMode}` : ''}
                   </div>
                 </div>
@@ -1019,20 +1072,22 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   <div className="text-slate-600">{printableVoucher.description}</div>
                   {printableVoucher.reference && (
                     <div className="text-[11px] text-slate-500 font-mono-num">
-                      Ref: {printableVoucher.reference}
+                      {tx('Ref:', 'রেফ:')} {printableVoucher.reference}
                     </div>
                   )}
                   <div className="pt-2 border-t border-slate-200 flex justify-between items-center">
-                    <span className="font-bold text-slate-900">Amount</span>
+                    <span className="font-bold text-slate-900">{tx('Amount', 'পরিমাণ')}</span>
                     <span className="font-mono-num text-base font-bold text-[#2563eb]">
-                      ৳{printableVoucher.amount.toLocaleString()}
+                      ৳{printableVoucher.amount.toLocaleString('en-US')}
                     </span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-8 pt-10 text-center text-[11px] text-slate-600">
-                  <div className="border-t border-slate-300 pt-2">Prepared By</div>
-                  <div className="border-t border-slate-300 pt-2">Principal / Approved By</div>
+                  <div className="border-t border-slate-300 pt-2">{tx('Prepared By', 'প্রস্তুতকারী')}</div>
+                  <div className="border-t border-slate-300 pt-2">
+                    {tx('Principal / Approved By', 'অধ্যক্ষ / অনুমোদনকারী')}
+                  </div>
                 </div>
 
                 <div className="print:hidden flex justify-end gap-2 pt-3 border-t border-slate-200">
@@ -1041,7 +1096,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     onClick={() => setPrintableVoucher(null)}
                     className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg"
                   >
-                    Close
+                    {tx('Close', 'বন্ধ করুন')}
                   </button>
                   <button
                     type="button"
@@ -1049,7 +1104,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] rounded-lg"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    <span>Print Voucher</span>
+                    <span>{tx('Print Voucher', 'ভাউচার প্রিন্ট')}</span>
                   </button>
                 </div>
               </div>
@@ -1061,58 +1116,104 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   }
 
   // -------------------------------------------------------------------------
-  // MODE 2: BALANCE SHEET & CASH FLOW REPORTS
+  // MODE 2: BALANCE SHEET, INCOME STATEMENT & CASH FLOW REPORTS
   // -------------------------------------------------------------------------
+  const incomeHeads = annualStats.headBreakdown.filter((h) => h.type === 'Income');
+  const expenseHeads = annualStats.headBreakdown.filter((h) => h.type === 'Expense');
+
+  const reportHeaderTitle =
+    reportSection === 'balance'
+      ? tx('Balance Sheet & Liquidity Position', 'ব্যালেন্স শিট ও তারল্য অবস্থান')
+      : reportSection === 'income'
+        ? tx('Income & Expenditure Statement', 'আয় ও ব্যয় বিবরণী (Income Statement)')
+        : reportSection === 'cashflow'
+          ? tx('Annual Monthly Cash Flow Statement', 'বার্ষিক নগদ প্রবাহ বিবরণী (Cash Flow)')
+          : tx('Financial Statements & Annual Cash Flow', 'আর্থিক বিবরণী ও বার্ষিক নগদ প্রবাহ');
+
+  const showBalanceCard = reportSection === 'all' || reportSection === 'balance';
+  const showIncomeCard = reportSection === 'all' || reportSection === 'income';
+  const showCashFlowCard = reportSection === 'all' || reportSection === 'cashflow';
+
   return (
     <div className="space-y-5">
       {feedback && (
-        <div className="print:hidden px-4 py-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 text-xs">
+        <div className="ip-anim-toast print:hidden px-4 py-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 text-xs">
           {feedback.text}
         </div>
       )}
 
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-base font-bold text-slate-900">Balance Sheet &amp; Annual Cash Flow</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Consolidated cash &amp; bank liquidity, income-expenditure summary, and monthly cash flow statement.
-          </p>
+      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-base font-bold text-slate-900">{reportHeaderTitle}</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {tx(
+                'Consolidated cash & bank liquidity, income-expenditure summary, and monthly cash flow statement.',
+                'সমন্বিত নগদ ও ব্যাংক স্থিতি, আয়-ব্যয় বিবরণী এবং মাসভিত্তিক নগদ প্রবাহ প্রতিবেদন।'
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={reportYear}
+              onChange={(e) => setReportYear(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-num"
+            >
+              {masterConfig.academicYears.map((y) => (
+                <option key={y} value={y}>
+                  {tx('Fiscal Year', 'অর্থবছর')} {y}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={exportCashFlowCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{tx('Export CSV', 'CSV এক্সপোর্ট')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{tx('Print Report', 'রিপোর্ট প্রিন্ট')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onGoVouchers}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+            >
+              {tx('Vouchers', 'ভাউচার')}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={reportYear}
-            onChange={(e) => setReportYear(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-num"
-          >
-            {masterConfig.academicYears.map((y) => (
-              <option key={y} value={y}>
-                Fiscal Year {y}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={exportCashFlowCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Report</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoVouchers}
-            className="px-3.5 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
-          >
-            Vouchers
-          </button>
+
+        {/* Report Section Switcher */}
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', en: 'All Statements', bn: 'সব বিবরণী' },
+              { id: 'balance', en: 'Balance Sheet', bn: 'ব্যালেন্স শিট' },
+              { id: 'income', en: 'Income Statement', bn: 'আয়-ব্যয় বিবরণী' },
+              { id: 'cashflow', en: 'Cash Flow', bn: 'নগদ প্রবাহ' },
+            ] as const
+          ).map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setReportSection(sec.id)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                reportSection === sec.id
+                  ? 'bg-[#2563eb] text-white border-[#2563eb]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {tx(sec.en, sec.bn)}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -1121,157 +1222,247 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
         <div className="text-lg font-bold text-slate-900">{institute.name}</div>
         <div className="text-xs text-slate-600">{institute.address}</div>
         <div className="text-sm font-bold text-slate-900 mt-2">
-          Balance Sheet &amp; Cash Flow Statement — Fiscal Year {reportYear}
+          {reportHeaderTitle} — {tx('Fiscal Year', 'অর্থবছর')} {reportYear}
         </div>
       </div>
 
       {loadingReports ? (
         <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
-          Loading annual financial statements...
+          {tx('Loading annual financial statements...', 'বার্ষিক আর্থিক বিবরণী লোড হচ্ছে...')}
         </div>
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] text-slate-500">Opening Funds</div>
+              <div className="text-[11px] text-slate-500">{tx('Opening Funds', 'প্রারম্ভিক তহবিল')}</div>
               <div className="text-lg font-bold text-slate-900 mt-1 tabular-nums">
-                ৳{annualStats.openingTotal.toLocaleString()}
+                ৳{annualStats.openingTotal.toLocaleString('en-US')}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] text-slate-500">Total Income ({reportYear})</div>
+              <div className="text-[11px] text-slate-500">
+                {tx('Total Income', 'মোট আয়')} ({reportYear})
+              </div>
               <div className="text-lg font-bold text-emerald-700 mt-1 tabular-nums">
-                ৳{annualStats.ytdIncome.toLocaleString()}
+                ৳{annualStats.ytdIncome.toLocaleString('en-US')}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] text-slate-500">Total Expense ({reportYear})</div>
+              <div className="text-[11px] text-slate-500">
+                {tx('Total Expense', 'মোট ব্যয়')} ({reportYear})
+              </div>
               <div className="text-lg font-bold text-rose-700 mt-1 tabular-nums">
-                ৳{annualStats.ytdExpense.toLocaleString()}
+                ৳{annualStats.ytdExpense.toLocaleString('en-US')}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] text-slate-500">Net Surplus / Deficit</div>
+              <div className="text-[11px] text-slate-500">
+                {tx('Net Surplus / Deficit', 'নিট উদ্বৃত্ত / ঘাটতি')}
+              </div>
               <div
                 className={`text-lg font-bold mt-1 tabular-nums ${
                   annualStats.netSurplus >= 0 ? 'text-[#2563eb]' : 'text-rose-700'
                 }`}
               >
-                ৳{annualStats.netSurplus.toLocaleString()}
+                ৳{annualStats.netSurplus.toLocaleString('en-US')}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] text-slate-500">Closing Balance</div>
+              <div className="text-[11px] text-slate-500">{tx('Closing Balance', 'সমাপনী স্থিতি')}</div>
               <div className="text-lg font-bold text-[#1e3a8a] mt-1 tabular-nums">
-                ৳{annualStats.closingTotal.toLocaleString()}
+                ৳{annualStats.closingTotal.toLocaleString('en-US')}
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Balance Position Summary */}
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 self-start">
-              <div className="flex items-center gap-2">
-                <Landmark className="w-4 h-4 text-[#2563eb]" />
-                <h2 className="text-sm font-bold text-slate-900">Balance Position (Cash &amp; Bank)</h2>
-              </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Cash in Hand (Net)</span>
-                  <span className="font-mono-num font-bold text-slate-900">
-                    ৳{annualStats.cashNet.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Bank Accounts (Net)</span>
-                  <span className="font-mono-num font-bold text-slate-900">
-                    ৳{annualStats.bankNet.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Mobile Banking (bKash / Nagad)</span>
-                  <span className="font-mono-num font-bold text-slate-900">
-                    ৳{annualStats.mobileNet.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2.5 bg-slate-50 px-3 rounded-lg">
-                  <span className="font-bold text-slate-900">Total Liquid Assets</span>
-                  <span className="font-mono-num font-bold text-[#2563eb]">
-                    ৳{annualStats.closingTotal.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {annualStats.headBreakdown.length > 0 && (
-                <div className="pt-2 space-y-2">
-                  <div className="text-xs font-bold text-slate-800">Account Head Summary</div>
-                  {annualStats.headBreakdown.map((hb) => (
-                    <div
-                      key={`${hb.type}-${hb.name}`}
-                      className="flex justify-between text-xs py-1 border-b border-slate-100 last:border-b-0"
-                    >
-                      <span className="text-slate-700 truncate pr-2">{hb.name}</span>
-                      <span
-                        className={`font-mono-num font-semibold shrink-0 ${
-                          hb.type === 'Income' ? 'text-emerald-700' : 'text-rose-700'
-                        }`}
-                      >
-                        {hb.type === 'Income' ? '+' : '-'}৳{hb.total.toLocaleString()}
-                      </span>
+            {(showBalanceCard || showIncomeCard) && (
+              <div
+                className={`${
+                  showCashFlowCard ? 'lg:col-span-5' : 'lg:col-span-12'
+                } space-y-5 self-start`}
+              >
+                {showBalanceCard && (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center gap-2">
+                      <Landmark className="w-4 h-4 text-[#2563eb]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        {tx('Balance Position (Cash & Bank)', 'ব্যালেন্স পজিশন (নগদ ও ব্যাংক)')}
+                      </h2>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span className="text-slate-600">{tx('Cash in Hand (Net)', 'হাতে নগদ (নিট)')}</span>
+                        <span className="font-mono-num font-bold text-slate-900">
+                          ৳{annualStats.cashNet.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span className="text-slate-600">{tx('Bank Accounts (Net)', 'ব্যাংক হিসাব (নিট)')}</span>
+                        <span className="font-mono-num font-bold text-slate-900">
+                          ৳{annualStats.bankNet.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span className="text-slate-600">
+                          {tx('Mobile Banking (bKash / Nagad)', 'মোবাইল ব্যাংকিং (বিকাশ / নগদ)')}
+                        </span>
+                        <span className="font-mono-num font-bold text-slate-900">
+                          ৳{annualStats.mobileNet.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-2.5 bg-slate-50 px-3 rounded-lg">
+                        <span className="font-bold text-slate-900">
+                          {tx('Total Liquid Assets', 'মোট তরল সম্পদ (তহবিল)')}
+                        </span>
+                        <span className="font-mono-num font-bold text-[#2563eb]">
+                          ৳{annualStats.closingTotal.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {showIncomeCard && (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-emerald-600" />
+                        <h2 className="text-sm font-bold text-slate-900">
+                          {tx('Income & Expenditure Statement', 'আয় ও ব্যয় বিবরণী')}
+                        </h2>
+                      </div>
+                      <span className="text-[11px] text-slate-500 font-mono-num">{reportYear}</span>
+                    </div>
+
+                    {annualStats.headBreakdown.length === 0 ? (
+                      <div className="text-xs text-slate-500 py-4 text-center">
+                        {tx(
+                          'No income or expense vouchers recorded for this fiscal year yet.',
+                          'এই অর্থবছরে এখনো কোনো আয় বা ব্যয় ভাউচার রেকর্ড করা হয়নি।'
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-4 text-xs">
+                        <div>
+                          <div className="flex justify-between font-bold text-emerald-800 pb-1.5 border-b border-emerald-100">
+                            <span>{tx('Income Heads', 'আয়ের খাতসমূহ')}</span>
+                            <span className="font-mono-num">
+                              ৳{annualStats.ytdIncome.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                          {incomeHeads.length === 0 ? (
+                            <div className="text-slate-400 py-1.5">{tx('No income entries', 'কোনো আয় নেই')}</div>
+                          ) : (
+                            <div className="divide-y divide-slate-100">
+                              {incomeHeads.map((hb) => (
+                                <div key={`inc-${hb.name}`} className="flex justify-between py-1.5">
+                                  <span className="text-slate-700 truncate pr-2">{hb.name}</span>
+                                  <span className="font-mono-num font-semibold text-emerald-700 shrink-0">
+                                    +৳{hb.total.toLocaleString('en-US')}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between font-bold text-rose-800 pb-1.5 border-b border-rose-100">
+                            <span>{tx('Expense Heads', 'ব্যয়ের খাতসমূহ')}</span>
+                            <span className="font-mono-num">
+                              ৳{annualStats.ytdExpense.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                          {expenseHeads.length === 0 ? (
+                            <div className="text-slate-400 py-1.5">{tx('No expense entries', 'কোনো ব্যয় নেই')}</div>
+                          ) : (
+                            <div className="divide-y divide-slate-100">
+                              {expenseHeads.map((hb) => (
+                                <div key={`exp-${hb.name}`} className="flex justify-between py-1.5">
+                                  <span className="text-slate-700 truncate pr-2">{hb.name}</span>
+                                  <span className="font-mono-num font-semibold text-rose-700 shrink-0">
+                                    -৳{hb.total.toLocaleString('en-US')}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex justify-between py-2.5 bg-slate-50 px-3 rounded-lg">
+                          <span className="font-bold text-slate-900">
+                            {tx('Net Surplus / (Deficit)', 'নিট উদ্বৃত্ত / (ঘাটতি)')}
+                          </span>
+                          <span
+                            className={`font-mono-num font-bold ${
+                              annualStats.netSurplus >= 0 ? 'text-[#2563eb]' : 'text-rose-700'
+                            }`}
+                          >
+                            ৳{annualStats.netSurplus.toLocaleString('en-US')}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 12-Month Cash Flow Statement */}
-            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-                <ArrowLeftRight className="w-4 h-4 text-[#1e3a8a]" />
-                <h2 className="text-sm font-bold text-slate-900">
-                  Monthly Cash Flow ({reportYear})
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2.5 px-4">Month</th>
-                      <th className="py-2.5 px-3 text-right">Income</th>
-                      <th className="py-2.5 px-3 text-right">Expense</th>
-                      <th className="py-2.5 px-3 text-right">Net Flow</th>
-                      <th className="py-2.5 px-4 text-right">Closing Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {annualStats.monthlyRows.map((row) => (
-                      <tr key={row.monthLabel} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-800">
-                          {row.monthLabel}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono-num text-emerald-700">
-                          ৳{row.income.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono-num text-rose-700">
-                          ৳{row.expense.toLocaleString()}
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-mono-num font-semibold ${
-                            row.net >= 0 ? 'text-slate-900' : 'text-rose-700'
-                          }`}
-                        >
-                          ৳{row.net.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num font-bold text-[#1e3a8a]">
-                          ৳{row.closing.toLocaleString()}
-                        </td>
+            {showCashFlowCard && (
+              <div
+                className={`${
+                  showBalanceCard || showIncomeCard ? 'lg:col-span-7' : 'lg:col-span-12'
+                } bg-white border border-slate-200 rounded-xl overflow-hidden self-start`}
+              >
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
+                  <ArrowLeftRight className="w-4 h-4 text-[#1e3a8a]" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {tx('Monthly Cash Flow', 'মাসিক নগদ প্রবাহ')} ({reportYear})
+                  </h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-2.5 px-4">{tx('Month', 'মাস')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Income', 'আয়')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Expense', 'ব্যয়')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Net Flow', 'নিট প্রবাহ')}</th>
+                        <th className="py-2.5 px-4 text-right">{tx('Closing Balance', 'সমাপনী স্থিতি')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {annualStats.monthlyRows.map((row) => (
+                        <tr key={row.monthLabel} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-800">
+                            {row.monthLabel}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-num text-emerald-700">
+                            ৳{row.income.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-num text-rose-700">
+                            ৳{row.expense.toLocaleString('en-US')}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-mono-num font-semibold ${
+                              row.net >= 0 ? 'text-slate-900' : 'text-rose-700'
+                            }`}
+                          >
+                            ৳{row.net.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num font-bold text-[#1e3a8a]">
+                            ৳{row.closing.toLocaleString('en-US')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </>
       )}

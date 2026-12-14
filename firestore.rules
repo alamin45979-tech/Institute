@@ -667,7 +667,14 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     match /instituteClaims/{claimId} {
       allow get: if isValidId(claimId) && isVerifiedUser();
-      allow list: if isSuperAdmin();
+      allow list: if isSuperAdmin() ||
+        (
+          isVerifiedUser() &&
+          resource.data.instituteId is string &&
+          resource.data.role in ['teacher', 'accountant', 'staff'] &&
+          isInstituteAdmin(resource.data.instituteId) &&
+          isInstituteActive(resource.data.instituteId)
+        );
       allow create: if isValidId(claimId) &&
         isVerifiedUser() &&
         isValidInstituteClaim(incoming()) &&
@@ -809,7 +816,11 @@ service cloud.firestore {
       match /academicConfig/{configId} {
         allow get: if isValidId(instituteId) && isValidId(configId) &&
           (isSuperAdmin() || (isInstituteMember(instituteId) && isInstituteActive(instituteId)));
-        allow list: if isSuperAdmin();
+        allow list: if isSuperAdmin() ||
+          (
+            isInstituteActive(instituteId) &&
+            canAccessModule(instituteId, 'exams', ['view', 'edit'], ['teacher', 'staff'])
+          );
         allow create: if isValidId(instituteId) && isValidId(configId) &&
           isVerifiedUser() &&
           isValidAcademicConfig(incoming()) &&
@@ -869,7 +880,12 @@ service cloud.firestore {
             isSuperAdmin() ||
             (
               isInstituteActive(instituteId) &&
-              canAccessModule(instituteId, 'students', ['view', 'edit'], ['teacher', 'accountant', 'staff'])
+              (
+                canAccessModule(instituteId, 'students', ['view', 'edit'], ['teacher', 'accountant', 'staff']) ||
+                canAccessModule(instituteId, 'attendance', ['view', 'edit'], ['teacher', 'accountant', 'staff']) ||
+                canAccessModule(instituteId, 'exams', ['view', 'edit'], ['teacher']) ||
+                canAccessModule(instituteId, 'fees', ['view', 'edit'], ['accountant'])
+              )
             )
           );
         allow list: if isSuperAdmin();
@@ -1133,7 +1149,11 @@ service cloud.firestore {
             isSuperAdmin() ||
             (isInstituteActive(instituteId) && canAccessModule(instituteId, 'exams', ['view', 'edit'], ['teacher', 'staff']))
           );
-        allow list: if isSuperAdmin();
+        allow list: if isSuperAdmin() ||
+          (
+            isInstituteActive(instituteId) &&
+            canAccessModule(instituteId, 'exams', ['view', 'edit'], ['teacher', 'staff'])
+          );
         allow create: if isValidId(instituteId) && isValidId(markSheetId) &&
           isVerifiedUser() &&
           isValidExamMarkSheet(incoming()) &&
@@ -1355,6 +1375,203 @@ service cloud.firestore {
           );
         allow delete: if isValidId(instituteId) && isValidId(yearId) && isSuperAdmin();
       }
+
+      // Public Submissions from ?pay= and ?admission= links
+      match /publicSubmissions/{submissionId} {
+        allow get: if isValidId(instituteId) && isValidId(submissionId) &&
+          (
+            isSuperAdmin() ||
+            (isVerifiedUser() && existing().submitterUid == request.auth.uid) ||
+            (
+              isInstituteActive(instituteId) &&
+              (
+                isInstituteAdmin(instituteId) ||
+                canAccessModule(instituteId, 'students', ['view', 'edit'], ['teacher', 'staff']) ||
+                canAccessModule(instituteId, 'fees', ['view', 'edit'], ['accountant'])
+              )
+            )
+          );
+        allow list: if isSuperAdmin() ||
+          (
+            isInstituteActive(instituteId) &&
+            (
+              isInstituteAdmin(instituteId) ||
+              canAccessModule(instituteId, 'students', ['view', 'edit'], ['teacher', 'staff']) ||
+              canAccessModule(instituteId, 'fees', ['view', 'edit'], ['accountant'])
+            )
+          );
+        allow create: if isValidId(instituteId) && isValidId(submissionId) &&
+          isVerifiedUser() &&
+          isInstituteActive(instituteId) &&
+          isValidPublicSubmission(incoming()) &&
+          incoming().id == submissionId &&
+          incoming().instituteId == instituteId &&
+          incoming().status == 'new' &&
+          incoming().submitterUid == request.auth.uid &&
+          exists(/databases/$(database)/documents/publicLinks/$(incoming().linkSlug)) &&
+          get(/databases/$(database)/documents/publicLinks/$(incoming().linkSlug)).data.active == true &&
+          get(/databases/$(database)/documents/publicLinks/$(incoming().linkSlug)).data.instituteId == instituteId &&
+          get(/databases/$(database)/documents/publicLinks/$(incoming().linkSlug)).data.kind == incoming().kind &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(instituteId) && isValidId(submissionId) &&
+          isVerifiedUser() &&
+          isValidPublicSubmission(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().instituteId == existing().instituteId &&
+          incoming().linkSlug == existing().linkSlug &&
+          incoming().kind == existing().kind &&
+          incoming().submitterUid == existing().submitterUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          (
+            isSuperAdmin() ||
+            (
+              isInstituteActive(instituteId) &&
+              (
+                isInstituteAdmin(instituteId) ||
+                canAccessModule(instituteId, 'students', ['edit'], ['staff']) ||
+                canAccessModule(instituteId, 'fees', ['edit'], ['accountant'])
+              )
+            )
+          );
+        allow delete: if isValidId(instituteId) && isValidId(submissionId) &&
+          (
+            isSuperAdmin() ||
+            (
+              isInstituteActive(instituteId) &&
+              (
+                isInstituteAdmin(instituteId) ||
+                canAccessModule(instituteId, 'students', ['edit'], ['staff']) ||
+                canAccessModule(instituteId, 'fees', ['edit'], ['accountant'])
+              )
+            )
+          );
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Public Shareable Links (?pay= and ?admission=)
+    // -------------------------------------------------------------------------
+    function isValidPublicLink(data) {
+      return data.keys().hasAll([
+          'slug', 'kind', 'instituteId', 'instituteName', 'instituteCode',
+          'title', 'active', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'kind', 'instituteId', 'instituteName', 'instituteNameBn',
+          'instituteCode', 'instituteLogoDataUrl', 'title', 'description',
+          'academicYear', 'targetClass', 'category', 'defaultAmount',
+          'allowCustomAmount', 'expiresAt', 'applicationFee',
+          'availableClasses', 'departments', 'shifts', 'groups', 'feeItems',
+          'active', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.slug) &&
+        data.kind in ['admission', 'open_payment'] &&
+        isValidId(data.instituteId) &&
+        data.instituteName is string && data.instituteName.size() >= 1 && data.instituteName.size() <= 160 &&
+        (!('instituteNameBn' in data) || (data.instituteNameBn is string && data.instituteNameBn.size() <= 160)) &&
+        data.instituteCode is string && data.instituteCode.size() >= 1 && data.instituteCode.size() <= 32 &&
+        (!('instituteLogoDataUrl' in data) || (
+          data.instituteLogoDataUrl is string &&
+          data.instituteLogoDataUrl.size() <= 120000
+        )) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 24)) &&
+        (!('targetClass' in data) || (data.targetClass is string && data.targetClass.size() <= 80)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('defaultAmount' in data) || (data.defaultAmount is number && data.defaultAmount >= 0)) &&
+        (!('allowCustomAmount' in data) || data.allowCustomAmount is bool) &&
+        (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 32)) &&
+        (!('applicationFee' in data) || (data.applicationFee is number && data.applicationFee >= 0)) &&
+        (!('availableClasses' in data) || (data.availableClasses is list && data.availableClasses.size() <= 40)) &&
+        (!('departments' in data) || (data.departments is list && data.departments.size() <= 20)) &&
+        (!('shifts' in data) || (data.shifts is list && data.shifts.size() <= 20)) &&
+        (!('groups' in data) || (data.groups is list && data.groups.size() <= 20)) &&
+        (!('feeItems' in data) || (data.feeItems is list && data.feeItems.size() <= 30)) &&
+        data.active is bool &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSubmission(data) {
+      return data.keys().hasAll([
+          'id', 'instituteId', 'linkSlug', 'linkTitle', 'kind', 'status',
+          'submittedAt', 'submitterUid', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'instituteId', 'linkSlug', 'linkTitle', 'kind', 'status',
+          'submittedAt', 'submitterUid', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.instituteId) &&
+        isValidId(data.linkSlug) &&
+        data.linkTitle is string && data.linkTitle.size() >= 1 && data.linkTitle.size() <= 160 &&
+        data.kind in ['admission', 'open_payment'] &&
+        data.status in ['new', 'imported', 'rejected'] &&
+        data.submittedAt is string && data.submittedAt.size() >= 8 && data.submittedAt.size() <= 32 &&
+        isValidId(data.submitterUid) &&
+        data.payload is map && data.payload.keys().size() <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /publicLinks/{slug} {
+      allow get: if isValidId(slug);
+      allow list: if false;
+      allow create: if isValidId(slug) &&
+        isVerifiedUser() &&
+        isValidPublicLink(incoming()) &&
+        incoming().slug == slug &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(incoming().instituteId) &&
+            (
+              isInstituteAdmin(incoming().instituteId) ||
+              canAccessModule(incoming().instituteId, 'students', ['edit'], ['staff']) ||
+              canAccessModule(incoming().instituteId, 'fees', ['edit'], ['accountant'])
+            )
+          )
+        );
+      allow update: if isValidId(slug) &&
+        isVerifiedUser() &&
+        isValidPublicLink(incoming()) &&
+        incoming().slug == existing().slug &&
+        incoming().instituteId == existing().instituteId &&
+        incoming().kind == existing().kind &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(existing().instituteId) &&
+            (
+              isInstituteAdmin(existing().instituteId) ||
+              canAccessModule(existing().instituteId, 'students', ['edit'], ['staff']) ||
+              canAccessModule(existing().instituteId, 'fees', ['edit'], ['accountant'])
+            )
+          )
+        );
+      allow delete: if isValidId(slug) &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(existing().instituteId) &&
+            (
+              isInstituteAdmin(existing().instituteId) ||
+              canAccessModule(existing().instituteId, 'students', ['edit'], ['staff']) ||
+              canAccessModule(existing().instituteId, 'fees', ['edit'], ['accountant'])
+            )
+          )
+        );
     }
   }
 }

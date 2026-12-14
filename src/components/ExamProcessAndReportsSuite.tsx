@@ -170,9 +170,37 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
 
   const candidateSubjects = useMemo(() => {
     const activeSubs = subjectsConfig.items.filter((s) => s.active);
+    const targetYear = selectedExam?.academicYear || academicYear;
+    const configuredRows = (subjectsConfig.configurations || [])
+      .filter(
+        (c) =>
+          c.active &&
+          c.academicYear === targetYear &&
+          c.department === department &&
+          c.className === className
+      )
+      .sort((a, b) => (a.serial || 0) - (b.serial || 0));
+
+    if (configuredRows.length > 0) {
+      const subById = new Map(activeSubs.map((s) => [s.id, s]));
+      const mapped = configuredRows
+        .map((cfg) => {
+          const base = subById.get(cfg.subjectId);
+          if (!base) return null;
+          return {
+            ...base,
+            subjectType: cfg.subjectType || base.subjectType,
+            fullMarks: cfg.fullMarks > 0 ? cfg.fullMarks : base.fullMarks,
+            passMarks: cfg.passMarks >= 0 ? cfg.passMarks : base.passMarks,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      if (mapped.length > 0) return mapped;
+    }
+
     const deptSubs = activeSubs.filter((s) => s.department === department);
     return deptSubs.length > 0 ? deptSubs : activeSubs;
-  }, [subjectsConfig.items, department]);
+  }, [subjectsConfig.items, subjectsConfig.configurations, selectedExam, academicYear, department, className]);
 
   const [selectedSubjectId, setSelectedSubjectId] = useState(candidateSubjects[0]?.id || '');
   useEffect(() => {
@@ -297,6 +325,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         gradeRules: examSetup.gradeRules,
         students: sectionStudents,
         subjects: candidateSubjects,
+        examSetup,
+        subjectsConfig,
       });
       setResultDoc(processed);
       setFeedback({
@@ -857,7 +887,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
 
       {feedback && (
         <div
-          className={`rounded-xl px-4 py-3 text-sm flex items-center gap-2 border print:hidden ${
+          className={`ip-anim-toast rounded-xl px-4 py-3 text-sm flex items-center gap-2 border print:hidden ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -2070,8 +2100,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
 
       {/* Individual Combined Mark Sheet Modal */}
       {selectedCombStudent && activeSnapshot && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="ip-anim-modal bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">{institute.name}</h3>

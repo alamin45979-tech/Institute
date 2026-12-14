@@ -112,7 +112,10 @@ export async function getFeeLedger(
   }
 }
 
-export async function loadAllFeeLedgers(instituteId: string): Promise<FeeLedgerDoc[]> {
+export async function loadAllFeeLedgers(
+  instituteId: string,
+  academicYearFilter?: string
+): Promise<FeeLedgerDoc[]> {
   const idx = (await getAcademicConfig<StudentIndexPayload>(instituteId, 'studentIndex')) || {
     registries: [],
   };
@@ -120,6 +123,7 @@ export async function loadAllFeeLedgers(instituteId: string): Promise<FeeLedgerD
 
   const uniqueKeys = new Map<string, { academicYear: string; department: string; className: string }>();
   for (const reg of idx.registries) {
+    if (academicYearFilter && reg.academicYear !== academicYearFilter) continue;
     const lid = makeFeeLedgerId(reg.academicYear, reg.department, reg.className);
     if (!uniqueKeys.has(lid)) {
       uniqueKeys.set(lid, {
@@ -491,4 +495,30 @@ export async function loadMonthlyAccountLedgersForYear(
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const results = await Promise.all(months.map((m) => getAccountLedger(instituteId, m)));
   return results;
+}
+
+export async function upsertAutoAccountVoucher(
+  instituteId: string,
+  uid: string,
+  monthKey: string,
+  voucher: AccountVoucherRecord
+): Promise<AccountLedgerDoc> {
+  const ledger = await getAccountLedger(instituteId, monthKey);
+  const exists = ledger.vouchers.some((v) => v.id === voucher.id);
+  const nextVouchers = exists
+    ? ledger.vouchers.map((v) => (v.id === voucher.id ? voucher : v))
+    : [voucher, ...ledger.vouchers];
+  return saveAccountLedgerVouchers(instituteId, uid, monthKey, nextVouchers);
+}
+
+export async function removeAutoAccountVoucher(
+  instituteId: string,
+  uid: string,
+  monthKey: string,
+  voucherId: string
+): Promise<AccountLedgerDoc | null> {
+  const ledger = await getAccountLedger(instituteId, monthKey);
+  if (!ledger.vouchers.some((v) => v.id === voucherId)) return null;
+  const nextVouchers = ledger.vouchers.filter((v) => v.id !== voucherId);
+  return saveAccountLedgerVouchers(instituteId, uid, monthKey, nextVouchers);
 }

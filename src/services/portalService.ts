@@ -487,6 +487,10 @@ export async function claimInstituteWithCredentials(
       throw new Error('INSTITUTE_NOT_FOUND');
     }
 
+    if (claim.role === 'admin' && !user.email) {
+      void pruneDuplicateAdminMembers(claim.instituteId, user.uid, claimId).catch(() => undefined);
+    }
+
     return {
       institute: instSnap.data() as Institute,
       member: memberData,
@@ -589,6 +593,70 @@ export async function updateInstituteMember(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteInstituteMember(
+  instituteId: string,
+  memberUid: string
+): Promise<void> {
+  const path = `institutes/${instituteId}/members/${memberUid}`;
+  try {
+    await deleteDoc(doc(db, 'institutes', instituteId, 'members', memberUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function pruneDuplicateAdminMembers(
+  instituteId: string,
+  keepUid: string,
+  claimId: string
+): Promise<number> {
+  const path = `institutes/${instituteId}/members`;
+  try {
+    const snap = await getDocs(collection(db, 'institutes', instituteId, 'members'));
+    const duplicates = snap.docs
+      .map((d) => d.data() as InstituteMember)
+      .filter(
+        (m) =>
+          m.uid !== keepUid &&
+          m.role === 'admin' &&
+          m.claimId === claimId &&
+          m.email.endsWith('@portal.local')
+      );
+    await Promise.all(
+      duplicates.map((m) => deleteDoc(doc(db, 'institutes', instituteId, 'members', m.uid)))
+    );
+    return duplicates.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function listInstituteStaffClaims(instituteId: string): Promise<InstituteClaim[]> {
+  const path = `instituteClaims`;
+  try {
+    const q = query(
+      collection(db, 'instituteClaims'),
+      where('instituteId', '==', instituteId),
+      where('role', 'in', ['teacher', 'accountant', 'staff'])
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as InstituteClaim)
+      .sort((a, b) => a.username.localeCompare(b.username));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteStaffPortalClaim(claimId: string): Promise<void> {
+  const path = `instituteClaims/${claimId}`;
+  try {
+    await deleteDoc(doc(db, 'instituteClaims', claimId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
