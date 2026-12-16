@@ -667,7 +667,7 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-base font-bold text-slate-900">
@@ -680,7 +680,7 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
                 )}
               </p>
             </div>
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start">
+            <div className="inline-flex flex-wrap rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start max-w-full">
               <button
                 type="button"
                 onClick={() => setAttMode('daily')}
@@ -916,89 +916,162 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                    <th className="py-2.5 px-4 w-20">{tx('Roll', 'রোল')}</th>
-                    <th className="py-2.5 px-4 w-36">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                    <th className="py-2.5 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                    <th className="py-2.5 px-4">{tx('Guardian Phone', 'অভিভাবকের ফোন')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Attendance Status', 'হাজিরার অবস্থা')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {matchingStudents.map((stu) => {
-                    const currentStatus = records[stu.id] || 'present';
-                    const hasApprovedLeave = approvedLeaveStudentIds.has(stu.id);
-                    return (
-                      <tr key={stu.id} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-800">
-                          {stu.roll}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono-num text-slate-600">{stu.studentCode}</td>
-                        <td className="py-2.5 px-4">
-                          <div className="font-semibold text-slate-900">{stu.name}</div>
+            <>
+              {/* Mobile attendance cards */}
+              <div className="md:hidden divide-y divide-slate-200">
+                {matchingStudents.map((stu) => {
+                  const currentStatus = records[stu.id] || 'present';
+                  const hasApprovedLeave = approvedLeaveStudentIds.has(stu.id);
+                  return (
+                    <div key={stu.id} className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">
+                            <span className="font-mono-num text-[#2563eb] mr-1.5">#{stu.roll}</span>
+                            {stu.name}
+                          </div>
+                          <div className="text-[11px] font-mono-num text-slate-500">
+                            {stu.studentCode} · {stu.guardianPhone || '—'}
+                          </div>
                           {hasApprovedLeave && (
-                            <div className="text-[11px] text-indigo-700 font-medium">
+                            <div className="text-[11px] text-indigo-700 font-medium mt-0.5">
                               {tx(`Approved Leave on ${attDate}`, `${attDate} তারিখে অনুমোদিত ছুটি`)}
                             </div>
                           )}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono-num text-slate-600">
-                          {stu.guardianPhone || '—'}
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            {(
-                              [
-                                {
-                                  key: 'present',
-                                  label: tx('Present', 'উপস্থিত'),
-                                  activeCls: 'bg-emerald-600 text-white border-emerald-600',
-                                },
-                                {
-                                  key: 'absent',
-                                  label: tx('Absent', 'অনুপস্থিত'),
-                                  activeCls: 'bg-rose-600 text-white border-rose-600',
-                                },
-                                {
-                                  key: 'late',
-                                  label: tx('Late', 'বিলম্ব'),
-                                  activeCls: 'bg-amber-500 text-white border-amber-500',
-                                },
-                                {
-                                  key: 'leave',
-                                  label: tx('Leave', 'ছুটি'),
-                                  activeCls: 'bg-indigo-600 text-white border-indigo-600',
-                                },
-                              ] as const
-                            ).map((btn) => {
-                              const active = currentStatus === btn.key;
-                              return (
-                                <button
-                                  key={btn.key}
-                                  type="button"
-                                  disabled={!canEdit}
-                                  onClick={() => setStudentStatus(stu.id, btn.key)}
-                                  className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors disabled:opacity-75 disabled:cursor-default ${
-                                    active
-                                      ? btn.activeCls
-                                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  {btn.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {(
+                          [
+                            {
+                              key: 'present',
+                              label: tx('Present', 'উপস্থিত'),
+                              activeCls: 'bg-emerald-600 text-white border-emerald-600',
+                            },
+                            {
+                              key: 'absent',
+                              label: tx('Absent', 'অনুপস্থিত'),
+                              activeCls: 'bg-rose-600 text-white border-rose-600',
+                            },
+                            {
+                              key: 'late',
+                              label: tx('Late', 'বিলম্ব'),
+                              activeCls: 'bg-amber-500 text-white border-amber-500',
+                            },
+                            {
+                              key: 'leave',
+                              label: tx('Leave', 'ছুটি'),
+                              activeCls: 'bg-indigo-600 text-white border-indigo-600',
+                            },
+                          ] as const
+                        ).map((btn) => {
+                          const active = currentStatus === btn.key;
+                          return (
+                            <button
+                              key={btn.key}
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => setStudentStatus(stu.id, btn.key)}
+                              className={`min-h-[38px] px-1.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors disabled:opacity-75 disabled:cursor-default ${
+                                active
+                                  ? btn.activeCls
+                                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                              }`}
+                            >
+                              {btn.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <th className="py-2.5 px-4 w-20">{tx('Roll', 'রোল')}</th>
+                      <th className="py-2.5 px-4 w-36">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                      <th className="py-2.5 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                      <th className="py-2.5 px-4">{tx('Guardian Phone', 'অভিভাবকের ফোন')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Attendance Status', 'হাজিরার অবস্থা')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {matchingStudents.map((stu) => {
+                      const currentStatus = records[stu.id] || 'present';
+                      const hasApprovedLeave = approvedLeaveStudentIds.has(stu.id);
+                      return (
+                        <tr key={stu.id} className="hover:bg-slate-50/60">
+                          <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-800">
+                            {stu.roll}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-num text-slate-600">{stu.studentCode}</td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-slate-900">{stu.name}</div>
+                            {hasApprovedLeave && (
+                              <div className="text-[11px] text-indigo-700 font-medium">
+                                {tx(`Approved Leave on ${attDate}`, `${attDate} তারিখে অনুমোদিত ছুটি`)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-num text-slate-600">
+                            {stu.guardianPhone || '—'}
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              {(
+                                [
+                                  {
+                                    key: 'present',
+                                    label: tx('Present', 'উপস্থিত'),
+                                    activeCls: 'bg-emerald-600 text-white border-emerald-600',
+                                  },
+                                  {
+                                    key: 'absent',
+                                    label: tx('Absent', 'অনুপস্থিত'),
+                                    activeCls: 'bg-rose-600 text-white border-rose-600',
+                                  },
+                                  {
+                                    key: 'late',
+                                    label: tx('Late', 'বিলম্ব'),
+                                    activeCls: 'bg-amber-500 text-white border-amber-500',
+                                  },
+                                  {
+                                    key: 'leave',
+                                    label: tx('Leave', 'ছুটি'),
+                                    activeCls: 'bg-indigo-600 text-white border-indigo-600',
+                                  },
+                                ] as const
+                              ).map((btn) => {
+                                const active = currentStatus === btn.key;
+                                return (
+                                  <button
+                                    key={btn.key}
+                                    type="button"
+                                    disabled={!canEdit}
+                                    onClick={() => setStudentStatus(stu.id, btn.key)}
+                                    className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors disabled:opacity-75 disabled:cursor-default ${
+                                      active
+                                        ? btn.activeCls
+                                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {btn.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -1147,61 +1220,108 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
               {tx('with the selected filters.', 'মাসের কোনো হাজিরা শিট পাওয়া যায়নি।')}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                    <th className="py-2.5 px-4">{tx('Date', 'তারিখ')}</th>
-                    <th className="py-2.5 px-4">{tx('Mode', 'ধরন')}</th>
-                    <th className="py-2.5 px-4">{tx('Department', 'বিভাগ')}</th>
-                    <th className="py-2.5 px-4">
-                      {tx('Class · Shift · Section', 'শ্রেণি · শিফট · শাখা')}
-                    </th>
-                    <th className="py-2.5 px-4 text-right">{tx('Present', 'উপস্থিত')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Absent', 'অনুপস্থিত')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Late', 'বিলম্ব')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Leave', 'ছুটি')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Total', 'মোট')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx('Rate', 'হার')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {reportEntries.map((row) => {
-                    const rate = row.total > 0 ? Math.round(((row.present + row.late) / row.total) * 100) : 0;
-                    return (
-                      <tr key={row.sheetId} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">{row.date}</td>
-                        <td className="py-2.5 px-4 capitalize text-slate-700">
-                          {row.mode === 'exam' ? tx('Exam', 'পরীক্ষা') : tx('Daily', 'দৈনিক')}
-                        </td>
-                        <td className="py-2.5 px-4 text-slate-700">{row.department}</td>
-                        <td className="py-2.5 px-4 text-slate-800 font-medium">
-                          {row.className} · {row.shift} · {row.section}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num text-emerald-700 font-semibold">
-                          {row.present.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num text-rose-700">
-                          {row.absent.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num text-amber-700">
-                          {row.late.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num text-indigo-700">
-                          {row.leave.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num text-slate-900 font-semibold">
-                          {row.total.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono-num font-bold text-slate-900">
+            <>
+              <div className="md:hidden divide-y divide-slate-200">
+                {reportEntries.map((row) => {
+                  const rate = row.total > 0 ? Math.round(((row.present + row.late) / row.total) * 100) : 0;
+                  return (
+                    <div key={row.sheetId} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900">
+                            {row.className} · {row.shift} · {row.section}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono-num">
+                            {row.date} · {row.department} · {row.mode === 'exam' ? tx('Exam', 'পরীক্ষা') : tx('Daily', 'দৈনিক')}
+                          </div>
+                        </div>
+                        <span className="font-mono-num font-bold text-slate-900 text-sm">
                           {rate.toLocaleString('en-US')}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1 text-[11px] bg-slate-50 rounded-lg p-2 text-center font-mono-num">
+                        <div>
+                          <div className="text-[10px] text-slate-500">{tx('Pres.', 'উপ.')}</div>
+                          <div className="font-bold text-emerald-700">{row.present}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">{tx('Abs.', 'অনু.')}</div>
+                          <div className="font-bold text-rose-700">{row.absent}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">{tx('Late', 'বিলম্ব')}</div>
+                          <div className="font-bold text-amber-700">{row.late}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">{tx('Leave', 'ছুটি')}</div>
+                          <div className="font-bold text-indigo-700">{row.leave}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">{tx('Total', 'মোট')}</div>
+                          <div className="font-bold text-slate-900">{row.total}</div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <th className="py-2.5 px-4">{tx('Date', 'তারিখ')}</th>
+                      <th className="py-2.5 px-4">{tx('Mode', 'ধরন')}</th>
+                      <th className="py-2.5 px-4">{tx('Department', 'বিভাগ')}</th>
+                      <th className="py-2.5 px-4">
+                        {tx('Class · Shift · Section', 'শ্রেণি · শিফট · শাখা')}
+                      </th>
+                      <th className="py-2.5 px-4 text-right">{tx('Present', 'উপস্থিত')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Absent', 'অনুপস্থিত')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Late', 'বিলম্ব')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Leave', 'ছুটি')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Total', 'মোট')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx('Rate', 'হার')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {reportEntries.map((row) => {
+                      const rate = row.total > 0 ? Math.round(((row.present + row.late) / row.total) * 100) : 0;
+                      return (
+                        <tr key={row.sheetId} className="hover:bg-slate-50/60">
+                          <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">{row.date}</td>
+                          <td className="py-2.5 px-4 capitalize text-slate-700">
+                            {row.mode === 'exam' ? tx('Exam', 'পরীক্ষা') : tx('Daily', 'দৈনিক')}
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-700">{row.department}</td>
+                          <td className="py-2.5 px-4 text-slate-800 font-medium">
+                            {row.className} · {row.shift} · {row.section}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num text-emerald-700 font-semibold">
+                            {row.present.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num text-rose-700">
+                            {row.absent.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num text-amber-700">
+                            {row.late.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num text-indigo-700">
+                            {row.leave.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num text-slate-900 font-semibold">
+                            {row.total.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-num font-bold text-slate-900">
+                            {rate.toLocaleString('en-US')}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -1446,88 +1566,160 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2.5 px-4">{tx('Student', 'শিক্ষার্থী')}</th>
-                      <th className="py-2.5 px-4">{tx('Type & Dates', 'ধরন ও তারিখ')}</th>
-                      <th className="py-2.5 px-4">{tx('Reason', 'কারণ')}</th>
-                      <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
-                      {canEdit && <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filteredApplications.map((app) => (
-                      <tr key={app.id} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-4">
-                          <div className="font-semibold text-slate-900">{app.studentName}</div>
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  {filteredApplications.map((app) => (
+                    <div key={app.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{app.studentName}</div>
                           <div className="text-[11px] text-slate-500 font-mono-num">
                             {app.studentCode} · {app.className} ({app.section})
                           </div>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <div className="font-medium text-slate-800">{app.leaveType}</div>
-                          <div className="text-[11px] text-slate-500 font-mono-num">
-                            {app.fromDate} → {app.toDate}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-4 text-slate-600 max-w-xs truncate">{app.reason}</td>
-                        <td className="py-2.5 px-4 capitalize font-semibold">
-                          <span
-                            className={
-                              app.status === 'approved'
-                                ? 'text-emerald-700'
-                                : app.status === 'rejected'
-                                  ? 'text-rose-700'
-                                  : 'text-amber-700'
-                            }
-                          >
-                            {app.status === 'approved'
-                              ? tx('Approved', 'অনুমোদিত')
+                        </div>
+                        <span
+                          className={`text-[11px] font-semibold shrink-0 ${
+                            app.status === 'approved'
+                              ? 'text-emerald-700'
                               : app.status === 'rejected'
-                                ? tx('Rejected', 'প্রত্যাখ্যাত')
-                                : tx('Pending', 'অপেক্ষমাণ')}
-                          </span>
-                        </td>
-                        {canEdit && (
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2">
-                            {app.status !== 'approved' && (
-                              <button
-                                type="button"
-                                disabled={savingLeave}
-                                onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
-                                className="text-emerald-700 hover:underline font-semibold"
-                              >
-                                {tx('Approve', 'অনুমোদন')}
-                              </button>
-                            )}
-                            {app.status !== 'rejected' && (
-                              <button
-                                type="button"
-                                disabled={savingLeave}
-                                onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
-                                className="text-amber-700 hover:underline font-semibold"
-                              >
-                                {tx('Reject', 'প্রত্যাখ্যান')}
-                              </button>
-                            )}
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                          }`}
+                        >
+                          {app.status === 'approved'
+                            ? tx('Approved', 'অনুমোদিত')
+                            : app.status === 'rejected'
+                              ? tx('Rejected', 'প্রত্যাখ্যাত')
+                              : tx('Pending', 'অপেক্ষমাণ')}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-700">
+                        <span className="font-medium">{app.leaveType}</span> ·{' '}
+                        <span className="font-mono-num text-slate-500">
+                          {app.fromDate} → {app.toDate}
+                        </span>
+                      </div>
+                      {app.reason && <div className="text-[11px] text-slate-600 break-words">{app.reason}</div>}
+                      {canEdit && (
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          {app.status !== 'approved' && (
                             <button
                               type="button"
                               disabled={savingLeave}
-                              onClick={() => handleDeleteLeaveApp(app.id)}
-                              className="text-rose-600 hover:text-rose-800 inline-flex items-center align-middle"
-                              aria-label={tx('Delete application', 'আবেদন মুছুন')}
+                              onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
+                              className="text-emerald-700 hover:underline font-semibold"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              {tx('Approve', 'অনুমোদন')}
                             </button>
-                          </td>
-                        )}
+                          )}
+                          {app.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              disabled={savingLeave}
+                              onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
+                              className="text-amber-700 hover:underline font-semibold"
+                            >
+                              {tx('Reject', 'প্রত্যাখ্যান')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={savingLeave}
+                            onClick={() => handleDeleteLeaveApp(app.id)}
+                            className="text-rose-600 hover:text-rose-800 inline-flex items-center gap-1 ml-auto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{tx('Delete', 'মুছুন')}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-2.5 px-4">{tx('Student', 'শিক্ষার্থী')}</th>
+                        <th className="py-2.5 px-4">{tx('Type & Dates', 'ধরন ও তারিখ')}</th>
+                        <th className="py-2.5 px-4">{tx('Reason', 'কারণ')}</th>
+                        <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
+                        {canEdit && <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredApplications.map((app) => (
+                        <tr key={app.id} className="hover:bg-slate-50/60">
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-slate-900">{app.studentName}</div>
+                            <div className="text-[11px] text-slate-500 font-mono-num">
+                              {app.studentCode} · {app.className} ({app.section})
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-medium text-slate-800">{app.leaveType}</div>
+                            <div className="text-[11px] text-slate-500 font-mono-num">
+                              {app.fromDate} → {app.toDate}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-600 max-w-xs truncate">{app.reason}</td>
+                          <td className="py-2.5 px-4 capitalize font-semibold">
+                            <span
+                              className={
+                                app.status === 'approved'
+                                  ? 'text-emerald-700'
+                                  : app.status === 'rejected'
+                                    ? 'text-rose-700'
+                                    : 'text-amber-700'
+                              }
+                            >
+                              {app.status === 'approved'
+                                ? tx('Approved', 'অনুমোদিত')
+                                : app.status === 'rejected'
+                                  ? tx('Rejected', 'প্রত্যাখ্যাত')
+                                  : tx('Pending', 'অপেক্ষমাণ')}
+                            </span>
+                          </td>
+                          {canEdit && (
+                            <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2">
+                              {app.status !== 'approved' && (
+                                <button
+                                  type="button"
+                                  disabled={savingLeave}
+                                  onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
+                                  className="text-emerald-700 hover:underline font-semibold"
+                                >
+                                  {tx('Approve', 'অনুমোদন')}
+                                </button>
+                              )}
+                              {app.status !== 'rejected' && (
+                                <button
+                                  type="button"
+                                  disabled={savingLeave}
+                                  onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
+                                  className="text-amber-700 hover:underline font-semibold"
+                                >
+                                  {tx('Reject', 'প্রত্যাখ্যান')}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={savingLeave}
+                                onClick={() => handleDeleteLeaveApp(app.id)}
+                                className="text-rose-600 hover:text-rose-800 inline-flex items-center align-middle"
+                                aria-label={tx('Delete application', 'আবেদন মুছুন')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>

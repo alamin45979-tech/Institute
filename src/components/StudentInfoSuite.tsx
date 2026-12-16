@@ -1251,7 +1251,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
               value={bulkStatusNote}
               onChange={(e) => setBulkStatusNote(e.target.value)}
               placeholder={tx('Optional status note (e.g. TC issued)', 'ঐচ্ছিক নোট (যেমন: টিসি প্রদান)')}
-              className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg w-56 focus:border-[#2563eb] focus:outline-none"
+              className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg w-full sm:w-56 focus:border-[#2563eb] focus:outline-none"
             />
             <button
               type="button"
@@ -1281,7 +1281,341 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
           renderEmptyState()
         ) : (
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-200">
+              {mode === 'stu-update-basic' &&
+                filteredStudents.map((s) => (
+                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
+                    <div className="flex items-center justify-between gap-2 font-semibold text-slate-800">
+                      <span>{tx('Roll', 'রোল')} {s.roll}</span>
+                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Student Name', 'শিক্ষার্থীর নাম')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'name')}
+                          onChange={(e) => setDraftField(s.id, 'name', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Name (Bangla)', 'নাম (বাংলা)')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'nameBn') || ''}
+                          onChange={(e) => setDraftField(s.id, 'nameBn', e.target.value)}
+                          placeholder="বাংলা নাম"
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Gender', 'লিঙ্গ')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'gender')}
+                          onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Religion', 'ধর্ম')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'religion')}
+                          onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {RELIGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Blood', 'রক্ত')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'bloodGroup') || ''}
+                          onChange={(e) => setDraftField(s.id, 'bloodGroup', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {BLOOD_GROUPS.map((bg) => <option key={bg || 'none'} value={bg}>{bg || '-'}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('DOB', 'জন্ম তারিখ')}</label>
+                        <input
+                          type="date"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'dateOfBirth') || ''}
+                          onChange={(e) => setDraftField(s.id, 'dateOfBirth', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Guardian', 'অভিভাবক')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'guardianName')}
+                          onChange={(e) => setDraftField(s.id, 'guardianName', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Phone', 'মোবাইল')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'guardianPhone')}
+                          onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono-num bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+              {mode === 'stu-update-academic' &&
+                filteredStudents.map((s) => (
+                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{s.name}</span>
+                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Roll', 'রোল')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'roll')}
+                          onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Year', 'বর্ষ')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'academicYear')}
+                          onChange={(e) => setDraftField(s.id, 'academicYear', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Session', 'সেশন')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'session')}
+                          onChange={(e) => setDraftField(s.id, 'session', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.sessions.map((ss) => <option key={ss} value={ss}>{ss}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Department', 'বিভাগ')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'department')}
+                          onChange={(e) => setDraftField(s.id, 'department', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Class', 'শ্রেণি')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'className')}
+                          onChange={(e) => setDraftField(s.id, 'className', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.classes.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Shift', 'শিফট')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'shift')}
+                          onChange={(e) => setDraftField(s.id, 'shift', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.shifts.map((sh) => <option key={sh} value={sh}>{sh}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Section', 'শাখা')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'section')}
+                          onChange={(e) => setDraftField(s.id, 'section', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.sections.map((sec) => <option key={sec} value={sec}>{sec}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Group', 'গ্রুপ')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'group')}
+                          onChange={(e) => setDraftField(s.id, 'group', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {masterConfig.groups.map((g) => <option key={g} value={g}>{g}</option>)}
+                        </select>
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Category', 'ক্যাটাগরি')}</label>
+                        <select
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'category')}
+                          onChange={(e) => setDraftField(s.id, 'category', e.target.value as StudentCategory)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        >
+                          {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+              {mode === 'stu-update-id' &&
+                filteredStudents.map((s) => (
+                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-slate-900">{s.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {tx('Roll', 'রোল')} {s.roll} · {s.className} ({s.section}) · {s.shift}
+                        </div>
+                      </div>
+                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
+                    </div>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={getFieldValue(s, 'studentCode')}
+                      onChange={(e) => setDraftField(s.id, 'studentCode', e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono-num"
+                    />
+                  </div>
+                ))}
+
+              {mode === 'stu-update-other' &&
+                filteredStudents.map((s) => (
+                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{s.name}</span>
+                      <span className="font-mono-num text-[11px] text-slate-500">
+                        {tx('Roll', 'রোল')} {s.roll} · {s.studentCode}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Father Name', 'পিতার নাম')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'fatherName') || ''} onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mother Name', 'মাতার নাম')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'motherName') || ''} onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Birth Reg No', 'জন্ম নিবন্ধন নং')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'birthRegNo') || ''} onChange={(e) => setDraftField(s.id, 'birthRegNo', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Present Address', 'বর্তমান ঠিকানা')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'presentAddress') || ''} onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Permanent Address', 'স্থায়ী ঠিকানা')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'permanentAddress') || ''} onChange={(e) => setDraftField(s.id, 'permanentAddress', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Previous School', 'পূর্ববর্তী বিদ্যালয়')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'previousSchool') || ''} onChange={(e) => setDraftField(s.id, 'previousSchool', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Email', 'ইমেইল')}</label>
+                        <input type="email" disabled={!canEdit} value={getFieldValue(s, 'email') || ''} onChange={(e) => setDraftField(s.id, 'email', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Notes', 'মন্তব্য')}</label>
+                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'notes') || ''} onChange={(e) => setDraftField(s.id, 'notes', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+              {mode === 'stu-update-status' && (
+                <>
+                  <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={filteredStudents.length > 0 && selectedIds.size === filteredStudents.length}
+                        onChange={() => toggleSelectAll(filteredStudents)}
+                      />
+                      <span>{tx('Select All', 'সব নির্বাচন')}</span>
+                    </label>
+                    <span>{filteredStudents.length}</span>
+                  </div>
+                  {filteredStudents.map((s) => {
+                    const st = getFieldValue(s, 'status');
+                    return (
+                      <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(s.id)}
+                              onChange={() => toggleSelectOne(s.id)}
+                            />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 truncate">{s.name}</div>
+                              <div className="text-[11px] text-slate-500 font-mono-num">
+                                {tx('Roll', 'রোল')} {s.roll} · {s.studentCode} · {s.className} ({s.section})
+                              </div>
+                            </div>
+                          </label>
+                          <select
+                            disabled={!canEdit}
+                            value={st}
+                            onChange={(e) => setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')}
+                            className={`px-2.5 py-1 border rounded-lg font-semibold ${
+                              st === 'active'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-rose-50 border-rose-200 text-rose-700'
+                            }`}
+                          >
+                            <option value="active">{tx('Active', 'সক্রিয়')}</option>
+                            <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
+                          </select>
+                        </div>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'statusNote') || ''}
+                          onChange={(e) => setDraftField(s.id, 'statusNote', e.target.value)}
+                          placeholder={tx('Reason / remark...', 'কারণ / মন্তব্য...')}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               {mode === 'stu-update-basic' && (
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
@@ -1954,7 +2288,116 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
             renderEmptyState()
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y divide-slate-200">
+                <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-600">
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={filteredStudents.length > 0 && selectedIds.size === filteredStudents.length}
+                      onChange={() => toggleSelectAll(filteredStudents)}
+                    />
+                    <span>{tx('Select All Students', 'সব শিক্ষার্থী নির্বাচন')}</span>
+                  </label>
+                  <span>{filteredStudents.length}</span>
+                </div>
+                {filteredStudents.map((s, idx) => {
+                  const entry = meritInputs[s.id] || { merit: '', gpa: '', newRoll: s.roll };
+                  const isSel = selectedIds.has(s.id);
+                  const chosenIndex = isSel
+                    ? filteredStudents.filter((x) => selectedIds.has(x.id)).findIndex((x) => x.id === s.id)
+                    : idx;
+                  return (
+                    <div key={s.id} className={`p-3.5 space-y-2 text-xs ${isSel ? 'bg-blue-50/40' : ''}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <label className="flex items-start gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={isSel}
+                            onChange={() => toggleSelectOne(s.id)}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span>{s.name}</span>
+                              {mode === 'stu-promo-merit' && loadedResultMap[s.id] && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    loadedResultMap[s.id].passed
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {loadedResultMap[s.id].passed
+                                    ? `${tx('Pass', 'উত্তীর্ণ')} #${loadedResultMap[s.id].meritPosition || '-'}`
+                                    : tx('Fail', 'অনুত্তীর্ণ')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              <span className="font-mono-num">{tx('Roll', 'রোল')} {s.roll} · {s.studentCode}</span> · {s.className} ({s.section})
+                            </div>
+                          </div>
+                        </label>
+                        {mode !== 'stu-promo-merit' && (
+                          <span className="font-mono-num text-[#1d4ed8] font-bold shrink-0">
+                            → {rollModeWithout === 'sequential' ? String(chosenIndex + 1) : s.roll}
+                          </span>
+                        )}
+                      </div>
+                      {mode === 'stu-promo-merit' && (
+                        <div className="grid grid-cols-3 gap-2 pl-6">
+                          <div>
+                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Merit', 'মেধাক্রম')}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={entry.merit}
+                              onChange={(e) =>
+                                setMeritInputs((prev) => ({
+                                  ...prev,
+                                  [s.id]: { ...entry, merit: e.target.value },
+                                }))
+                              }
+                              placeholder={String(idx + 1)}
+                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('GPA', 'জিপিএ')}</label>
+                            <input
+                              type="text"
+                              value={entry.gpa}
+                              onChange={(e) =>
+                                setMeritInputs((prev) => ({
+                                  ...prev,
+                                  [s.id]: { ...entry, gpa: e.target.value },
+                                }))
+                              }
+                              placeholder="5.00"
+                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('New Roll', 'নতুন রোল')}</label>
+                            <input
+                              type="text"
+                              value={entry.newRoll}
+                              onChange={(e) =>
+                                setMeritInputs((prev) => ({
+                                  ...prev,
+                                  [s.id]: { ...entry, newRoll: e.target.value },
+                                }))
+                              }
+                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                     <tr>
@@ -2265,7 +2708,61 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
             )}
 
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="md:hidden print:hidden divide-y divide-slate-200">
+                {(mode === 'stu-rep-total' || mode === 'stu-rep-gender' || mode === 'stu-rep-religion') &&
+                  summaryGroups.map((r) => (
+                    <div key={r.key} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {r.department} · {r.className} ({r.section})
+                        </span>
+                        <span className="font-bold text-[#1e40af] tabular-nums">{r.total}</span>
+                      </div>
+                      {mode === 'stu-rep-total' && (
+                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
+                          <div className="text-emerald-700">{tx('Active', 'সক্রিয়')}: <strong>{r.active}</strong></div>
+                          <div className="text-rose-700">{tx('Inactive', 'নিষ্ক্রিয়')}: <strong>{r.inactive}</strong></div>
+                          <div>{tx('Schol.', 'বৃত্তি')}: <strong>{r.scholarship}</strong></div>
+                        </div>
+                      )}
+                      {mode === 'stu-rep-gender' && (
+                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
+                          <div className="text-[#2563eb]">{tx('Male', 'ছাত্র')}: <strong>{r.male}</strong></div>
+                          <div className="text-indigo-700">{tx('Female', 'ছাত্রী')}: <strong>{r.female}</strong></div>
+                          <div>{tx('Other', 'অন্যান্য')}: <strong>{r.otherGender}</strong></div>
+                        </div>
+                      )}
+                      {mode === 'stu-rep-religion' && (
+                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
+                          <div>{tx('Islam', 'ইসলাম')}: <strong>{r.islam}</strong></div>
+                          <div>{tx('Hindu', 'হিন্দু')}: <strong>{r.hinduism}</strong></div>
+                          <div>{tx('Other', 'অন্যান্য')}: <strong>{r.christianity + r.buddhism + r.otherReligion}</strong></div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                {mode === 'stu-rep-list' &&
+                  filteredStudents.map((s) => (
+                    <div key={s.id} className="p-3.5 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-900">{s.name}</div>
+                          <div className="text-[11px] text-slate-500 font-mono-num">
+                            {tx('Roll', 'রোল')} {s.roll} · {s.studentCode} · {s.className} ({s.section})
+                          </div>
+                        </div>
+                        <span className={`text-[11px] font-semibold ${s.status === 'active' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {s.status === 'active' ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3">
+                        <span>{s.gender} · {s.religion}</span>
+                        {s.guardianPhone && <span className="font-mono-num">{s.guardianPhone}</span>}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+              <div className="hidden md:block print:block overflow-x-auto">
                 {mode === 'stu-rep-total' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">

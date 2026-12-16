@@ -1002,7 +1002,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
   // Shared Student Search Filter Card (4.3, 4.4, 4.5)
   // =========================================================================
   const renderStudentFilterCard = () => (
-    <section className="bg-white border border-[#bfdbfe] rounded-xl p-5 shadow-xs">
+    <section className="bg-white border border-[#bfdbfe] rounded-xl p-4 sm:p-5 shadow-xs">
       <form
         onSubmit={handleStudentFilterSearch}
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
@@ -1113,7 +1113,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       {mode === 'ms-subjects' && (
         <>
           {/* Card 1: Add subjects to list + Request new subject */}
-          <section className="bg-white border border-[#bfdbfe] rounded-xl p-5 space-y-5 shadow-xs">
+          <section className="bg-white border border-[#bfdbfe] rounded-xl p-4 sm:p-5 space-y-5 shadow-xs">
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-[#0f172a]">
                 {tx('Add subjects to list', 'তালিকায় বিষয় যুক্ত করুন')}
@@ -1262,17 +1262,17 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
 
           {/* Card 2: New Subject (New to subject list) */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                   {tx('New Subject', 'নতুন বিষয়')}
                 </div>
-                <span className="ml-3 text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-slate-600">
                   {tx('New to subject list', 'নতুন বিষয় তালিকা')}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={
@@ -1349,13 +1349,13 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
 
           {/* Card 3: Current Subjects */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
               <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                 {tx('Current Subjects', 'বর্তমান বিষয়সমূহ')}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative w-full sm:w-48">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
@@ -1365,7 +1365,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                       setCurrentPage(1);
                     }}
                     placeholder={tx('Keyword Search', 'শব্দ দিয়ে খুঁজুন')}
-                    className="h-9 pl-8 pr-3 text-xs border border-[#bfdbfe] rounded-lg bg-white w-48"
+                    className="h-9 pl-8 pr-3 text-xs border border-[#bfdbfe] rounded-lg bg-white w-full"
                   />
                 </div>
                 <button
@@ -1392,7 +1392,66 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Cards for Current Subjects */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {paginatedSubjects.map((sub) => {
+                const isChecked = checkedSubjectIds.includes(sub.id);
+                return (
+                  <div key={`msub-${sub.id}`} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() =>
+                            setCheckedSubjectIds((prev) =>
+                              prev.includes(sub.id)
+                                ? prev.filter((id) => id !== sub.id)
+                                : [...prev, sub.id]
+                            )
+                          }
+                          aria-label={sub.name}
+                          className="w-4 h-4 mt-0.5 rounded border-slate-300 accent-[#2563eb] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 truncate">{sub.name}</p>
+                          <p className="text-[11px] font-mono tabular-nums text-slate-500">{sub.code}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canEdit || saving}
+                        onClick={() => setConfirmDeleteSubject(sub)}
+                        aria-label="Delete subject"
+                        className="p-2 text-rose-600 hover:bg-rose-50 rounded-md shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={shortNameDrafts[sub.id] ?? sub.shortName ?? ''}
+                      onChange={(e) =>
+                        setShortNameDrafts((prev) => ({
+                          ...prev,
+                          [sub.id]: e.target.value,
+                        }))
+                      }
+                      placeholder={tx('Short name', 'সংক্ষিপ্ত নাম')}
+                      className="w-full h-9 px-2.5 text-xs border border-[#dbeafe] rounded-md bg-white focus:outline-none focus:border-[#2563eb]"
+                    />
+                  </div>
+                );
+              })}
+              {paginatedSubjects.length === 0 && (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  {tx('No subjects match your search.', 'কোনো বিষয় পাওয়া যায়নি।')}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -1488,7 +1547,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
             </div>
 
             {/* Pagination Footer matching reference */}
-            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 <span>{tx('Rows', 'সারি')}:</span>
                 <select
@@ -1566,7 +1625,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       {/* =================================================================== */}
       {mode === 'ms-subject-configure' && (
         <>
-          <section className="bg-white border border-[#bfdbfe] rounded-xl p-5 shadow-xs">
+          <section className="bg-white border border-[#bfdbfe] rounded-xl p-4 sm:p-5 shadow-xs">
             <form
               onSubmit={handleCfgSearch}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end"
@@ -1636,8 +1695,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
 
           {/* Card 2: Subject Configuration */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-visible shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                   {tx('Subject Configuration', 'বিষয় কনফিগারেশন')}
                 </div>
@@ -1682,7 +1741,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
               </div>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4">
               <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
                 <div ref={configDropdownRef} className="relative flex-1">
                   <button
@@ -1798,7 +1857,99 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto border-t border-slate-200">
+              <>
+              {/* Mobile Cards for Configured Subjects */}
+              <div className="md:hidden border-t border-slate-200 divide-y divide-slate-200">
+                {filteredConfiguredRows.map((row) => (
+                  <div key={`mcfg-${row.id}`} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{row.subjectName}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500">{row.subjectCode}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canEdit || saving}
+                        onClick={() => handleRemoveConfiguredSubject(row.id)}
+                        className="p-2 text-rose-600 hover:bg-rose-50 rounded-md shrink-0"
+                        aria-label="Remove configured subject"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Type', 'ধরন')}</label>
+                      <select
+                        disabled={!canEdit}
+                        value={row.subjectType}
+                        onChange={(e) => {
+                          const nextType = e.target.value as SubjectItem['subjectType'];
+                          setCfgDraftRows((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, subjectType: nextType } : r))
+                          );
+                        }}
+                        className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-md bg-white"
+                      >
+                        <option value="Compulsory">Compulsory</option>
+                        <option value="Group">Group</option>
+                        <option value="Optional (4th)">Optional (4th)</option>
+                        <option value="Practical">Practical</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Full', 'পূর্ণমান')}</label>
+                        <input
+                          type="number"
+                          min={10}
+                          disabled={!canEdit}
+                          value={row.fullMarks}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 0;
+                            setCfgDraftRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, fullMarks: val } : r))
+                            );
+                          }}
+                          className="w-full h-9 px-2 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Pass', 'পাশ')}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={row.passMarks}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 0;
+                            setCfgDraftRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, passMarks: val } : r))
+                            );
+                          }}
+                          className="w-full h-9 px-2 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Serial', 'সিরিয়াল')}</label>
+                        <input
+                          type="number"
+                          min={1}
+                          disabled={!canEdit}
+                          value={row.serial}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 1;
+                            setCfgDraftRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, serial: val } : r))
+                            );
+                          }}
+                          className="w-full h-9 px-2 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto border-t border-slate-200">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -1903,18 +2054,59 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </section>
 
           {/* Card 3: Current Configuration */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
               <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                 {tx('Current Configuration', 'বর্তমান কনফিগারেশন')}
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Cards for Current Configuration */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {configurationSummaryGroups.map((g) => (
+                <div key={`mgrp-${g.year}-${g.department}-${g.className}`} className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 truncate">
+                      {g.department} · {g.className}
+                    </p>
+                    <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                      {g.year} · {tx('Subjects', 'বিষয়')}: {g.count} · {tx('4th', '৪র্থ')}: {g.fourthCount}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCfgYear(g.year);
+                      setCfgDept(g.department);
+                      setCfgClass(g.className);
+                      setSearchedCfgFilter({
+                        year: g.year,
+                        department: g.department,
+                        className: g.className,
+                      });
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-[#2563eb] bg-[#eff6ff] rounded-md shrink-0"
+                  >
+                    {tx('Open', 'দেখুন')}
+                  </button>
+                </div>
+              ))}
+              {configurationSummaryGroups.length === 0 && (
+                <div className="py-8 px-4 text-center text-xs text-slate-500">
+                  {tx(
+                    'No class subject configurations saved yet.',
+                    'এখনো কোনো শ্রেণির বিষয় কনফিগারেশন সংরক্ষিত হয়নি।'
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -1980,8 +2172,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
 
           {/* Card 2: Fourth Subject Assign / Manage */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                   {tx('Fourth Subject Assign / Manage', '৪র্থ বিষয় নির্ধারণ ও ব্যবস্থাপনা')}
                 </div>
@@ -1990,12 +2182,12 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <select
                   value={selectedFourthSubjectId}
                   onChange={(e) => setSelectedFourthSubjectId(e.target.value)}
                   disabled={!canEdit || !searchedStuFilter}
-                  className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white text-slate-800"
+                  className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white text-slate-800 w-full sm:w-auto min-w-0"
                 >
                   <option value="">{tx('Select 4th Subject', '৪র্থ বিষয় নির্বাচন করুন')}</option>
                   {candidateFourthSubjects.map((sub) => (
@@ -2014,7 +2206,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                     !selectedFourthSubjectId
                   }
                   onClick={handleAssignFourthSubject}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap flex-1 sm:flex-none"
                 >
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>{tx('Assign', 'নির্ধারণ করুন')}</span>
@@ -2023,7 +2215,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                   type="button"
                   disabled={!canEdit || saving || !searchedStuFilter || checkedStudentIds.length === 0}
                   onClick={() => handleUnassignFourthSubject()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-45 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-45 rounded-lg whitespace-nowrap flex-1 sm:flex-none"
                 >
                   <UserMinus className="w-3.5 h-3.5" />
                   <span>{tx('Unassign', 'বাতিল করুন')}</span>
@@ -2034,7 +2226,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                     setCheckedStudentIds([]);
                     setSelectedFourthSubjectId('');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
                 >
                   <Eraser className="w-3.5 h-3.5" />
                   <span>{tx('Clear', 'পরিষ্কার')}</span>
@@ -2052,63 +2244,60 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
-                      <th className="py-3 px-4 w-10">
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  <div className="px-4 py-2.5 bg-[#eff6ff] flex items-center justify-between text-xs font-semibold text-[#0f172a]">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          matchingStudents.length > 0 &&
+                          checkedStudentIds.length === matchingStudents.length
+                        }
+                        onChange={() =>
+                          setCheckedStudentIds(
+                            checkedStudentIds.length === matchingStudents.length
+                              ? []
+                              : matchingStudents.map((s) => s.id)
+                          )
+                        }
+                        className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                      />
+                      <span>{tx('Select All Students', 'সকল শিক্ষার্থী নির্বাচন')}</span>
+                    </label>
+                    <span className="font-mono tabular-nums text-[11px] text-[#1e40af]">
+                      {checkedStudentIds.length}/{matchingStudents.length}
+                    </span>
+                  </div>
+                  {matchingStudents.map((stu) => {
+                    const assigned = fourthAssignmentByStudent.get(stu.id);
+                    const checked = checkedStudentIds.includes(stu.id);
+                    return (
+                      <div key={stu.id} className="p-3.5 flex items-start gap-3 text-xs">
                         <input
                           type="checkbox"
-                          checked={
-                            matchingStudents.length > 0 &&
-                            checkedStudentIds.length === matchingStudents.length
-                          }
+                          checked={checked}
                           onChange={() =>
-                            setCheckedStudentIds(
-                              checkedStudentIds.length === matchingStudents.length
-                                ? []
-                                : matchingStudents.map((s) => s.id)
+                            setCheckedStudentIds((prev) =>
+                              prev.includes(stu.id)
+                                ? prev.filter((id) => id !== stu.id)
+                                : [...prev, stu.id]
                             )
                           }
-                          className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          className="w-4 h-4 mt-0.5 rounded border-slate-300 accent-[#2563eb] shrink-0"
                         />
-                      </th>
-                      <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
-                      <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                      <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="py-3 px-4">{tx('Group', 'গ্রুপ')}</th>
-                      <th className="py-3 px-4">{tx('Current 4th Subject', 'বর্তমান ৪র্থ বিষয়')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {matchingStudents.map((stu) => {
-                      const assigned = fourthAssignmentByStudent.get(stu.id);
-                      const checked = checkedStudentIds.includes(stu.id);
-                      return (
-                        <tr key={stu.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setCheckedStudentIds((prev) =>
-                                  prev.includes(stu.id)
-                                    ? prev.filter((id) => id !== stu.id)
-                                    : [...prev, stu.id]
-                                )
-                              }
-                              className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
-                            />
-                          </td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">
-                            {stu.roll}
-                          </td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
-                            {stu.studentCode}
-                          </td>
-                          <td className="py-2.5 px-4 font-medium text-slate-900">{stu.name}</td>
-                          <td className="py-2.5 px-4 text-slate-600">{stu.group}</td>
-                          <td className="py-2.5 px-4">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-semibold text-slate-900">{stu.name}</span>
+                            <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-700">
+                              {tx('Roll', 'রোল')}: {stu.roll}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            {stu.studentCode} · {stu.group}
+                          </div>
+                          <div className="text-[11px]">
+                            <span className="text-slate-500">{tx('4th Subject', '৪র্থ বিষয়')}: </span>
                             {assigned ? (
                               <span className="font-semibold text-[#1e3a8a]">
                                 {assigned.subjectCode} - {assigned.subjectName}
@@ -2116,24 +2305,125 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                             ) : (
                               <span className="text-slate-400">—</span>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
+                        <th className="py-3 px-4 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              matchingStudents.length > 0 &&
+                              checkedStudentIds.length === matchingStudents.length
+                            }
+                            onChange={() =>
+                              setCheckedStudentIds(
+                                checkedStudentIds.length === matchingStudents.length
+                                  ? []
+                                  : matchingStudents.map((s) => s.id)
+                              )
+                            }
+                            className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          />
+                        </th>
+                        <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
+                        <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                        <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                        <th className="py-3 px-4">{tx('Group', 'গ্রুপ')}</th>
+                        <th className="py-3 px-4">{tx('Current 4th Subject', 'বর্তমান ৪র্থ বিষয়')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {matchingStudents.map((stu) => {
+                        const assigned = fourthAssignmentByStudent.get(stu.id);
+                        const checked = checkedStudentIds.includes(stu.id);
+                        return (
+                          <tr key={stu.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setCheckedStudentIds((prev) =>
+                                    prev.includes(stu.id)
+                                      ? prev.filter((id) => id !== stu.id)
+                                      : [...prev, stu.id]
+                                  )
+                                }
+                                className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                              />
+                            </td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">
+                              {stu.roll}
+                            </td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
+                              {stu.studentCode}
+                            </td>
+                            <td className="py-2.5 px-4 font-medium text-slate-900">{stu.name}</td>
+                            <td className="py-2.5 px-4 text-slate-600">{stu.group}</td>
+                            <td className="py-2.5 px-4">
+                              {assigned ? (
+                                <span className="font-semibold text-[#1e3a8a]">
+                                  {assigned.subjectCode} - {assigned.subjectName}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
           {/* Card 3: Assign Subjects to Students */}
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
               <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                 {tx('Assign Subjects to Students', 'শিক্ষার্থীদের নির্ধারিত বিষয়সমূহ')}
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-200">
+              {filteredFourthAssignments.map((row) => (
+                <div key={row.id} className="p-3.5 flex items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-medium text-slate-900">{row.studentName}</div>
+                    <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      {tx('Roll', 'রোল')}: {row.roll} · {row.studentCode}
+                    </div>
+                    <div className="font-semibold text-[#1e3a8a]">
+                      {row.subjectCode} - {row.subjectName}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canEdit || saving}
+                    onClick={() => handleUnassignFourthSubject([row.studentId])}
+                    className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md shrink-0"
+                    aria-label="Remove 4th subject"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {filteredFourthAssignments.length === 0 && (
+                <div className="py-8 px-4 text-center text-xs text-slate-500">
+                  {tx('No 4th subjects assigned for this selection yet.', 'এখনো কোনো শিক্ষার্থীর ৪র্থ বিষয় নির্ধারণ করা হয়নি।')}
+                </div>
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -2190,8 +2480,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
           {renderStudentFilterCard()}
 
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-visible shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                   {tx('Irregular Subject Assign', 'অনিয়মিত বিষয় নির্ধারণ')}
                 </div>
@@ -2200,23 +2490,23 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div ref={irregDropdownRef} className="relative">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div ref={irregDropdownRef} className="relative w-full sm:w-auto">
                   <button
                     type="button"
                     disabled={!canEdit || !searchedStuFilter}
                     onClick={() => setIrregDropdownOpen((p) => !p)}
-                    className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white flex items-center gap-2 min-w-[200px] justify-between disabled:opacity-55"
+                    className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white flex items-center gap-2 w-full sm:w-auto sm:min-w-[200px] justify-between disabled:opacity-55"
                   >
                     <span className="truncate">
                       {selectedIrregSubjectIds.length > 0
                         ? `${selectedIrregSubjectIds.length} ${tx('subject(s)', 'টি বিষয়')}`
                         : tx('Select Irregular Subjects', 'অনিয়মিত বিষয় নির্বাচন')}
                     </span>
-                    <ChevronDown className="w-3.5 h-3.5 text-[#2563eb]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
                   </button>
                   {irregDropdownOpen && (
-                    <div className="absolute right-0 mt-1.5 z-30 w-72 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute left-0 sm:left-auto right-0 mt-1.5 z-30 w-full sm:w-72 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
                       {candidateIrregularSubjects.map((sub) => {
                         const checked = selectedIrregSubjectIds.includes(sub.id);
                         return (
@@ -2249,7 +2539,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                     selectedIrregSubjectIds.length === 0
                   }
                   onClick={handleAssignIrregularSubjects}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap w-full sm:w-auto"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{tx('Assign Irregular Subject', 'অনিয়মিত বিষয় যুক্ত করুন')}</span>
@@ -2267,77 +2557,158 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
-                      <th className="py-3 px-4 w-10">
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  <div className="px-4 py-2.5 bg-[#eff6ff] flex items-center justify-between text-xs font-semibold text-[#0f172a]">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          matchingStudents.length > 0 &&
+                          checkedStudentIds.length === matchingStudents.length
+                        }
+                        onChange={() =>
+                          setCheckedStudentIds(
+                            checkedStudentIds.length === matchingStudents.length
+                              ? []
+                              : matchingStudents.map((s) => s.id)
+                          )
+                        }
+                        className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                      />
+                      <span>{tx('Select All Students', 'সকল শিক্ষার্থী নির্বাচন')}</span>
+                    </label>
+                    <span className="font-mono tabular-nums text-[11px] text-[#1e40af]">
+                      {checkedStudentIds.length}/{matchingStudents.length}
+                    </span>
+                  </div>
+                  {matchingStudents.map((stu) => {
+                    const entry = irregularByStudent.get(stu.id);
+                    const checked = checkedStudentIds.includes(stu.id);
+                    return (
+                      <div key={stu.id} className="p-3.5 flex items-start gap-3 text-xs">
                         <input
                           type="checkbox"
-                          checked={
-                            matchingStudents.length > 0 &&
-                            checkedStudentIds.length === matchingStudents.length
-                          }
+                          checked={checked}
                           onChange={() =>
-                            setCheckedStudentIds(
-                              checkedStudentIds.length === matchingStudents.length
-                                ? []
-                                : matchingStudents.map((s) => s.id)
+                            setCheckedStudentIds((prev) =>
+                              prev.includes(stu.id)
+                                ? prev.filter((id) => id !== stu.id)
+                                : [...prev, stu.id]
                             )
                           }
-                          className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          className="w-4 h-4 mt-0.5 rounded border-slate-300 accent-[#2563eb] shrink-0"
                         />
-                      </th>
-                      <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
-                      <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                      <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="py-3 px-4">{tx('Assigned Irregular Subjects', 'অনিয়মিত বিষয়সমূহ')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {matchingStudents.map((stu) => {
-                      const entry = irregularByStudent.get(stu.id);
-                      const checked = checkedStudentIds.includes(stu.id);
-                      return (
-                        <tr key={stu.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setCheckedStudentIds((prev) =>
-                                  prev.includes(stu.id)
-                                    ? prev.filter((id) => id !== stu.id)
-                                    : [...prev, stu.id]
-                                )
-                              }
-                              className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
-                            />
-                          </td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">{stu.roll}</td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-medium text-slate-900">{stu.name}</span>
+                            <span className="font-mono tabular-nums font-semibold text-slate-700">
+                              {tx('Roll', 'রোল')}: {stu.roll}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-slate-500">
                             {stu.studentCode}
-                          </td>
-                          <td className="py-2.5 px-4 font-medium text-slate-900">{stu.name}</td>
-                          <td className="py-2.5 px-4 text-slate-700">
+                          </div>
+                          <div className="text-[11px] text-slate-700">
                             {entry ? entry.subjectLabels.join(', ') : <span className="text-slate-400">—</span>}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
+                        <th className="py-3 px-4 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              matchingStudents.length > 0 &&
+                              checkedStudentIds.length === matchingStudents.length
+                            }
+                            onChange={() =>
+                              setCheckedStudentIds(
+                                checkedStudentIds.length === matchingStudents.length
+                                  ? []
+                                  : matchingStudents.map((s) => s.id)
+                              )
+                            }
+                            className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          />
+                        </th>
+                        <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
+                        <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                        <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                        <th className="py-3 px-4">{tx('Assigned Irregular Subjects', 'অনিয়মিত বিষয়সমূহ')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {matchingStudents.map((stu) => {
+                        const entry = irregularByStudent.get(stu.id);
+                        const checked = checkedStudentIds.includes(stu.id);
+                        return (
+                          <tr key={stu.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setCheckedStudentIds((prev) =>
+                                    prev.includes(stu.id)
+                                      ? prev.filter((id) => id !== stu.id)
+                                      : [...prev, stu.id]
+                                  )
+                                }
+                                className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                              />
+                            </td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">{stu.roll}</td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
+                              {stu.studentCode}
+                            </td>
+                            <td className="py-2.5 px-4 font-medium text-slate-900">{stu.name}</td>
+                            <td className="py-2.5 px-4 text-slate-700">
+                              {entry ? entry.subjectLabels.join(', ') : <span className="text-slate-400">—</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
               <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                 {tx('Irregular Students', 'অনিয়মিত শিক্ষার্থীবৃন্দ')}
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-200">
+              {filteredIrregularAssignments.map((a) => (
+                <div key={a.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-medium text-slate-900">{a.studentName}</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-700">
+                      {tx('Roll', 'রোল')}: {a.roll}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-slate-500">{a.studentCode}</div>
+                  <div className="text-[11px] text-slate-700">{a.subjectLabels.join(', ')}</div>
+                </div>
+              ))}
+              {filteredIrregularAssignments.length === 0 && (
+                <div className="py-8 px-4 text-center text-xs text-slate-500">
+                  {tx('No irregular students recorded for this filter.', 'এই শ্রেণিতে কোনো অনিয়মিত শিক্ষার্থী নেই।')}
+                </div>
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -2378,8 +2749,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
           {renderStudentFilterCard()}
 
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-visible shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] rounded-t-xl">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                   {tx('Irregular Subject Update', 'অনিয়মিত বিষয় আপডেট')}
                 </div>
@@ -2388,23 +2759,23 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div ref={irregDropdownRef} className="relative">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div ref={irregDropdownRef} className="relative w-full sm:w-auto">
                   <button
                     type="button"
                     disabled={!canEdit || !searchedStuFilter}
                     onClick={() => setIrregDropdownOpen((p) => !p)}
-                    className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white flex items-center gap-2 min-w-[190px] justify-between disabled:opacity-55"
+                    className="h-9 px-3 text-xs border border-[#bfdbfe] rounded-lg bg-white flex items-center gap-2 w-full sm:w-auto sm:min-w-[190px] justify-between disabled:opacity-55"
                   >
                     <span className="truncate">
                       {selectedIrregSubjectIds.length > 0
                         ? `${selectedIrregSubjectIds.length} ${tx('subject(s)', 'টি বিষয়')}`
                         : tx('Select Subjects', 'বিষয় নির্বাচন করুন')}
                     </span>
-                    <ChevronDown className="w-3.5 h-3.5 text-[#2563eb]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
                   </button>
                   {irregDropdownOpen && (
-                    <div className="absolute right-0 mt-1.5 z-30 w-72 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute left-0 sm:left-auto right-0 mt-1.5 z-30 w-full sm:w-72 bg-white border border-[#bfdbfe] rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
                       {candidateIrregularSubjects.map((sub) => {
                         const checked = selectedIrregSubjectIds.includes(sub.id);
                         return (
@@ -2437,7 +2808,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                     selectedIrregSubjectIds.length === 0
                   }
                   onClick={handleAssignIrregularSubjects}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:opacity-95 disabled:opacity-45 rounded-lg whitespace-nowrap flex-1 sm:flex-none"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{tx('Assign Subjects', 'বিষয় যুক্ত করুন')}</span>
@@ -2446,7 +2817,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                   type="button"
                   disabled={!canEdit || saving || !searchedStuFilter || checkedStudentIds.length === 0}
                   onClick={handleUnassignIrregularSubjects}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-45 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-45 rounded-lg whitespace-nowrap flex-1 sm:flex-none"
                 >
                   <UserMinus className="w-3.5 h-3.5" />
                   <span>{tx('Unassign Subjects', 'বিষয় বাতিল')}</span>
@@ -2457,7 +2828,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                     setCheckedStudentIds([]);
                     setSelectedIrregSubjectIds([]);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
                 >
                   <Eraser className="w-3.5 h-3.5" />
                   <span>{tx('Clear', 'পরিষ্কার')}</span>
@@ -2475,86 +2846,173 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
-                      <th className="py-3 px-4 w-10">
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  <div className="px-4 py-2.5 bg-[#eff6ff] flex items-center justify-between text-xs font-semibold text-[#0f172a]">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          filteredIrregularAssignments.length > 0 &&
+                          checkedStudentIds.length === filteredIrregularAssignments.length
+                        }
+                        onChange={() =>
+                          setCheckedStudentIds(
+                            checkedStudentIds.length === filteredIrregularAssignments.length
+                              ? []
+                              : filteredIrregularAssignments.map((a) => a.studentId)
+                          )
+                        }
+                        className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                      />
+                      <span>{tx('Select All Students', 'সকল শিক্ষার্থী নির্বাচন')}</span>
+                    </label>
+                    <span className="font-mono tabular-nums text-[11px] text-[#1e40af]">
+                      {checkedStudentIds.length}/{filteredIrregularAssignments.length}
+                    </span>
+                  </div>
+                  {filteredIrregularAssignments.map((row) => {
+                    const checked = checkedStudentIds.includes(row.studentId);
+                    return (
+                      <div key={row.id} className="p-3.5 flex items-start gap-3 text-xs">
                         <input
                           type="checkbox"
-                          checked={
-                            filteredIrregularAssignments.length > 0 &&
-                            checkedStudentIds.length === filteredIrregularAssignments.length
-                          }
+                          checked={checked}
                           onChange={() =>
-                            setCheckedStudentIds(
-                              checkedStudentIds.length === filteredIrregularAssignments.length
-                                ? []
-                                : filteredIrregularAssignments.map((a) => a.studentId)
+                            setCheckedStudentIds((prev) =>
+                              prev.includes(row.studentId)
+                                ? prev.filter((id) => id !== row.studentId)
+                                : [...prev, row.studentId]
                             )
                           }
-                          className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          className="w-4 h-4 mt-0.5 rounded border-slate-300 accent-[#2563eb] shrink-0"
                         />
-                      </th>
-                      <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
-                      <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                      <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="py-3 px-4">{tx('Assigned Subjects', 'নির্ধারিত বিষয়সমূহ')}</th>
-                      <th className="py-3 px-4 text-right">{tx('Action', 'অ্যাকশন')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filteredIrregularAssignments.map((row) => {
-                      const checked = checkedStudentIds.includes(row.studentId);
-                      return (
-                        <tr key={row.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setCheckedStudentIds((prev) =>
-                                  prev.includes(row.studentId)
-                                    ? prev.filter((id) => id !== row.studentId)
-                                    : [...prev, row.studentId]
-                                )
-                              }
-                              className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
-                            />
-                          </td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">{row.roll}</td>
-                          <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-medium text-slate-900">{row.studentName}</span>
+                            <span className="font-mono tabular-nums font-semibold text-slate-700">
+                              {tx('Roll', 'রোল')}: {row.roll}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-slate-500">
                             {row.studentCode}
-                          </td>
-                          <td className="py-2.5 px-4 font-medium text-slate-900">{row.studentName}</td>
-                          <td className="py-2.5 px-4 text-slate-700">{row.subjectLabels.join(', ')}</td>
-                          <td className="py-2.5 px-4 text-right">
-                            <button
-                              type="button"
-                              disabled={!canEdit || saving}
-                              onClick={() => handleRemoveSingleIrregularStudent(row.studentId)}
-                              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md"
-                              aria-label="Remove irregular student"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                          <div className="text-[11px] text-slate-700">{row.subjectLabels.join(', ')}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canEdit || saving}
+                          onClick={() => handleRemoveSingleIrregularStudent(row.studentId)}
+                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md shrink-0"
+                          aria-label="Remove irregular student"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
+                        <th className="py-3 px-4 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              filteredIrregularAssignments.length > 0 &&
+                              checkedStudentIds.length === filteredIrregularAssignments.length
+                            }
+                            onChange={() =>
+                              setCheckedStudentIds(
+                                checkedStudentIds.length === filteredIrregularAssignments.length
+                                  ? []
+                                  : filteredIrregularAssignments.map((a) => a.studentId)
+                              )
+                            }
+                            className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                          />
+                        </th>
+                        <th className="py-3 px-4">{tx('Roll', 'রোল')}</th>
+                        <th className="py-3 px-4">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                        <th className="py-3 px-4">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                        <th className="py-3 px-4">{tx('Assigned Subjects', 'নির্ধারিত বিষয়সমূহ')}</th>
+                        <th className="py-3 px-4 text-right">{tx('Action', 'অ্যাকশন')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredIrregularAssignments.map((row) => {
+                        const checked = checkedStudentIds.includes(row.studentId);
+                        return (
+                          <tr key={row.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setCheckedStudentIds((prev) =>
+                                    prev.includes(row.studentId)
+                                      ? prev.filter((id) => id !== row.studentId)
+                                      : [...prev, row.studentId]
+                                  )
+                                }
+                                className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+                              />
+                            </td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums font-semibold">{row.roll}</td>
+                            <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">
+                              {row.studentCode}
+                            </td>
+                            <td className="py-2.5 px-4 font-medium text-slate-900">{row.studentName}</td>
+                            <td className="py-2.5 px-4 text-slate-700">{row.subjectLabels.join(', ')}</td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button
+                                type="button"
+                                disabled={!canEdit || saving}
+                                onClick={() => handleRemoveSingleIrregularStudent(row.studentId)}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md"
+                                aria-label="Remove irregular student"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
           <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] bg-[#f8fafc]">
               <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
                 {tx('Irregular Students', 'অনিয়মিত শিক্ষার্থীবৃন্দ')}
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-200">
+              {filteredIrregularAssignments.map((a) => (
+                <div key={a.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-medium text-slate-900">{a.studentName}</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-700">
+                      {tx('Roll', 'রোল')}: {a.roll}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-slate-500">{a.studentCode}</div>
+                  <div className="text-[11px] text-slate-700">{a.subjectLabels.join(', ')}</div>
+                </div>
+              ))}
+              {filteredIrregularAssignments.length === 0 && (
+                <div className="py-8 px-4 text-center text-xs text-slate-500">
+                  {tx('No irregular students recorded.', 'কোনো অনিয়মিত শিক্ষার্থী নেই।')}
+                </div>
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -2591,9 +3049,9 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       {/* MODALS: Copy Configuration & Delete Subject Confirmation            */}
       {/* =================================================================== */}
       {copyModalOpen && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full overflow-hidden shadow-xl">
-            <div className="px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3 sm:p-4">
+          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl">
+            <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {tx('Copy Subject Configuration', 'বিষয় কনফিগারেশন কপি করুন')}
               </h3>
@@ -2606,7 +3064,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleCopyConfiguration} className="p-5 space-y-4">
+            <form onSubmit={handleCopyConfiguration} className="p-4 sm:p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {tx('Target Academic Year', 'লক্ষ্য একাডেমিক বছর')}
@@ -2677,8 +3135,8 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
       )}
 
       {confirmDeleteSubject && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3 sm:p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900">
               {tx('Delete Subject', 'বিষয় মুছে ফেলুন')}
             </h3>

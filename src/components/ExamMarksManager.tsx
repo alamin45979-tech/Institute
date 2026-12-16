@@ -596,7 +596,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
       )}
 
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {tx('Subject Mark Input & Result Processing', 'বিষয়ভিত্তিক নম্বর এন্ট্রি ও ফলাফল প্রক্রিয়াকরণ')}
@@ -646,9 +646,9 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
       )}
 
       {/* Filters Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="lg:col-span-2">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="col-span-2 lg:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               {tx('Examination Term', 'পরীক্ষার নাম')}
             </label>
@@ -923,48 +923,34 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <th className="py-2.5 px-3">{tx('Roll', 'রোল')}</th>
-                  <th className="py-2.5 px-3">{tx('Student ID', 'আইডি')}</th>
-                  <th className="py-2.5 px-3">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                  <th className="py-2.5 px-3 text-center">{tx('Absent', 'অনুপস্থিত')}</th>
-                  <th className="py-2.5 px-3">{tx('Written', 'লিখিত')} ({writtenMax})</th>
-                  <th className="py-2.5 px-3">{tx('MCQ', 'নৈর্ব্যক্তিক')} ({mcqMax})</th>
-                  <th className="py-2.5 px-3">{tx('Practical', 'ব্যবহারিক')} ({practicalMax})</th>
-                  <th className="py-2.5 px-3 text-right">{tx('Total', 'মোট')}</th>
-                  <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                  <th className="py-2.5 px-3 text-right">{tx('GPA', 'জিপিএ')}</th>
-                  <th className="py-2.5 px-3 text-center">{tx('Status', 'অবস্থা')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {matchingStudents.map((stu) => {
-                  const d = drafts[stu.id] || {
-                    written: '',
-                    mcq: '',
-                    practical: '',
-                    absent: false,
-                  };
-                  const computed = computedRows[stu.id];
-                  const hasInput =
-                    d.absent ||
-                    d.written.trim() !== '' ||
-                    d.mcq.trim() !== '' ||
-                    d.practical.trim() !== '';
+          <>
+            <div className="md:hidden divide-y divide-slate-100">
+              {matchingStudents.map((stu) => {
+                const d = drafts[stu.id] || {
+                  written: '',
+                  mcq: '',
+                  practical: '',
+                  absent: false,
+                };
+                const computed = computedRows[stu.id];
+                const hasInput =
+                  d.absent ||
+                  d.written.trim() !== '' ||
+                  d.mcq.trim() !== '' ||
+                  d.practical.trim() !== '';
 
-                  return (
-                    <tr key={stu.id} className="hover:bg-slate-50/70">
-                      <td className="py-2 px-3 font-mono-num font-semibold text-slate-900">
-                        {stu.roll}
-                      </td>
-                      <td className="py-2 px-3 font-mono-num text-slate-600">{stu.studentCode}</td>
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-slate-900">{stu.name}</div>
-                        <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
-                          <span>{stu.group}</span>
+                return (
+                  <div key={stu.id} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-num font-bold text-slate-800">
+                            #{stu.roll}
+                          </span>
+                          <span className="font-semibold text-slate-900 truncate">{stu.name}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono-num mt-1 flex flex-wrap items-center gap-1.5">
+                          <span>{stu.studentCode} · {stu.group}</span>
                           {selectedSubject && fourthAssignByStudent.get(stu.id) === selectedSubject.id && (
                             <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
                               {tx('4th Subject', '৪র্থ বিষয়')}
@@ -978,8 +964,8 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                               </span>
                             )}
                         </div>
-                      </td>
-                      <td className="py-2 px-3 text-center">
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-700 shrink-0">
                         <input
                           type="checkbox"
                           disabled={!canEdit}
@@ -987,8 +973,15 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           onChange={(e) => updateDraft(stu.id, { absent: e.target.checked })}
                           className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                         />
-                      </td>
-                      <td className="py-2 px-3">
+                        <span>{tx('Absent', 'অনুপস্থিত')}</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          {tx('Written', 'লিখিত')} ({writtenMax})
+                        </label>
                         <input
                           type="number"
                           min={0}
@@ -997,10 +990,13 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           value={d.absent ? '' : d.written}
                           onChange={(e) => updateDraft(stu.id, { written: e.target.value })}
                           placeholder="0"
-                          className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          className="w-full h-9 px-2.5 text-xs font-mono-num border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
                         />
-                      </td>
-                      <td className="py-2 px-3">
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          {tx('MCQ', 'নৈর্ব্যক্তিক')} ({mcqMax})
+                        </label>
                         <input
                           type="number"
                           min={0}
@@ -1009,10 +1005,13 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           value={d.absent ? '' : d.mcq}
                           onChange={(e) => updateDraft(stu.id, { mcq: e.target.value })}
                           placeholder="0"
-                          className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          className="w-full h-9 px-2.5 text-xs font-mono-num border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
                         />
-                      </td>
-                      <td className="py-2 px-3">
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          {tx('Practical', 'ব্যবহারিক')} ({practicalMax})
+                        </label>
                         <input
                           type="number"
                           min={0}
@@ -1021,29 +1020,33 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           value={d.absent ? '' : d.practical}
                           onChange={(e) => updateDraft(stu.id, { practical: e.target.value })}
                           placeholder="0"
-                          className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          className="w-full h-9 px-2.5 text-xs font-mono-num border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
                         />
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
-                        {hasInput ? computed.total.toLocaleString('en-US') : '—'}
-                      </td>
-                      <td className="py-2 px-3 text-center font-semibold">
-                        {hasInput ? (
-                          <span
-                            className={
-                              computed.passed ? 'text-slate-900' : 'text-rose-700'
-                            }
-                          >
-                            {computed.grade}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono-num">
-                        {hasInput ? computed.gpa.toFixed(2) : '—'}
-                      </td>
-                      <td className="py-2 px-3 text-center">
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 text-[11px] border-t border-slate-100">
+                      <div className="flex items-center gap-3 font-mono-num">
+                        <span>
+                          {tx('Total', 'মোট')}:{' '}
+                          <strong className="text-slate-900">
+                            {hasInput ? computed.total.toLocaleString('en-US') : '—'}
+                          </strong>
+                        </span>
+                        <span>
+                          {tx('Grade', 'গ্রেড')}:{' '}
+                          <strong className={computed.passed ? 'text-slate-900' : 'text-rose-700'}>
+                            {hasInput ? computed.grade : '—'}
+                          </strong>
+                        </span>
+                        <span>
+                          {tx('GPA', 'জিপিএ')}:{' '}
+                          <strong className="text-slate-900">
+                            {hasInput ? computed.gpa.toFixed(2) : '—'}
+                          </strong>
+                        </span>
+                      </div>
+                      <div>
                         {!hasInput ? (
                           <span className="text-slate-400">{tx('Pending', 'বাকি')}</span>
                         ) : d.absent ? (
@@ -1053,13 +1056,150 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                         ) : (
                           <span className="text-rose-700 font-semibold">{tx('Fail', 'অকৃতকার্য')}</span>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3">{tx('Roll', 'রোল')}</th>
+                    <th className="py-2.5 px-3">{tx('Student ID', 'আইডি')}</th>
+                    <th className="py-2.5 px-3">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                    <th className="py-2.5 px-3 text-center">{tx('Absent', 'অনুপস্থিত')}</th>
+                    <th className="py-2.5 px-3">{tx('Written', 'লিখিত')} ({writtenMax})</th>
+                    <th className="py-2.5 px-3">{tx('MCQ', 'নৈর্ব্যক্তিক')} ({mcqMax})</th>
+                    <th className="py-2.5 px-3">{tx('Practical', 'ব্যবহারিক')} ({practicalMax})</th>
+                    <th className="py-2.5 px-3 text-right">{tx('Total', 'মোট')}</th>
+                    <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
+                    <th className="py-2.5 px-3 text-right">{tx('GPA', 'জিপিএ')}</th>
+                    <th className="py-2.5 px-3 text-center">{tx('Status', 'অবস্থা')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {matchingStudents.map((stu) => {
+                    const d = drafts[stu.id] || {
+                      written: '',
+                      mcq: '',
+                      practical: '',
+                      absent: false,
+                    };
+                    const computed = computedRows[stu.id];
+                    const hasInput =
+                      d.absent ||
+                      d.written.trim() !== '' ||
+                      d.mcq.trim() !== '' ||
+                      d.practical.trim() !== '';
+
+                    return (
+                      <tr key={stu.id} className="hover:bg-slate-50/70">
+                        <td className="py-2 px-3 font-mono-num font-semibold text-slate-900">
+                          {stu.roll}
+                        </td>
+                        <td className="py-2 px-3 font-mono-num text-slate-600">{stu.studentCode}</td>
+                        <td className="py-2 px-3">
+                          <div className="font-medium text-slate-900">{stu.name}</div>
+                          <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                            <span>{stu.group}</span>
+                            {selectedSubject && fourthAssignByStudent.get(stu.id) === selectedSubject.id && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
+                                {tx('4th Subject', '৪র্থ বিষয়')}
+                              </span>
+                            )}
+                            {selectedSubject &&
+                              irregularAssignByStudent.has(stu.id) &&
+                              !irregularAssignByStudent.get(stu.id)!.includes(selectedSubject.id) && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold text-[10px]">
+                                  {tx('Not Assigned', 'নির্ধারিত নয়')}
+                                </span>
+                              )}
+                          </div>
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            disabled={!canEdit}
+                            checked={d.absent}
+                            onChange={(e) => updateDraft(stu.id, { absent: e.target.checked })}
+                            className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={writtenMax}
+                            disabled={!canEdit || d.absent || writtenMax === 0}
+                            value={d.absent ? '' : d.written}
+                            onChange={(e) => updateDraft(stu.id, { written: e.target.value })}
+                            placeholder="0"
+                            className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={mcqMax}
+                            disabled={!canEdit || d.absent || mcqMax === 0}
+                            value={d.absent ? '' : d.mcq}
+                            onChange={(e) => updateDraft(stu.id, { mcq: e.target.value })}
+                            placeholder="0"
+                            className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={practicalMax}
+                            disabled={!canEdit || d.absent || practicalMax === 0}
+                            value={d.absent ? '' : d.practical}
+                            onChange={(e) => updateDraft(stu.id, { practical: e.target.value })}
+                            placeholder="0"
+                            className="w-20 px-2.5 py-1 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
+                          />
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
+                          {hasInput ? computed.total.toLocaleString('en-US') : '—'}
+                        </td>
+                        <td className="py-2 px-3 text-center font-semibold">
+                          {hasInput ? (
+                            <span
+                              className={
+                                computed.passed ? 'text-slate-900' : 'text-rose-700'
+                              }
+                            >
+                              {computed.grade}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono-num">
+                          {hasInput ? computed.gpa.toFixed(2) : '—'}
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          {!hasInput ? (
+                            <span className="text-slate-400">{tx('Pending', 'বাকি')}</span>
+                          ) : d.absent ? (
+                            <span className="text-rose-700 font-semibold">{tx('Absent', 'অনুপস্থিত')}</span>
+                          ) : computed.passed ? (
+                            <span className="text-emerald-700 font-semibold">{tx('Pass', 'উত্তীর্ণ')}</span>
+                          ) : (
+                            <span className="text-rose-700 font-semibold">{tx('Fail', 'অকৃতকার্য')}</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

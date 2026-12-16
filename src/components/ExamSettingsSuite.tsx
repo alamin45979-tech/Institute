@@ -690,13 +690,13 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm">
         <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
           {meta.icon}
         </div>
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{meta.title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">{meta.title}</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
         </div>
       </div>
 
@@ -720,7 +720,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 1. EXAM ASSIGN (CT & Semester) */}
       {(screen === 'ct-assign' || screen === 'sem-exam-assign') && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন অ্যাসাইনমেন্ট' : 'Assign Exam to Class'}
             </h3>
@@ -741,7 +741,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     {isBn ? 'শিক্ষাবর্ষ' : 'Academic Year'}
@@ -771,7 +771,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     {isBn ? 'শ্রেণি' : 'Class'}
@@ -845,7 +845,38 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'অ্যাসাইনকৃত তালিকা' : 'Assigned Exams'} ({visibleAssignments.length})
               </h3>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {visibleAssignments.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  {isBn ? 'এখনও কোনো অ্যাসাইনমেন্ট যুক্ত করা হয়নি।' : 'No exam assignments configured yet.'}
+                </div>
+              ) : (
+                visibleAssignments.map((row) => (
+                  <div key={row.id} className="p-4 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-semibold text-slate-900">{getExamTitle(row.examId)}</div>
+                      <div className="text-slate-600">
+                        <span className="tabular-nums font-medium">{row.academicYear}</span> · {row.className} · {row.shift}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {isBn ? 'শাখা' : 'Sections'}: {row.sections.join(', ')}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAssignment(row.id)}
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                        title="Remove"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -899,7 +930,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleAddExamCode}
-            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন পরীক্ষা কোড' : 'Add Exam Code'}
@@ -926,7 +957,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   {isBn ? 'ধরন' : 'Exam Type'}
@@ -972,7 +1003,42 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'সংরক্ষিত পরীক্ষা কোড' : 'Exam Codes'} ({examCodes.length})
               </h3>
             </div>
-            <table className="w-full text-sm">
+            <div className="md:hidden divide-y divide-slate-100">
+              {examCodes.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  {isBn ? 'কোনো পরীক্ষা কোড পাওয়া যায়নি।' : 'No exam codes added yet.'}
+                </div>
+              ) : (
+                examCodes.map((c) => (
+                  <div key={c.id} className="p-4 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="tabular-nums text-slate-400">#{c.serial}</span>
+                        <span className="font-bold text-blue-700">{c.code}</span>
+                        <span className="font-medium text-slate-900 truncate">{c.label}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">{c.examType}</div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistPatch(
+                            { examCodes: examCodes.filter((x) => x.id !== c.id) },
+                            isBn ? 'কোড মুছে ফেলা হয়েছে।' : 'Exam code deleted.'
+                          )
+                        }
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left px-4 py-2.5 font-semibold">#</th>
@@ -1017,6 +1083,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -1024,7 +1091,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 3. CLASS TEST MAPPING */}
       {screen === 'sem-ct-mapping' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'সেমিস্টারের সাথে ক্লাস টেস্ট লিংক করুন' : 'Map Class Tests to Semester Exam'}
             </h3>
@@ -1135,7 +1202,45 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'সক্রিয় ক্লাস টেস্ট ম্যাপিং' : 'Saved Class Test Mappings'} ({ctMappings.length})
               </h3>
             </div>
-            <table className="w-full text-sm">
+            <div className="md:hidden divide-y divide-slate-100">
+              {ctMappings.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  {isBn ? 'কোনো ম্যাপিং যুক্ত করা হয়নি।' : 'No Class Test mappings yet.'}
+                </div>
+              ) : (
+                ctMappings.map((m) => (
+                  <div key={m.id} className="p-4 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-semibold text-slate-900">
+                        {getExamTitle(m.semesterExamId)} · {m.className}
+                      </div>
+                      <div className="text-slate-600">
+                        {m.classTestExamIds.map(getExamTitle).join(', ')}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {m.weightPct}% · {m.countMode}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistPatch(
+                            { ctMappings: ctMappings.filter((x) => x.id !== m.id) },
+                            isBn ? 'ম্যাপিং মুছে ফেলা হয়েছে।' : 'Mapping removed.'
+                          )
+                        }
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'সেমিস্টার' : 'Semester'}</th>
@@ -1184,13 +1289,14 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
 
       {/* 4. EXAM CONFIGURE */}
       {screen === 'sem-exam-configure' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5 shadow-sm max-w-3xl">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5 shadow-sm max-w-3xl">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               {isBn ? 'পরীক্ষা নির্বাচন করুন' : 'Select Exam'}
@@ -1310,13 +1416,13 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 5. MARK CONFIGURE */}
       {screen === 'sem-mark-configure' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-end gap-3">
-            <div>
+          <div className="p-4 border-b border-slate-200 grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3">
+            <div className="col-span-2 sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরীক্ষা' : 'Exam'}</label>
               <select
                 value={selectedExamId}
                 onChange={(e) => setSelectedExamId(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {examSetup.exams.map((ex) => (
                   <option key={ex.id} value={ex.id}>{ex.title}</option>
@@ -1328,7 +1434,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.departments.map((d) => (
                   <option key={d} value={d}>{d}</option>
@@ -1340,7 +1446,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {classOptions.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -1352,7 +1458,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={handleSaveMarkConfigure}
-                className="ml-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50"
+                className="col-span-2 sm:col-span-1 sm:ml-auto w-full sm:w-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
                 {isBn ? 'সব সংরক্ষণ করুন' : 'Save Mark Config'}
@@ -1360,7 +1466,72 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-slate-100">
+            {candidateSubjects.map((sub) => {
+              const row = markDrafts[sub.id];
+              if (!row) return null;
+              return (
+                <div key={sub.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-semibold text-slate-900">
+                      {sub.code} · {sub.name}
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold tabular-nums">
+                      Full: {row.fullMarks}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { field: 'writtenMax', label: 'Written Max' },
+                        { field: 'writtenPass', label: 'Written Pass' },
+                        { field: 'mcqMax', label: 'MCQ Max' },
+                        { field: 'mcqPass', label: 'MCQ Pass' },
+                        { field: 'practicalMax', label: 'Prac Max' },
+                        { field: 'ctMax', label: 'CT Max' },
+                      ] as const
+                    ).map(({ field, label }) => (
+                      <div key={field}>
+                        <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                          {label}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={row[field]}
+                          onChange={(e) =>
+                            updateMarkDraftField(sub.id, field, Math.max(0, Number(e.target.value) || 0))
+                          }
+                          className="w-full h-8 text-center rounded border border-slate-300 tabular-nums text-xs"
+                        />
+                      </div>
+                    ))}
+                    <div className="col-span-3">
+                      <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                        Pass Marks
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={!canEdit}
+                        value={row.passMarks}
+                        onChange={(e) =>
+                          updateMarkDraftField(
+                            sub.id,
+                            'passMarks',
+                            Math.max(0, Number(e.target.value) || 0)
+                          )
+                        }
+                        className="w-full h-8 text-center rounded border border-slate-300 tabular-nums text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
@@ -1438,13 +1609,13 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 6. ADDITIONAL ASSESSMENT (Attendance / Co-Curricular) */}
       {(screen === 'sem-add-attendance' || screen === 'sem-add-cocurricular') && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-end gap-3">
-            <div>
+          <div className="p-4 border-b border-slate-200 grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3">
+            <div className="col-span-2 sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরীক্ষা' : 'Exam'}</label>
               <select
                 value={selectedExamId}
                 onChange={(e) => setSelectedExamId(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {examSetup.exams.map((ex) => (
                   <option key={ex.id} value={ex.id}>{ex.title}</option>
@@ -1456,7 +1627,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.classes.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -1468,7 +1639,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={shift}
                 onChange={(e) => setShift(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.shifts.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -1480,7 +1651,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.sections.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -1496,7 +1667,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 min={1}
                 value={addMaxMarks}
                 onChange={(e) => setAddMaxMarks(e.target.value)}
-                className="w-20 h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
+                className="w-full sm:w-20 h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
               />
             </div>
             {canEdit && (
@@ -1504,7 +1675,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 type="button"
                 disabled={saving || sectionStudents.length === 0}
                 onClick={handleSaveAdditionalAssessment}
-                className="ml-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50"
+                className="col-span-2 sm:col-span-1 sm:ml-auto w-full sm:w-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
                 {isBn ? 'সংরক্ষণ করুন' : 'Save Marks'}
@@ -1512,7 +1683,82 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-slate-100">
+            {sectionStudents.length === 0 ? (
+              <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                {isBn ? 'এই শাখায় কোনো সক্রিয় শিক্ষার্থী নেই।' : 'No active students found in this section.'}
+              </div>
+            ) : (
+              sectionStudents.map((st) => {
+                const row = addScores[st.id] || { score: '', grade: 'A', note: '' };
+                return (
+                  <div key={st.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold text-slate-900 truncate">
+                        <span className="tabular-nums text-slate-500 mr-1.5">#{st.roll}</span>
+                        {st.name}
+                      </div>
+                      <span className="tabular-nums text-[11px] text-slate-500 shrink-0">
+                        {st.studentCode}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                          {isBn ? `প্রাপ্ত নম্বর (/${addMaxMarks})` : `Score (/${addMaxMarks})`}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Number(addMaxMarks) || 100}
+                          disabled={!canEdit}
+                          value={row.score}
+                          onChange={(e) =>
+                            setAddScores((p) => ({ ...p, [st.id]: { ...row, score: e.target.value } }))
+                          }
+                          className="w-full h-9 text-center rounded border border-slate-300 tabular-nums text-sm"
+                        />
+                      </div>
+                      {assessmentKind === 'cocurricular' && (
+                        <div>
+                          <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                            {isBn ? 'গ্রেড' : 'Grade'}
+                          </label>
+                          <select
+                            disabled={!canEdit}
+                            value={row.grade}
+                            onChange={(e) =>
+                              setAddScores((p) => ({ ...p, [st.id]: { ...row, grade: e.target.value } }))
+                            }
+                            className="w-full h-9 px-2 rounded border border-slate-300 text-sm bg-white"
+                          >
+                            {COCURRICULAR_GRADES.map((g) => (
+                              <option key={g} value={g}>{g}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <div className={assessmentKind === 'cocurricular' ? 'col-span-2' : 'col-span-1'}>
+                        <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                          {isBn ? 'মন্তব্য' : 'Remark'}
+                        </label>
+                        <input
+                          disabled={!canEdit}
+                          value={row.note}
+                          onChange={(e) =>
+                            setAddScores((p) => ({ ...p, [st.id]: { ...row, note: e.target.value } }))
+                          }
+                          placeholder={isBn ? 'ঐচ্ছিক মন্তব্য' : 'Optional note'}
+                          className="w-full h-9 px-2.5 rounded border border-slate-300 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -1596,7 +1842,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 7. EXAM DATE CONFIGURE */}
       {screen === 'sem-exam-date' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'তারিখ ও কর্মদিবস সেট করুন' : 'Configure Exam Dates'}
             </h3>
@@ -1624,7 +1870,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শুরুর তারিখ' : 'Start Date'}</label>
                 <input
@@ -1644,7 +1890,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ফলাফল প্রকাশ' : 'Publish Date'}</label>
                 <input
@@ -1693,7 +1939,44 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'সংরক্ষিত সময়সূচি' : 'Saved Exam Dates'} ({dateConfigs.length})
               </h3>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {dateConfigs.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  {isBn ? 'কোনো তারিখ সংরক্ষিত নেই।' : 'No exam date configurations yet.'}
+                </div>
+              ) : (
+                dateConfigs.map((d) => (
+                  <div key={d.id} className="p-4 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-semibold text-slate-900">
+                        {getExamTitle(d.examId)} · {d.className}
+                      </div>
+                      <div className="text-slate-600 tabular-nums">
+                        {d.startDate} → {d.endDate}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {isBn ? 'প্রকাশ' : 'Publish'}: {d.publishDate} · {d.workingDays} {isBn ? 'দিন' : 'days'}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistPatch(
+                            { examDateConfigs: dateConfigs.filter((x) => x.id !== d.id) },
+                            isBn ? 'মুছে ফেলা হয়েছে।' : 'Date config deleted.'
+                          )
+                        }
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1751,13 +2034,13 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
       {/* 8. MANUAL ATTENDANCE COUNT */}
       {screen === 'sem-manual-att' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-end gap-3">
-            <div>
+          <div className="p-4 border-b border-slate-200 grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3">
+            <div className="col-span-2 sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরীক্ষা' : 'Exam'}</label>
               <select
                 value={selectedExamId}
                 onChange={(e) => setSelectedExamId(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {examSetup.exams.map((ex) => (
                   <option key={ex.id} value={ex.id}>{ex.title}</option>
@@ -1769,7 +2052,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.classes.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -1781,7 +2064,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={shift}
                 onChange={(e) => setShift(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.shifts.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -1793,7 +2076,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <select
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.sections.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -1809,7 +2092,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 min={1}
                 value={totalWorkingDays}
                 onChange={(e) => setTotalWorkingDays(e.target.value)}
-                className="w-24 h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
+                className="w-full sm:w-24 h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
               />
             </div>
             {canEdit && (
@@ -1817,7 +2100,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 type="button"
                 disabled={saving || sectionStudents.length === 0}
                 onClick={handleSaveManualAtt}
-                className="ml-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50"
+                className="col-span-2 sm:col-span-1 sm:ml-auto w-full sm:w-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
                 {isBn ? 'সংরক্ষণ করুন' : 'Save Attendance'}
@@ -1825,7 +2108,43 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
             )}
           </div>
 
-          <table className="w-full text-sm">
+          <div className="md:hidden divide-y divide-slate-100">
+            {sectionStudents.length === 0 ? (
+              <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                {isBn ? 'এই শাখায় কোনো সক্রিয় শিক্ষার্থী নেই।' : 'No active students found in this section.'}
+              </div>
+            ) : (
+              sectionStudents.map((st) => {
+                const val = attCounts[st.id] ?? '';
+                const tot = Math.max(1, Number(totalWorkingDays) || 1);
+                const pct = val !== '' ? Math.round(((Number(val) || 0) / tot) * 100) : 0;
+                return (
+                  <div key={st.id} className="p-4 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">
+                        <span className="tabular-nums text-slate-500 mr-1.5">#{st.roll}</span>
+                        {st.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        {st.studentCode} · {pct}%
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={tot}
+                      disabled={!canEdit}
+                      value={val}
+                      onChange={(e) => setAttCounts((p) => ({ ...p, [st.id]: e.target.value }))}
+                      className="w-24 h-9 text-center rounded-lg border border-slate-300 tabular-nums text-sm shrink-0"
+                    />
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
               <tr>
                 <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'রোল' : 'Roll'}</th>
@@ -1869,14 +2188,15 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 })
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
 
       {/* 9. GRACE MARK CONFIG */}
       {screen === 'sem-grace-mark' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'গ্রেস মার্ক নীতিমালা' : 'Grace Mark Rule'}
             </h3>
@@ -1904,7 +2224,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   {isBn ? 'প্রতি বিষয়' : 'Per Subject'}
@@ -1970,7 +2290,46 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'সংরক্ষিত গ্রেস মার্ক নিয়ম' : 'Saved Grace Mark Rules'} ({graceConfigs.length})
               </h3>
             </div>
-            <table className="w-full text-sm">
+            <div className="md:hidden divide-y divide-slate-100">
+              {graceConfigs.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  {isBn ? 'কোনো গ্রেস মার্ক নিয়ম যুক্ত করা হয়নি।' : 'No grace mark rules configured yet.'}
+                </div>
+              ) : (
+                graceConfigs.map((g) => (
+                  <div key={g.id} className="p-4 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-semibold text-slate-900">
+                        {getExamTitle(g.examId)} · {g.className}
+                      </div>
+                      <div className="text-slate-600 tabular-nums">
+                        {isBn ? 'প্রতি বিষয়' : 'Per Sub'}: {g.maxGracePerSubject} · {isBn ? 'সর্বোচ্চ' : 'Max'}: {g.maxSubjectsForGrace} ·{' '}
+                        <strong className="text-blue-700">{isBn ? 'মোট' : 'Cap'}: {g.maxTotalGrace}</strong>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {g.active ? (isBn ? 'সক্রিয়' : 'Active') : (isBn ? 'নিষ্ক্রিয়' : 'Inactive')}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistPatch(
+                            { graceMarkConfigs: graceConfigs.filter((x) => x.id !== g.id) },
+                            isBn ? 'নিয়ম মুছে ফেলা হয়েছে।' : 'Grace rule deleted.'
+                          )
+                        }
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'পরীক্ষা' : 'Exam'}</th>
@@ -2021,6 +2380,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}

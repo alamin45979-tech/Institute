@@ -278,7 +278,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
       )}
 
       {/* Header & Tabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {tx('Class Test, Semester & Grading Setup', 'ক্লাস টেস্ট, সেমিস্টার ও গ্রেডিং সেটআপ')}
@@ -295,7 +295,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+          <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
             <button
               type="button"
               onClick={() => setSubTab('terms')}
@@ -352,7 +352,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
           {canEdit && (
             <form
               onSubmit={handleSaveTerm}
-              className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4 self-start"
+              className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 self-start"
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900">
@@ -386,7 +386,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     {tx('Exam Type', 'পরীক্ষার ধরন')}
@@ -422,7 +422,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     {tx('Department / Wing', 'বিভাগ / শাখা')}
@@ -456,7 +456,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     {tx('Start Date', 'শুরুর তারিখ')}
@@ -539,110 +539,199 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-3 px-4">{tx('Exam Title', 'পরীক্ষার নাম')}</th>
-                      <th className="py-3 px-3">{tx('Type', 'ধরন')}</th>
-                      <th className="py-3 px-3">{tx('Year / Wing', 'সাল / বিভাগ')}</th>
-                      <th className="py-3 px-3">{tx('Schedule', 'সময়সূচি')}</th>
-                      <th className="py-3 px-3">{tx('Pass Rule', 'পাস নিয়ম')}</th>
-                      <th className="py-3 px-3">{tx('Status', 'অবস্থা')}</th>
-                      {canEdit && <th className="py-3 px-4 text-right">{tx('Actions', 'অ্যাকশন')}</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {exams.map((term) => (
-                      <tr key={term.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{term.title}</td>
-                        <td className="py-3 px-3 text-slate-700">{term.examType}</td>
-                        <td className="py-3 px-3 text-slate-600">
-                          <span className="font-mono-num font-medium">{term.academicYear}</span> ·{' '}
-                          {term.department}
-                        </td>
-                        <td className="py-3 px-3 font-mono-num text-slate-600 whitespace-nowrap">
+              <>
+                <div className="md:hidden divide-y divide-slate-100">
+                  {exams.map((term) => (
+                    <div key={term.id} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900">{term.title}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {term.examType} · <span className="font-mono-num">{term.academicYear}</span> · {term.department}
+                          </div>
+                        </div>
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(term.id)}
+                            disabled={saving}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold shrink-0 border ${
+                              term.active
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-50 text-slate-500 border-slate-200'
+                            }`}
+                          >
+                            {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                          </button>
+                        ) : (
+                          <span
+                            className={`text-[11px] font-semibold shrink-0 ${
+                              term.active ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          >
+                            {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                        <span className="font-mono-num">
                           {term.startDate} → {term.endDate}
-                        </td>
-                        <td className="py-3 px-3 text-slate-600">
+                        </span>
+                        <span>
                           {term.passMode === 'component'
                             ? tx('CQ + MCQ Split', 'CQ + MCQ আলাদা')
                             : tx('Total Marks', 'মোট নম্বর')}
-                        </td>
-                        <td className="py-3 px-3">
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleActive(term.id)}
-                              disabled={saving}
-                              className={`text-xs font-semibold underline-offset-2 hover:underline ${
-                                term.active ? 'text-emerald-700' : 'text-slate-400'
-                              }`}
-                            >
-                              {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
-                            </button>
+                        </span>
+                      </div>
+                      {canEdit && (
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          {confirmDeleteId === term.id ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTerm(term.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-semibold"
+                              >
+                                {tx('Confirm', 'নিশ্চিত')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-[11px]"
+                              >
+                                {tx('Cancel', 'বাতিল')}
+                              </button>
+                            </>
                           ) : (
-                            <span
-                              className={`font-semibold ${
-                                term.active ? 'text-emerald-700' : 'text-slate-400'
-                              }`}
-                            >
-                              {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
-                            </span>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => startEdit(term)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:text-[#2563eb] text-[11px] font-medium"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>{tx('Edit', 'সম্পাদনা')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(term.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-medium"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{tx('Delete', 'মুছুন')}</span>
+                              </button>
+                            </>
                           )}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
-                            {confirmDeleteId === term.id ? (
-                              <span className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteTerm(term.id)}
-                                  className="text-rose-700 font-semibold hover:underline"
-                                >
-                                  {tx('Confirm', 'নিশ্চিত')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="text-slate-500 hover:text-slate-800"
-                                >
-                                  {tx('Cancel', 'বাতিল')}
-                                </button>
-                              </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-3 px-4">{tx('Exam Title', 'পরীক্ষার নাম')}</th>
+                        <th className="py-3 px-3">{tx('Type', 'ধরন')}</th>
+                        <th className="py-3 px-3">{tx('Year / Wing', 'সাল / বিভাগ')}</th>
+                        <th className="py-3 px-3">{tx('Schedule', 'সময়সূচি')}</th>
+                        <th className="py-3 px-3">{tx('Pass Rule', 'পাস নিয়ম')}</th>
+                        <th className="py-3 px-3">{tx('Status', 'অবস্থা')}</th>
+                        {canEdit && <th className="py-3 px-4 text-right">{tx('Actions', 'অ্যাকশন')}</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {exams.map((term) => (
+                        <tr key={term.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4 font-semibold text-slate-900">{term.title}</td>
+                          <td className="py-3 px-3 text-slate-700">{term.examType}</td>
+                          <td className="py-3 px-3 text-slate-600">
+                            <span className="font-mono-num font-medium">{term.academicYear}</span> ·{' '}
+                            {term.department}
+                          </td>
+                          <td className="py-3 px-3 font-mono-num text-slate-600 whitespace-nowrap">
+                            {term.startDate} → {term.endDate}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {term.passMode === 'component'
+                              ? tx('CQ + MCQ Split', 'CQ + MCQ আলাদা')
+                              : tx('Total Marks', 'মোট নম্বর')}
+                          </td>
+                          <td className="py-3 px-3">
+                            {canEdit ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleActive(term.id)}
+                                disabled={saving}
+                                className={`text-xs font-semibold underline-offset-2 hover:underline ${
+                                  term.active ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
+                                {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                              </button>
                             ) : (
-                              <span className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => startEdit(term)}
-                                  className="p-1 text-slate-500 hover:text-[#2563eb]"
-                                  title={tx('Edit exam term', 'পরীক্ষা সম্পাদনা')}
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(term.id)}
-                                  className="p-1 text-slate-400 hover:text-rose-600"
-                                  title={tx('Delete exam term', 'পরীক্ষা মুছুন')}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                              <span
+                                className={`font-semibold ${
+                                  term.active ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
+                                {term.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
                               </span>
                             )}
                           </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {canEdit && (
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {confirmDeleteId === term.id ? (
+                                <span className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteTerm(term.id)}
+                                    className="text-rose-700 font-semibold hover:underline"
+                                  >
+                                    {tx('Confirm', 'নিশ্চিত')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="text-slate-500 hover:text-slate-800"
+                                  >
+                                    {tx('Cancel', 'বাতিল')}
+                                  </button>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEdit(term)}
+                                    className="p-1 text-slate-500 hover:text-[#2563eb]"
+                                    title={tx('Edit exam term', 'পরীক্ষা সম্পাদনা')}
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(term.id)}
+                                    className="p-1 text-slate-400 hover:text-rose-600"
+                                    title={tx('Delete exam term', 'পরীক্ষা মুছুন')}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
       ) : (
         /* Grading Scale Configuration */
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
@@ -696,16 +785,16 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {gradeRules.map((rule, idx) => (
                   <tr key={`${rule.grade}-${idx}`}>
-                    <td className="py-2 px-4">
+                    <td className="py-2 px-3 sm:px-4">
                       <input
                         type="text"
                         disabled={!canEdit}
                         value={rule.grade}
                         onChange={(e) => handleRuleChange(idx, 'grade', e.target.value)}
-                        className="w-24 px-2.5 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
+                        className="w-20 sm:w-24 px-2.5 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
                       />
                     </td>
-                    <td className="py-2 px-4">
+                    <td className="py-2 px-3 sm:px-4">
                       <input
                         type="number"
                         min={0}
@@ -713,10 +802,10 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                         disabled={!canEdit}
                         value={rule.minPct}
                         onChange={(e) => handleRuleChange(idx, 'minPct', e.target.value)}
-                        className="w-28 px-2.5 py-1.5 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
+                        className="w-20 sm:w-28 px-2.5 py-1.5 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
                       />
                     </td>
-                    <td className="py-2 px-4">
+                    <td className="py-2 px-3 sm:px-4">
                       <input
                         type="number"
                         min={0}
@@ -725,7 +814,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                         disabled={!canEdit}
                         value={rule.point}
                         onChange={(e) => handleRuleChange(idx, 'point', e.target.value)}
-                        className="w-28 px-2.5 py-1.5 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
+                        className="w-20 sm:w-28 px-2.5 py-1.5 text-xs font-mono-num border border-slate-300 rounded-md bg-white disabled:bg-slate-50"
                       />
                     </td>
                   </tr>

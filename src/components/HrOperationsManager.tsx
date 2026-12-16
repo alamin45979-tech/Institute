@@ -608,14 +608,14 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-base font-bold text-slate-900">Staff Attendance &amp; Leave</h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Mark daily faculty attendance and approve staff leave applications.
             </p>
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start">
+          <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start">
             <button
               type="button"
               onClick={() => setAttSubTab('daily')}
@@ -654,7 +654,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
 
         {attSubTab === 'daily' ? (
           <>
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
@@ -756,68 +756,117 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">Emp ID</th>
-                        <th className="py-2.5 px-4">Staff Name</th>
-                        <th className="py-2.5 px-4">Designation · Dept</th>
-                        <th className="py-2.5 px-4 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {visibleStaffForAtt.map((member) => {
-                        const st = records[member.id] || 'present';
-                        const onLeave = approvedLeaveIds.has(member.id);
-                        return (
-                          <tr key={member.id} className="hover:bg-slate-50/60">
-                            <td className="py-2.5 px-4 font-mono-num text-slate-600">
-                              {member.employeeCode}
-                            </td>
-                            <td className="py-2.5 px-4">
+                <>
+                  <div className="md:hidden divide-y divide-slate-200">
+                    {visibleStaffForAtt.map((member) => {
+                      const st = records[member.id] || 'present';
+                      const onLeave = approvedLeaveIds.has(member.id);
+                      return (
+                        <div key={member.id} className="p-3.5 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
                               <div className="font-semibold text-slate-900">{member.name}</div>
-                              {onLeave && (
-                                <div className="text-[11px] text-indigo-700 font-medium">
-                                  Approved Leave on {attDate}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-4 text-slate-700">
-                              {member.designation} · {member.department}
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                {(
-                                  [
-                                    { key: 'present', label: 'Present', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
-                                    { key: 'absent', label: 'Absent', activeCls: 'bg-rose-600 text-white border-rose-600' },
-                                    { key: 'late', label: 'Late', activeCls: 'bg-amber-500 text-white border-amber-500' },
-                                    { key: 'leave', label: 'Leave', activeCls: 'bg-indigo-600 text-white border-indigo-600' },
-                                  ] as const
-                                ).map((btn) => (
-                                  <button
-                                    key={btn.key}
-                                    type="button"
-                                    disabled={!canEdit}
-                                    onClick={() => setRecords((prev) => ({ ...prev, [member.id]: btn.key }))}
-                                    className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors ${
-                                      st === btn.key
-                                        ? btn.activeCls
-                                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                                    } ${!canEdit ? 'opacity-75 cursor-default' : ''}`}
-                                  >
-                                    {btn.label}
-                                  </button>
-                                ))}
+                              <div className="text-[11px] text-slate-500">
+                                <span className="font-mono-num">{member.employeeCode}</span> · {member.designation} · {member.department}
                               </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            </div>
+                            {onLeave && (
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold shrink-0">
+                                Approved Leave
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {(
+                              [
+                                { key: 'present', label: 'Present', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                                { key: 'absent', label: 'Absent', activeCls: 'bg-rose-600 text-white border-rose-600' },
+                                { key: 'late', label: 'Late', activeCls: 'bg-amber-500 text-white border-amber-500' },
+                                { key: 'leave', label: 'Leave', activeCls: 'bg-indigo-600 text-white border-indigo-600' },
+                              ] as const
+                            ).map((btn) => (
+                              <button
+                                key={btn.key}
+                                type="button"
+                                disabled={!canEdit}
+                                onClick={() => setRecords((prev) => ({ ...prev, [member.id]: btn.key }))}
+                                className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                                  st === btn.key
+                                    ? btn.activeCls
+                                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                                } ${!canEdit ? 'opacity-75 cursor-default' : ''}`}
+                              >
+                                {btn.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">Emp ID</th>
+                          <th className="py-2.5 px-4">Staff Name</th>
+                          <th className="py-2.5 px-4">Designation · Dept</th>
+                          <th className="py-2.5 px-4 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {visibleStaffForAtt.map((member) => {
+                          const st = records[member.id] || 'present';
+                          const onLeave = approvedLeaveIds.has(member.id);
+                          return (
+                            <tr key={member.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-4 font-mono-num text-slate-600">
+                                {member.employeeCode}
+                              </td>
+                              <td className="py-2.5 px-4">
+                                <div className="font-semibold text-slate-900">{member.name}</div>
+                                {onLeave && (
+                                  <div className="text-[11px] text-indigo-700 font-medium">
+                                    Approved Leave on {attDate}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-4 text-slate-700">
+                                {member.designation} · {member.department}
+                              </td>
+                              <td className="py-2.5 px-4 text-right">
+                                <div className="inline-flex items-center gap-1">
+                                  {(
+                                    [
+                                      { key: 'present', label: 'Present', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                                      { key: 'absent', label: 'Absent', activeCls: 'bg-rose-600 text-white border-rose-600' },
+                                      { key: 'late', label: 'Late', activeCls: 'bg-amber-500 text-white border-amber-500' },
+                                      { key: 'leave', label: 'Leave', activeCls: 'bg-indigo-600 text-white border-indigo-600' },
+                                    ] as const
+                                  ).map((btn) => (
+                                    <button
+                                      key={btn.key}
+                                      type="button"
+                                      disabled={!canEdit}
+                                      onClick={() => setRecords((prev) => ({ ...prev, [member.id]: btn.key }))}
+                                      className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors ${
+                                        st === btn.key
+                                          ? btn.activeCls
+                                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                                      } ${!canEdit ? 'opacity-75 cursor-default' : ''}`}
+                                    >
+                                      {btn.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </>
@@ -937,78 +986,139 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                   No staff leave applications for Year {leaveYear}.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">Staff Member</th>
-                        <th className="py-2.5 px-4">Type &amp; Dates</th>
-                        <th className="py-2.5 px-4">Status</th>
-                        {canEdit && <th className="py-2.5 px-4 text-right">Actions</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {applications.map((app) => (
-                        <tr key={app.id}>
-                          <td className="py-2.5 px-4">
+                <>
+                  <div className="md:hidden divide-y divide-slate-200">
+                    {applications.map((app) => (
+                      <div key={app.id} className="p-3.5 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
                             <div className="font-semibold text-slate-900">{app.staffName}</div>
                             <div className="text-[11px] text-slate-500">
-                              {app.employeeCode} · {app.designation}
+                              <span className="font-mono-num">{app.employeeCode}</span> · {app.designation}
                             </div>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="font-medium text-slate-800">{app.leaveType}</div>
-                            <div className="text-[11px] font-mono-num text-slate-500">
-                              {app.fromDate} → {app.toDate}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 capitalize font-semibold">
-                            <span
-                              className={
-                                app.status === 'approved'
-                                  ? 'text-emerald-700'
-                                  : app.status === 'rejected'
-                                    ? 'text-rose-700'
-                                    : 'text-amber-700'
-                              }
-                            >
-                              {app.status}
-                            </span>
-                          </td>
-                          {canEdit && (
-                            <td className="py-2.5 px-4 text-right space-x-2 whitespace-nowrap">
-                              {app.status !== 'approved' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
-                                  className="text-emerald-700 hover:underline font-semibold"
-                                >
-                                  Approve
-                                </button>
-                              )}
-                              {app.status !== 'rejected' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
-                                  className="text-amber-700 hover:underline font-semibold"
-                                >
-                                  Reject
-                                </button>
-                              )}
+                          </div>
+                          <span
+                            className={`capitalize font-semibold text-[11px] shrink-0 ${
+                              app.status === 'approved'
+                                ? 'text-emerald-700'
+                                : app.status === 'rejected'
+                                  ? 'text-rose-700'
+                                  : 'text-amber-700'
+                            }`}
+                          >
+                            {app.status}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          <span className="font-medium text-slate-800">{app.leaveType}</span> ·{' '}
+                          <span className="font-mono-num">{app.fromDate} → {app.toDate}</span>
+                        </div>
+                        {canEdit && (
+                          <div className="flex items-center justify-end gap-3 pt-1">
+                            {app.status !== 'approved' && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteLeaveApp(app.id)}
-                                className="text-rose-600 hover:text-rose-800 inline-flex items-center align-middle"
+                                onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
+                                className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                Approve
                               </button>
-                            </td>
-                          )}
+                            )}
+                            {app.status !== 'rejected' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
+                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 font-semibold"
+                              >
+                                Reject
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLeaveApp(app.id)}
+                              className="p-1.5 text-rose-600 hover:text-rose-800"
+                              aria-label="Delete leave"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">Staff Member</th>
+                          <th className="py-2.5 px-4">Type &amp; Dates</th>
+                          <th className="py-2.5 px-4">Status</th>
+                          {canEdit && <th className="py-2.5 px-4 text-right">Actions</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {applications.map((app) => (
+                          <tr key={app.id}>
+                            <td className="py-2.5 px-4">
+                              <div className="font-semibold text-slate-900">{app.staffName}</div>
+                              <div className="text-[11px] text-slate-500">
+                                {app.employeeCode} · {app.designation}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <div className="font-medium text-slate-800">{app.leaveType}</div>
+                              <div className="text-[11px] font-mono-num text-slate-500">
+                                {app.fromDate} → {app.toDate}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 capitalize font-semibold">
+                              <span
+                                className={
+                                  app.status === 'approved'
+                                    ? 'text-emerald-700'
+                                    : app.status === 'rejected'
+                                      ? 'text-rose-700'
+                                      : 'text-amber-700'
+                                }
+                              >
+                                {app.status}
+                              </span>
+                            </td>
+                            {canEdit && (
+                              <td className="py-2.5 px-4 text-right space-x-2 whitespace-nowrap">
+                                {app.status !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateLeaveStatus(app.id, 'approved')}
+                                    className="text-emerald-700 hover:underline font-semibold"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {app.status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateLeaveStatus(app.id, 'rejected')}
+                                    className="text-amber-700 hover:underline font-semibold"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteLeaveApp(app.id)}
+                                  className="text-rose-600 hover:text-rose-800 inline-flex items-center align-middle"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -1149,7 +1259,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <h1 className="text-base font-bold text-slate-900">Monthly Salary &amp; Payroll</h1>
@@ -1226,73 +1336,74 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <th className="py-2.5 px-3">Staff</th>
-                  <th className="py-2.5 px-3 text-right">Basic + Allow.</th>
-                  <th className="py-2.5 px-3 text-right w-24">Bonus (৳)</th>
-                  <th className="py-2.5 px-3 text-right w-24">Deduct (৳)</th>
-                  <th className="py-2.5 px-3 text-right">Net Pay</th>
-                  <th className="py-2.5 px-3">Method</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Payslip</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {entries.map((e) => {
-                  const staffMeta = staffById.get(e.staffId);
-                  return (
-                  <tr key={e.staffId} className="hover:bg-slate-50/60">
-                    <td className="py-2.5 px-3">
-                      <div className="font-semibold text-slate-900">{e.name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        <span className="font-mono-num">{e.employeeCode}</span> · {e.designation}
-                      </div>
-                      {(staffMeta?.bankAccountNo || staffMeta?.mobileBankingNo) && (
-                        <div className="text-[10px] text-slate-500 font-mono-num mt-0.5">
-                          {staffMeta.bankAccountNo
-                            ? `${staffMeta.bankName || 'Bank'}: ${staffMeta.bankAccountNo}`
-                            : ''}
-                          {staffMeta.bankAccountNo && staffMeta.mobileBankingNo ? ' · ' : ''}
-                          {staffMeta.mobileBankingNo ? `MFS: ${staffMeta.mobileBankingNo}` : ''}
+          <>
+            <div className="md:hidden divide-y divide-slate-200">
+              {entries.map((e) => {
+                const staffMeta = staffById.get(e.staffId);
+                return (
+                  <div key={e.staffId} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-slate-900">{e.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          <span className="font-mono-num">{e.employeeCode}</span> · {e.designation}
                         </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono-num text-slate-700">
-                      ৳{(e.basicSalary + e.allowances).toLocaleString('en-US')}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <input
-                        type="number"
-                        min={0}
-                        disabled={!canEdit}
-                        value={e.bonus}
-                        onChange={(ev) =>
-                          updatePayrollEntry(e.staffId, { bonus: Math.max(0, Number(ev.target.value) || 0) })
-                        }
-                        className="w-20 px-2 py-1 text-right border border-slate-300 rounded font-mono-num bg-white"
-                      />
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <input
-                        type="number"
-                        min={0}
-                        disabled={!canEdit}
-                        value={e.deductions}
-                        onChange={(ev) =>
-                          updatePayrollEntry(e.staffId, {
-                            deductions: Math.max(0, Number(ev.target.value) || 0),
-                          })
-                        }
-                        className="w-20 px-2 py-1 text-right border border-slate-300 rounded font-mono-num bg-white"
-                      />
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
-                      ৳{e.netPay.toLocaleString('en-US')}
-                    </td>
-                    <td className="py-2.5 px-3">
+                        {(staffMeta?.bankAccountNo || staffMeta?.mobileBankingNo) && (
+                          <div className="text-[10px] text-slate-500 font-mono-num mt-0.5 break-all">
+                            {staffMeta.bankAccountNo
+                              ? `${staffMeta.bankName || 'Bank'}: ${staffMeta.bankAccountNo}`
+                              : ''}
+                            {staffMeta.bankAccountNo && staffMeta.mobileBankingNo ? ' · ' : ''}
+                            {staffMeta.mobileBankingNo ? `MFS: ${staffMeta.mobileBankingNo}` : ''}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[10px] text-slate-500">Net Pay</div>
+                        <div className="font-mono-num font-bold text-sm text-slate-900">
+                          ৳{e.netPay.toLocaleString('en-US')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-500 mb-0.5">Basic+Allow</div>
+                        <div className="py-1.5 px-2 rounded bg-slate-50 border border-slate-200 font-mono-num text-slate-700">
+                          ৳{(e.basicSalary + e.allowances).toLocaleString('en-US')}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">Bonus (৳)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={e.bonus}
+                          onChange={(ev) =>
+                            updatePayrollEntry(e.staffId, { bonus: Math.max(0, Number(ev.target.value) || 0) })
+                          }
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded font-mono-num bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">Deduct (৳)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={e.deductions}
+                          onChange={(ev) =>
+                            updatePayrollEntry(e.staffId, {
+                              deductions: Math.max(0, Number(ev.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded font-mono-num bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <select
                         disabled={!canEdit}
                         value={e.paymentMethod}
@@ -1301,47 +1412,160 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                             paymentMethod: ev.target.value as 'Cash' | 'Bank' | 'Mobile Banking',
                           })
                         }
-                        className="px-2 py-1 border border-slate-300 rounded bg-white"
+                        className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
                       >
                         <option value="Cash">Cash</option>
                         <option value="Bank">Bank</option>
                         <option value="Mobile Banking">Mobile Banking</option>
                       </select>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() =>
-                          updatePayrollEntry(e.staffId, {
-                            status: e.status === 'paid' ? 'pending' : 'paid',
-                          })
-                        }
-                        className={`px-2.5 py-1 text-[11px] font-semibold rounded border ${
-                          e.status === 'paid'
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
-                        }`}
-                      >
-                        {e.status === 'paid' ? 'Paid' : 'Pending'}
-                      </button>
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setPayslipEntry(e)}
-                        className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Slip</span>
-                      </button>
-                    </td>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() =>
+                            updatePayrollEntry(e.staffId, {
+                              status: e.status === 'paid' ? 'pending' : 'paid',
+                            })
+                          }
+                          className={`min-h-[34px] px-3 py-1 text-[11px] font-semibold rounded-lg border ${
+                            e.status === 'paid'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
+                          }`}
+                        >
+                          {e.status === 'paid' ? 'Paid' : 'Pending'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPayslipEntry(e)}
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-[#2563eb] font-semibold"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Slip</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3">Staff</th>
+                    <th className="py-2.5 px-3 text-right">Basic + Allow.</th>
+                    <th className="py-2.5 px-3 text-right w-24">Bonus (৳)</th>
+                    <th className="py-2.5 px-3 text-right w-24">Deduct (৳)</th>
+                    <th className="py-2.5 px-3 text-right">Net Pay</th>
+                    <th className="py-2.5 px-3">Method</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Payslip</th>
                   </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {entries.map((e) => {
+                    const staffMeta = staffById.get(e.staffId);
+                    return (
+                    <tr key={e.staffId} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-slate-900">{e.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          <span className="font-mono-num">{e.employeeCode}</span> · {e.designation}
+                        </div>
+                        {(staffMeta?.bankAccountNo || staffMeta?.mobileBankingNo) && (
+                          <div className="text-[10px] text-slate-500 font-mono-num mt-0.5">
+                            {staffMeta.bankAccountNo
+                              ? `${staffMeta.bankName || 'Bank'}: ${staffMeta.bankAccountNo}`
+                              : ''}
+                            {staffMeta.bankAccountNo && staffMeta.mobileBankingNo ? ' · ' : ''}
+                            {staffMeta.mobileBankingNo ? `MFS: ${staffMeta.mobileBankingNo}` : ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-num text-slate-700">
+                        ৳{(e.basicSalary + e.allowances).toLocaleString('en-US')}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={e.bonus}
+                          onChange={(ev) =>
+                            updatePayrollEntry(e.staffId, { bonus: Math.max(0, Number(ev.target.value) || 0) })
+                          }
+                          className="w-20 px-2 py-1 text-right border border-slate-300 rounded font-mono-num bg-white"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={!canEdit}
+                          value={e.deductions}
+                          onChange={(ev) =>
+                            updatePayrollEntry(e.staffId, {
+                              deductions: Math.max(0, Number(ev.target.value) || 0),
+                            })
+                          }
+                          className="w-20 px-2 py-1 text-right border border-slate-300 rounded font-mono-num bg-white"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
+                        ৳{e.netPay.toLocaleString('en-US')}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <select
+                          disabled={!canEdit}
+                          value={e.paymentMethod}
+                          onChange={(ev) =>
+                            updatePayrollEntry(e.staffId, {
+                              paymentMethod: ev.target.value as 'Cash' | 'Bank' | 'Mobile Banking',
+                            })
+                          }
+                          className="px-2 py-1 border border-slate-300 rounded bg-white"
+                        >
+                          <option value="Cash">Cash</option>
+                          <option value="Bank">Bank</option>
+                          <option value="Mobile Banking">Mobile Banking</option>
+                        </select>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <button
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() =>
+                            updatePayrollEntry(e.staffId, {
+                              status: e.status === 'paid' ? 'pending' : 'paid',
+                            })
+                          }
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded border ${
+                            e.status === 'paid'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
+                          }`}
+                        >
+                          {e.status === 'paid' ? 'Paid' : 'Pending'}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setPayslipEntry(e)}
+                          className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Slip</span>
+                        </button>
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
       </div>
@@ -1350,19 +1574,19 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
       {payslipEntry && (() => {
         const slipStaff = staffById.get(payslipEntry.staffId);
         return (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0">
-          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full shadow-lg print:shadow-none overflow-hidden">
-            <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-3 sm:p-4 print:p-0">
+          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full max-h-[90dvh] print:max-h-none overflow-y-auto shadow-lg print:shadow-none">
+            <div className="print:hidden px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
               <div className="text-sm font-bold text-slate-900">Employee Salary Payslip</div>
               <button
                 type="button"
                 onClick={() => setPayslipEntry(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1.5 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4 text-xs">
+            <div className="p-4 sm:p-6 space-y-4 text-xs">
               <div className="text-center border-b border-slate-200 pb-3">
                 <div className="text-base font-bold text-slate-900">{institute.name}</div>
                 <div className="text-slate-500 mt-0.5">{institute.address}</div>
@@ -1371,7 +1595,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700">
                 <div>
                   Employee: <strong className="text-slate-900">{payslipEntry.name}</strong>
                 </div>

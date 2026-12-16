@@ -263,7 +263,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         )}
 
         {/* Header */}
-        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">
               {reportView === 'marksheet'
@@ -279,7 +279,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setReportView('tabulation')}
@@ -351,8 +351,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         </div>
 
         {/* Filter Controls */}
-        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="lg:col-span-2">
+        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="col-span-2 lg:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               {tx('Examination Term', 'পরীক্ষার নাম')}
             </label>
@@ -515,7 +515,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   {resultDoc.summary.passRate}%
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
                 <div className="text-[11px] font-medium text-slate-500">
                   {tx('Highest Total', 'সর্বোচ্চ নম্বর')}
                 </div>
@@ -557,7 +557,61 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="md:hidden print:hidden divide-y divide-slate-100">
+                  {filteredRows.map((row) => (
+                    <div key={row.studentId} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-num font-bold text-slate-800">
+                              #{row.roll}
+                            </span>
+                            <span className="font-semibold text-slate-900 truncate">{row.name}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono-num mt-1">
+                            {row.studentCode} · {row.group}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-xs font-semibold shrink-0 ${
+                            row.passed ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                        <div>
+                          <div className="text-slate-500">{tx('Obtained', 'প্রাপ্ত')}</div>
+                          <div className="font-mono-num font-bold text-slate-900">
+                            {row.totalObtained.toLocaleString('en-US')} / {row.totalFull.toLocaleString('en-US')}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}</div>
+                          <div className="font-mono-num font-bold text-[#1e3a8a]">
+                            {row.gpa.toFixed(2)} ({row.letterGrade})
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{tx('Merit Rank', 'মেধাক্রম')}</div>
+                          <div className="font-mono-num font-semibold text-slate-700">
+                            {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStudentRow(row)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>{tx('View & Print Marksheet', 'মার্কশীট দেখুন ও প্রিন্ট')}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
@@ -656,7 +710,75 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="md:hidden print:hidden divide-y divide-slate-100">
+                  {filteredRows.map((row) => (
+                    <div key={row.studentId} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-num font-bold text-slate-800">
+                              #{row.roll}
+                            </span>
+                            <span className="font-semibold text-slate-900 truncate">{row.name}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono-num mt-1">
+                            {row.studentCode} · {row.group}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-semibold shrink-0 ${
+                            row.passed ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {resultDoc.subjectColumns.map((col) => {
+                          const sub = row.subjects[col.subjectId];
+                          if (!sub) return null;
+                          return (
+                            <span
+                              key={col.subjectId}
+                              className={`px-2 py-1 rounded border text-[11px] font-mono-num ${
+                                sub.absent || !sub.passed
+                                  ? 'bg-rose-50 border-rose-200 text-rose-700 font-semibold'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {col.subjectCode}: {sub.absent ? 'AB' : `${sub.total} (${sub.grade})`}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num">
+                          <span>
+                            {tx('Total', 'মোট')}: <strong>{row.totalObtained.toLocaleString('en-US')}</strong>
+                          </span>
+                          <span>
+                            {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}:{' '}
+                            <strong className="text-[#1e3a8a]">
+                              {row.gpa.toFixed(2)} ({row.letterGrade})
+                            </strong>
+                          </span>
+                          {row.meritPosition > 0 && <span>#{row.meritPosition}</span>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudentRow(row)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#2563eb] font-semibold whitespace-nowrap shrink-0"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>{tx('Marksheet', 'মার্কশীট')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
@@ -767,22 +889,22 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
       {/* Printable Individual Academic Transcript / Marksheet Modal */}
       {selectedStudentRow && resultDoc && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0 overflow-y-auto">
-          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-3xl w-full shadow-lg print:shadow-none overflow-hidden my-auto">
-            <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-2 sm:p-4 print:p-0">
+          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-3xl w-full shadow-lg print:shadow-none max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible my-auto">
+            <div className="print:hidden sticky top-0 z-10 bg-white px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="text-sm font-bold text-slate-900">
                 {tx('Academic Transcript / Marksheet', 'একাডেমিক ট্রান্সক্রিপ্ট / মার্কশীট')}
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedStudentRow(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 sm:p-8 space-y-5 text-xs">
+            <div className="p-4 sm:p-8 space-y-5 text-xs">
               <div className="text-center border-b border-slate-200 pb-4">
                 <div className="text-lg font-bold text-slate-900">{institute.name}</div>
                 <div className="text-slate-500 mt-0.5">
@@ -818,74 +940,76 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </div>
               </div>
 
-              <table className="w-full border border-slate-200 border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
-                    <th className="py-2 px-3 text-left">{tx('Code', 'কোড')}</th>
-                    <th className="py-2 px-3 text-left">{tx('Subject Name', 'বিষয়ের নাম')}</th>
-                    <th className="py-2 px-3 text-right">{tx('Full', 'পূর্ণমান')}</th>
-                    <th className="py-2 px-3 text-right">{tx('Written', 'লিখিত')}</th>
-                    <th className="py-2 px-3 text-right">{tx('MCQ', 'নৈর্ব্যক্তিক')}</th>
-                    <th className="py-2 px-3 text-right">{tx('Practical', 'ব্যবহারিক')}</th>
-                    <th className="py-2 px-3 text-right">{tx('CT', 'সিটি')}</th>
-                    <th className="py-2 px-3 text-right">{tx('Total', 'মোট')}</th>
-                    <th className="py-2 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                    <th className="py-2 px-3 text-right">GP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {resultDoc.subjectColumns.map((col) => {
-                    const sub = selectedStudentRow.subjects[col.subjectId];
-                    if (!sub) return null;
-                    return (
-                      <tr key={col.subjectId}>
-                        <td className="py-2 px-3 font-mono-num text-slate-600">{col.subjectCode}</td>
-                        <td className="py-2 px-3 font-medium text-slate-900">
-                          {col.subjectName}
-                          {(sub.fourthSubject || col.subjectType === 'Optional (4th)') && (
-                            <span className="text-[10px] text-slate-500 ml-1.5">
-                              ({tx('4th Subject', '৪র্থ বিষয়')})
-                            </span>
-                          )}
-                          {sub.graceApplied ? (
-                            <span className="text-[10px] text-indigo-700 font-semibold ml-1.5">
-                              (+{sub.graceApplied} {tx('Grace', 'গ্রেস')})
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num text-slate-600">
-                          {sub.fullMarks || col.fullMarks}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num">
-                          {sub.absent ? 'AB' : sub.written}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num">
-                          {sub.absent ? 'AB' : sub.mcq}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num">
-                          {sub.absent ? 'AB' : sub.practical}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num text-slate-700">
-                          {sub.absent ? '—' : sub.ctMark !== undefined ? sub.ctMark : '—'}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
-                          {sub.total}
-                        </td>
-                        <td
-                          className={`py-2 px-3 text-center font-bold ${
-                            sub.passed ? 'text-slate-900' : 'text-rose-700'
-                          }`}
-                        >
-                          {sub.grade}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono-num font-semibold">
-                          {sub.gpa.toFixed(2)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="w-full border border-slate-200 border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                      <th className="py-2 px-3 text-left">{tx('Code', 'কোড')}</th>
+                      <th className="py-2 px-3 text-left">{tx('Subject Name', 'বিষয়ের নাম')}</th>
+                      <th className="py-2 px-3 text-right">{tx('Full', 'পূর্ণমান')}</th>
+                      <th className="py-2 px-3 text-right">{tx('Written', 'লিখিত')}</th>
+                      <th className="py-2 px-3 text-right">{tx('MCQ', 'নৈর্ব্যক্তিক')}</th>
+                      <th className="py-2 px-3 text-right">{tx('Practical', 'ব্যবহারিক')}</th>
+                      <th className="py-2 px-3 text-right">{tx('CT', 'সিটি')}</th>
+                      <th className="py-2 px-3 text-right">{tx('Total', 'মোট')}</th>
+                      <th className="py-2 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
+                      <th className="py-2 px-3 text-right">GP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {resultDoc.subjectColumns.map((col) => {
+                      const sub = selectedStudentRow.subjects[col.subjectId];
+                      if (!sub) return null;
+                      return (
+                        <tr key={col.subjectId}>
+                          <td className="py-2 px-3 font-mono-num text-slate-600">{col.subjectCode}</td>
+                          <td className="py-2 px-3 font-medium text-slate-900">
+                            {col.subjectName}
+                            {(sub.fourthSubject || col.subjectType === 'Optional (4th)') && (
+                              <span className="text-[10px] text-slate-500 ml-1.5">
+                                ({tx('4th Subject', '৪র্থ বিষয়')})
+                              </span>
+                            )}
+                            {sub.graceApplied ? (
+                              <span className="text-[10px] text-indigo-700 font-semibold ml-1.5">
+                                (+{sub.graceApplied} {tx('Grace', 'গ্রেস')})
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num text-slate-600">
+                            {sub.fullMarks || col.fullMarks}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num">
+                            {sub.absent ? 'AB' : sub.written}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num">
+                            {sub.absent ? 'AB' : sub.mcq}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num">
+                            {sub.absent ? 'AB' : sub.practical}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num text-slate-700">
+                            {sub.absent ? '—' : sub.ctMark !== undefined ? sub.ctMark : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
+                            {sub.total}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-center font-bold ${
+                              sub.passed ? 'text-slate-900' : 'text-rose-700'
+                            }`}
+                          >
+                            {sub.grade}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num font-semibold">
+                            {sub.gpa.toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                 <div className="p-3 border border-slate-200 rounded-lg">
@@ -953,7 +1077,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-6 pt-10 text-center text-[11px] text-slate-600">
+              <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 pt-8 sm:pt-10 text-center text-[11px] text-slate-600">
                 <div className="border-t border-slate-300 pt-2">{tx('Class Teacher', 'শ্রেণি শিক্ষক')}</div>
                 <div className="border-t border-slate-300 pt-2">
                   {tx('Controller of Examinations', 'পরীক্ষা নিয়ন্ত্রক')}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import type { User } from 'firebase/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -113,6 +113,7 @@ function PortalApp() {
 
   const isSupportModeRef = { current: isSupportMode };
   isSupportModeRef.current = isSupportMode;
+  const preserveNextAuthErrorRef = useRef(false);
 
   const refreshSuperAdminData = useCallback(async () => {
     setLoadingInstitutes(true);
@@ -209,8 +210,8 @@ function PortalApp() {
         unsubAuth = authMod.onAuthStateChanged(fbMod.auth, async (user) => {
           if (disposed) return;
           setCurrentUser(user);
-          setAuthError(null);
           if (user) {
+            setAuthError(null);
             const sa = portalMod.isSuperAdminUser(user);
             setIsSuperAdmin(sa);
             void import(sa ? './components/SuperAdminConsole' : './components/PortalWorkspace');
@@ -222,7 +223,31 @@ function PortalApp() {
               await syncSignedInUser(user, portalMod);
             } catch (err) {
               if (!disposed) {
-                setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
+                const rawMsg = err instanceof Error ? err.message : '';
+                const isPermissionOrMissing =
+                  rawMsg.includes('Missing or insufficient permissions') ||
+                  rawMsg.includes('Failed to get document') ||
+                  rawMsg.includes('INSTITUTE_NOT_FOUND');
+                if (isPermissionOrMissing && user.isAnonymous) {
+                  writeSessionHint(false);
+                  preserveNextAuthErrorRef.current = true;
+                  setAuthError(
+                    tx(
+                      'Your previous portal session expired or was revoked. Please sign in again.',
+                      'আপনার আগের লগইন সেশনের মেয়াদ শেষ হয়েছে বা অনুমোদন বাতিল হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
+                    )
+                  );
+                  await authMod.signOut(fbMod.auth).catch(() => undefined);
+                } else if (isPermissionOrMissing) {
+                  setAuthError(
+                    tx(
+                      'Unable to verify portal access for this account. Please retry or sign in with your institute credentials.',
+                      'এই অ্যাকাউন্টের পোর্টাল অনুমোদন যাচাই করা যায়নি। পুনরায় চেষ্টা করুন অথবা প্রতিষ্ঠানের ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।'
+                    )
+                  );
+                } else {
+                  setAuthError(rawMsg || 'Failed to load portal session.');
+                }
               }
             } finally {
               if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
@@ -230,6 +255,11 @@ function PortalApp() {
             }
           } else {
             if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+            if (preserveNextAuthErrorRef.current) {
+              preserveNextAuthErrorRef.current = false;
+            } else {
+              setAuthError(null);
+            }
             writeSessionHint(false);
             setIsSuperAdmin(false);
             setInstitutes([]);
@@ -270,12 +300,41 @@ function PortalApp() {
     setBusy(true);
     setAuthError(null);
     try {
-      const { fbMod, portalMod } = await loadFirebaseRuntime();
+      const { authMod, fbMod, portalMod } = await loadFirebaseRuntime();
       if (fbMod.auth.currentUser) {
-        await syncSignedInUser(fbMod.auth.currentUser, portalMod);
+        try {
+          await syncSignedInUser(fbMod.auth.currentUser, portalMod);
+        } catch (err) {
+          const rawMsg = err instanceof Error ? err.message : '';
+          if (
+            (rawMsg.includes('Missing or insufficient permissions') ||
+              rawMsg.includes('INSTITUTE_NOT_FOUND')) &&
+            fbMod.auth.currentUser.isAnonymous
+          ) {
+            writeSessionHint(false);
+            preserveNextAuthErrorRef.current = true;
+            setAuthError(
+              tx(
+                'Your previous portal session expired or was revoked. Please sign in again.',
+                'আপনার আগের লগইন সেশনের মেয়াদ শেষ হয়েছে বা অনুমোদন বাতিল হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
+              )
+            );
+            await authMod.signOut(fbMod.auth).catch(() => undefined);
+            return;
+          }
+          throw err;
+        }
       }
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Failed to load portal session.');
+      const rawMsg = err instanceof Error ? err.message : '';
+      setAuthError(
+        rawMsg.includes('Missing or insufficient permissions')
+          ? tx(
+              'Unable to verify portal access. Please sign in again with your institute credentials.',
+              'পোর্টাল অনুমোদন যাচাই করা যায়নি। অনুগ্রহ করে আবার প্রতিষ্ঠানের ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।'
+            )
+          : rawMsg || 'Failed to load portal session.'
+      );
     } finally {
       setBusy(false);
     }

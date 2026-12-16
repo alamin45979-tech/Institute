@@ -419,7 +419,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
   return (
     <div className="space-y-5">
       {/* Top Year & Summary Header (Reference Academic Calendar Style) */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#2563eb] flex items-center justify-center shrink-0">
@@ -506,7 +506,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
       </div>
 
       {/* Weekly Off-Days Configuration */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
@@ -567,7 +567,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
       {/* Main Split: Interactive Clickable Month Grid + Add/Edit & Holiday List */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Interactive Calendar Preview & Date Picker */}
-        <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
@@ -578,7 +578,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="text-sm font-bold text-slate-900 min-w-[130px] text-center tabular-nums">
+              <div className="text-sm font-bold text-slate-900 min-w-[110px] sm:min-w-[130px] text-center tabular-nums">
                 {monthFullList[viewMonth]} {yearNum}
               </div>
               <button
@@ -640,7 +640,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
                   return (
                     <div
                       key={`empty-${idx}`}
-                      className="min-h-[60px] bg-slate-50/50 border-r border-b border-slate-200 last:border-r-0"
+                      className="min-h-[52px] sm:min-h-[60px] bg-slate-50/50 border-r border-b border-slate-200 last:border-r-0"
                     />
                   );
                 }
@@ -678,7 +678,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
                     key={cell.iso}
                     type="button"
                     onClick={() => handleSelectCalendarDate(cell.iso!)}
-                    className={`min-h-[60px] p-1.5 border-r border-b border-slate-200 flex flex-col justify-between text-left transition-colors ${cellBg} ${
+                    className={`min-h-[52px] sm:min-h-[60px] p-1 sm:p-1.5 border-r border-b border-slate-200 flex flex-col justify-between text-left transition-colors ${cellBg} ${
                       isSelected
                         ? 'ring-2 ring-inset ring-slate-900'
                         : isToday
@@ -689,18 +689,18 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
                   >
                     <div className="flex items-center justify-between w-full">
                       {isToday ? (
-                        <span className="text-[9px] font-bold text-[#2563eb]">
+                        <span className="text-[8px] sm:text-[9px] font-bold text-[#2563eb]">
                           {tx('TODAY', 'আজ')}
                         </span>
                       ) : (
                         <span />
                       )}
-                      <span className="text-xs font-semibold tabular-nums font-mono-num text-slate-800">
+                      <span className="text-[11px] sm:text-xs font-semibold tabular-nums font-mono-num text-slate-800">
                         {cell.day}
                       </span>
                     </div>
                     <div
-                      className={`mt-1 px-1 py-0.5 rounded text-[9px] font-medium truncate text-center w-full ${badgeClass}`}
+                      className={`mt-1 px-0.5 sm:px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-medium truncate text-center w-full ${badgeClass}`}
                     >
                       {badgeText}
                     </div>
@@ -742,8 +742,8 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
         {/* Right Side: Add / Edit Holiday Form + Registered Holiday List */}
         <div className="xl:col-span-5 space-y-5">
           {/* Holiday / Event Entry Form */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 {editingHolidayId
                   ? tx('Edit Holiday / Event', 'ছুটি বা ইভেন্ট পরিবর্তন করুন')
@@ -774,7 +774,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
             </div>
 
             <form onSubmit={handleSaveHoliday} className="space-y-3">
-              <div className={`grid gap-3 ${entryMode === 'range' && !editingHolidayId ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div className={`grid gap-3 ${entryMode === 'range' && !editingHolidayId ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     {entryMode === 'range' && !editingHolidayId
@@ -877,8 +877,8 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
                 </h3>
                 <span className="text-xs font-mono-num text-slate-500">{selectedYear}</span>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <div className="relative flex-1 min-w-[140px]">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+                <div className="relative w-full sm:flex-1 sm:min-w-[140px]">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
                   <input
                     type="text"
@@ -891,7 +891,7 @@ export const AcademicCalendarSettings: React.FC<AcademicCalendarSettingsProps> =
                 <select
                   value={filterType}
                   onChange={(e) => setFilterType(e.target.value as 'ALL' | CalendarHoliday['type'])}
-                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  className="w-full sm:w-auto px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="ALL">{tx('All Types', 'সব ধরন')}</option>
                   <option value="Public Holiday">{tx('Public Holiday', 'সরকারি ছুটি')}</option>

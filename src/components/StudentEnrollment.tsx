@@ -331,7 +331,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Quota Strip */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {tx('Student Enrollment', 'শিক্ষার্থী ভর্তি')}
@@ -344,8 +344,8 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="text-right">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-4">
+          <div className="text-left sm:text-right">
             <div className="text-xs text-slate-500">{tx('Seat Usage', 'আসন ব্যবহার')}</div>
             <div className="text-sm font-bold font-mono-num text-slate-900">
               {existingStudentsCount.toLocaleString('en-US')} /{' '}
@@ -372,11 +372,11 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
       )}
 
       {/* Mode Switch */}
-      <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-fit max-w-full">
         <button
           type="button"
           onClick={() => setTab('manual')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
             tab === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -386,7 +386,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
         <button
           type="button"
           onClick={() => setTab('csv')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
             tab === 'csv' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -409,7 +409,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
       )}
 
       {/* Academic Selection Filter Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
         <h2 className="text-xs font-bold text-slate-700 mb-3">
           {tx('Target Academic Placement', 'নির্ধারিত একাডেমিক শ্রেণি ও শাখা')}
         </h2>
@@ -733,7 +733,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           )}
         </form>
       ) : (
-        <div key="csv" className="ip-anim-screen bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div key="csv" className="ip-anim-screen bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
@@ -786,7 +786,24 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
 
           {csvRows.length > 0 && (
             <>
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <div className="md:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg">
+                {csvRows.slice(0, 25).map((r) => (
+                  <div key={r.tempId} className="p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{r.name}</span>
+                      <span className="font-mono-num text-[11px] font-semibold text-[#1e3a8a] bg-blue-50 px-2 py-0.5 rounded">
+                        {tx('Roll', 'রোল')} {r.roll}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>{r.gender} · {r.religion}</span>
+                      {r.guardianName && <span>{tx('Guardian', 'অভিভাবক')}: {r.guardianName}</span>}
+                      {r.guardianPhone && <span className="font-mono-num">{r.guardianPhone}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-lg">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">

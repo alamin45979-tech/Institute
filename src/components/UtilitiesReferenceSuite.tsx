@@ -266,7 +266,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {onNavigate && (
                 <button
                   type="button"
@@ -385,7 +385,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 print:border-0 print:p-0">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 print:border-0 print:p-0">
           <div className="text-center border-b border-slate-200 pb-3 mb-4">
             <h3 className="text-lg font-bold text-[#1e40af]">{institute.name}</h3>
             {institute.address && <p className="text-xs text-slate-500">{institute.address}</p>}
@@ -405,7 +405,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 : 'No class routine periods found for the selected filter.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs border-collapse border border-slate-200">
                 <thead>
                   <tr className="bg-[#eff6ff] text-[#1e40af]">
@@ -458,7 +458,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             </div>
           )}
 
-          <div className="mt-8 pt-4 flex items-end justify-between text-xs text-slate-600 print:flex">
+          <div className="mt-8 pt-4 flex flex-col sm:flex-row print:flex-row items-center sm:items-end print:items-end justify-between gap-4 sm:gap-2 print:gap-2 text-xs text-slate-600 print:flex">
             <div>{bn ? 'প্রকাশের তারিখ' : 'Printed'}: {new Date().toLocaleDateString()}</div>
             <div className="text-center border-t border-slate-400 pt-1 px-6 font-semibold text-slate-800">
               {layoutConfig.principalTitle || (bn ? 'অধ্যক্ষ / প্রধান শিক্ষক' : 'Principal / Head Teacher')}
@@ -517,7 +517,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -611,7 +611,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 print:border-0 print:p-0">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 print:border-0 print:p-0">
           <div className="text-center border-b border-slate-200 pb-3 mb-4">
             <h3 className="text-lg font-bold text-[#1e40af]">{institute.name}</h3>
             <p className="text-sm font-semibold text-slate-800 mt-0.5">
@@ -629,7 +629,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               {bn ? 'কোনো নির্ধারিত ক্লাস পিরিয়ড পাওয়া যায়নি।' : 'No assigned periods found.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs border-collapse border border-slate-200">
                 <thead>
                   <tr className="bg-[#eff6ff] text-[#1e40af]">
@@ -706,7 +706,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {onNavigate && (
                 <button
                   type="button"
@@ -799,7 +799,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 print:border-0 print:p-0">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 print:border-0 print:p-0">
           <div className="text-center border-b border-slate-200 pb-3 mb-4">
             <h3 className="text-lg font-bold text-[#1e40af]">{institute.name}</h3>
             {institute.address && <p className="text-xs text-slate-500">{institute.address}</p>}
@@ -814,7 +814,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               {bn ? 'কোনো পরীক্ষার রুটিন পাওয়া যায়নি।' : 'No exam routine entries found.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs border-collapse border border-slate-200">
                 <thead>
                   <tr className="bg-[#eff6ff] text-[#1e40af]">
@@ -848,7 +848,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             </div>
           )}
 
-          <div className="mt-8 pt-4 flex items-end justify-between text-xs text-slate-600">
+          <div className="mt-8 pt-4 flex flex-col sm:flex-row print:flex-row items-center sm:items-end print:items-end justify-between gap-6 sm:gap-4 print:gap-4 text-xs text-slate-600">
             <div className="text-center border-t border-slate-400 pt-1 px-6 font-semibold text-slate-800">
               {layoutConfig.controllerTitle || (bn ? 'পরীক্ষা নিয়ন্ত্রক' : 'Controller of Examinations')}
             </div>
@@ -904,7 +904,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -1030,7 +1030,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-end justify-between text-[10px]">
+                <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex flex-wrap items-end justify-between gap-2 text-[10px]">
                   <span className="text-slate-500">
                     {layoutConfig.validYearText || `Valid: ${activeYear}`}
                   </span>
@@ -1179,7 +1179,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             </div>
           </div>
 
-          <div className="mt-3 relative max-w-xs">
+          <div className="mt-3 relative w-full sm:max-w-xs">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -1441,7 +1441,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                     key={tpl.id}
                     className="border border-slate-200 rounded-lg p-3 hover:border-[#bfdbfe] transition-colors"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div className="font-bold text-xs text-slate-900">{tpl.title}</div>
                       {canEdit && (
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1640,8 +1640,8 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </form>
 
           <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <div className="relative flex-1 min-w-[180px]">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              <div className="relative w-full sm:flex-1 sm:min-w-[180px]">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1654,7 +1654,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               <select
                 value={pbFilterGroup}
                 onChange={(e) => setPbFilterGroup(e.target.value)}
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
               >
                 <option value="ALL">{bn ? 'সকল গ্রুপ' : 'All Groups'}</option>
                 {PHONEBOOK_GROUPS.map((g) => (
@@ -1668,40 +1668,65 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 {bn ? 'কোনো কন্টাক্ট পাওয়া যায়নি।' : 'No contacts found.'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="px-3 py-2 text-left font-semibold">{bn ? 'নাম' : 'Name'}</th>
-                      <th className="px-3 py-2 text-left font-semibold">{bn ? 'নম্বর' : 'Phone'}</th>
-                      <th className="px-3 py-2 text-left font-semibold">{bn ? 'গ্রুপ' : 'Group'}</th>
-                      <th className="px-3 py-2 text-left font-semibold">{bn ? 'নোট' : 'Note'}</th>
-                      <th className="px-3 py-2 text-right font-semibold"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filtered.map((c) => (
-                      <tr key={c.id} className="hover:bg-slate-50">
-                        <td className="px-3 py-2 font-semibold text-slate-900">{c.name}</td>
-                        <td className="px-3 py-2 tabular-nums text-[#1d4ed8] font-medium">{c.phone}</td>
-                        <td className="px-3 py-2 text-slate-600">{c.group}</td>
-                        <td className="px-3 py-2 text-slate-500">{c.note || '—'}</td>
-                        <td className="px-3 py-2 text-right">
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteContact(c.id)}
-                              className="p-1 text-red-600 hover:bg-red-50 rounded"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </td>
+              <>
+                <div className="md:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                  {filtered.map((c) => (
+                    <div key={c.id} className="p-3 flex items-start justify-between gap-2 text-xs">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-semibold text-slate-900">{c.name}</div>
+                        <div className="tabular-nums text-[#1d4ed8] font-medium">{c.phone}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {c.group}{c.note ? ` · ${c.note}` : ''}
+                        </div>
+                      </div>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteContact(c.id)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                        <th className="px-3 py-2 text-left font-semibold">{bn ? 'নাম' : 'Name'}</th>
+                        <th className="px-3 py-2 text-left font-semibold">{bn ? 'নম্বর' : 'Phone'}</th>
+                        <th className="px-3 py-2 text-left font-semibold">{bn ? 'গ্রুপ' : 'Group'}</th>
+                        <th className="px-3 py-2 text-left font-semibold">{bn ? 'নোট' : 'Note'}</th>
+                        <th className="px-3 py-2 text-right font-semibold"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filtered.map((c) => (
+                        <tr key={c.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2 font-semibold text-slate-900">{c.name}</td>
+                          <td className="px-3 py-2 tabular-nums text-[#1d4ed8] font-medium">{c.phone}</td>
+                          <td className="px-3 py-2 text-slate-600">{c.group}</td>
+                          <td className="px-3 py-2 text-slate-500">{c.note || '—'}</td>
+                          <td className="px-3 py-2 text-right">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteContact(c.id)}
+                                className="p-1 text-red-600 hover:bg-red-50 rounded"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1784,9 +1809,9 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
         )}
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 max-w-2xl">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 max-w-2xl">
           <div className="flex items-center gap-2.5 mb-4">
-            <div className="w-9 h-9 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
@@ -1851,7 +1876,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               ))}
             </div>
 
-            <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-lg p-3.5 flex items-center justify-between">
+            <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-[#1e40af] font-medium">
                 {purQuantity.toLocaleString('en-US')} SMS × ৳{rate.toFixed(2)}
               </div>
@@ -1950,7 +1975,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -2018,7 +2043,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-3">
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট ক্যাম্পেইন' : 'Campaigns'}</div>
             <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{filteredLogs.length}</div>
@@ -2027,7 +2052,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট প্রাপক' : 'Recipients'}</div>
             <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalRecipients.toLocaleString('en-US')}</div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+          <div className="bg-white rounded-xl border border-slate-200 p-3.5 col-span-2 sm:col-span-1 print:col-span-1">
             <div className="text-[11px] font-semibold text-slate-500">{bn ? 'ব্যবহৃত ক্রেডিট' : 'Credits Used'}</div>
             <div className="text-xl font-bold text-emerald-700 tabular-nums mt-1">{totalCredits.toLocaleString('en-US')}</div>
           </div>
@@ -2043,36 +2068,55 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               {bn ? 'কোনো প্রেরিত এসএমএস রেকর্ড পাওয়া যায়নি।' : 'No sent SMS logs found.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#eff6ff] text-[#1e40af] border-b border-slate-200">
-                    <th className="px-3 py-2 text-left font-bold">{bn ? 'তারিখ' : 'Date'}</th>
-                    <th className="px-3 py-2 text-left font-bold">{bn ? 'চ্যানেল' : 'Channel'}</th>
-                    <th className="px-3 py-2 text-left font-bold">{bn ? 'প্রাপক গ্রুপ' : 'Audience'}</th>
-                    <th className="px-3 py-2 text-right font-bold">{bn ? 'সংখ্যা' : 'Rcpt'}</th>
-                    <th className="px-3 py-2 text-right font-bold">{bn ? 'ক্রেডিট' : 'Credits'}</th>
-                    <th className="px-3 py-2 text-left font-bold">{bn ? 'বার্তা' : 'Message'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredLogs.map((l) => (
-                    <tr key={l.id} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 tabular-nums whitespace-nowrap text-slate-700">{l.date}</td>
-                      <td className="px-3 py-2 capitalize text-slate-600">{l.channel}</td>
-                      <td className="px-3 py-2 font-medium text-slate-900">{l.audienceLabel}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{l.recipientCount}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-bold text-[#1d4ed8]">
-                        {l.creditsUsed} ({l.smsParts}p)
-                      </td>
-                      <td className="px-3 py-2 text-slate-600 max-w-xs truncate" title={l.message}>
-                        {l.message}
-                      </td>
+            <>
+              <div className="md:hidden print:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                {filteredLogs.map((l) => (
+                  <div key={l.id} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="tabular-nums text-[11px] font-semibold text-slate-700">{l.date}</span>
+                      <span className="capitalize text-[11px] text-slate-600">{l.channel}</span>
+                    </div>
+                    <div className="font-semibold text-slate-900">{l.audienceLabel}</div>
+                    <p className="text-slate-600 line-clamp-2">{l.message}</p>
+                    <div className="flex items-center gap-3 text-[11px] tabular-nums text-slate-600">
+                      <span>{bn ? 'সংখ্যা' : 'Rcpt'}: <strong className="text-slate-900">{l.recipientCount}</strong></span>
+                      <span>{bn ? 'ক্রেডিট' : 'Credits'}: <strong className="text-[#1d4ed8]">{l.creditsUsed} ({l.smsParts}p)</strong></span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#eff6ff] text-[#1e40af] border-b border-slate-200">
+                      <th className="px-3 py-2 text-left font-bold">{bn ? 'তারিখ' : 'Date'}</th>
+                      <th className="px-3 py-2 text-left font-bold">{bn ? 'চ্যানেল' : 'Channel'}</th>
+                      <th className="px-3 py-2 text-left font-bold">{bn ? 'প্রাপক গ্রুপ' : 'Audience'}</th>
+                      <th className="px-3 py-2 text-right font-bold">{bn ? 'সংখ্যা' : 'Rcpt'}</th>
+                      <th className="px-3 py-2 text-right font-bold">{bn ? 'ক্রেডিট' : 'Credits'}</th>
+                      <th className="px-3 py-2 text-left font-bold">{bn ? 'বার্তা' : 'Message'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredLogs.map((l) => (
+                      <tr key={l.id} className="hover:bg-slate-50">
+                        <td className="px-3 py-2 tabular-nums whitespace-nowrap text-slate-700">{l.date}</td>
+                        <td className="px-3 py-2 capitalize text-slate-600">{l.channel}</td>
+                        <td className="px-3 py-2 font-medium text-slate-900">{l.audienceLabel}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{l.recipientCount}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-bold text-[#1d4ed8]">
+                          {l.creditsUsed} ({l.smsParts}p)
+                        </td>
+                        <td className="px-3 py-2 text-slate-600 max-w-xs truncate" title={l.message}>
+                          {l.message}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -2104,7 +2148,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={purStatusFilter}
             onChange={(e) => setPurStatusFilter(e.target.value as 'all' | 'pending' | 'approved')}
@@ -2150,7 +2194,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-3">
         <div className="bg-white rounded-xl border border-slate-200 p-3.5">
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট এসএমএস' : 'Total SMS'}</div>
           <div className="text-xl font-bold text-[#1e40af] tabular-nums mt-1">{totalQty.toLocaleString('en-US')}</div>
@@ -2159,7 +2203,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'মোট টাকা' : 'Total Amount'}</div>
           <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">৳{totalTk.toLocaleString('en-US')}</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 col-span-2 sm:col-span-1 print:col-span-1">
           <div className="text-[11px] font-semibold text-slate-500">{bn ? 'অপেক্ষমাণ' : 'Pending'}</div>
           <div className="text-xl font-bold text-amber-600 tabular-nums mt-1">{pendingCount}</div>
         </div>
@@ -2171,50 +2215,82 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
             {bn ? 'কোনো এসএমএস ক্রয় রেকর্ড নেই।' : 'No SMS purchase records found.'}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className="bg-[#eff6ff] text-[#1e40af] border-b border-slate-200">
-                  <th className="px-3 py-2 text-left font-bold">{bn ? 'তারিখ' : 'Date'}</th>
-                  <th className="px-3 py-2 text-left font-bold">{bn ? 'চ্যানেল' : 'Channel'}</th>
-                  <th className="px-3 py-2 text-right font-bold">{bn ? 'পরিমাণ' : 'Quantity'}</th>
-                  <th className="px-3 py-2 text-right font-bold">{bn ? 'রেট' : 'Rate'}</th>
-                  <th className="px-3 py-2 text-right font-bold">{bn ? 'মোট টাকা' : 'Total'}</th>
-                  <th className="px-3 py-2 text-left font-bold">{bn ? 'মাধ্যম / TrxID' : 'Method / TrxID'}</th>
-                  <th className="px-3 py-2 text-left font-bold">{bn ? 'স্ট্যাটাস' : 'Status'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredHistory.map((h) => (
-                  <tr key={h.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 tabular-nums">{h.date}</td>
-                    <td className="px-3 py-2 capitalize">{h.channel}</td>
-                    <td className="px-3 py-2 text-right tabular-nums font-semibold">
-                      {h.quantity.toLocaleString('en-US')}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">৳{h.rate.toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums font-bold text-[#1e40af]">
+          <>
+            <div className="md:hidden print:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+              {filteredHistory.map((h) => (
+                <div key={h.id} className="p-3.5 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="tabular-nums font-semibold text-slate-800">{h.date}</span>
+                    <span
+                      className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
+                        h.status === 'approved'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {h.status}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="capitalize text-slate-700">
+                      {h.channel} · <strong className="tabular-nums">{h.quantity.toLocaleString('en-US')}</strong> SMS
+                    </span>
+                    <span className="tabular-nums font-bold text-[#1e40af]">
                       ৳{h.totalAmount.toLocaleString('en-US')}
-                    </td>
-                    <td className="px-3 py-2">
-                      {h.paymentMethod} · <span className="font-mono text-[11px]">{h.trxRef}</span>
-                    </td>
-                    <td className="px-3 py-2">
-                      <span
-                        className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
-                          h.status === 'approved'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}
-                      >
-                        {h.status}
-                      </span>
-                    </td>
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {h.paymentMethod} · <span className="font-mono">{h.trxRef}</span> · ৳{h.rate.toFixed(2)}/SMS
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#eff6ff] text-[#1e40af] border-b border-slate-200">
+                    <th className="px-3 py-2 text-left font-bold">{bn ? 'তারিখ' : 'Date'}</th>
+                    <th className="px-3 py-2 text-left font-bold">{bn ? 'চ্যানেল' : 'Channel'}</th>
+                    <th className="px-3 py-2 text-right font-bold">{bn ? 'পরিমাণ' : 'Quantity'}</th>
+                    <th className="px-3 py-2 text-right font-bold">{bn ? 'রেট' : 'Rate'}</th>
+                    <th className="px-3 py-2 text-right font-bold">{bn ? 'মোট টাকা' : 'Total'}</th>
+                    <th className="px-3 py-2 text-left font-bold">{bn ? 'মাধ্যম / TrxID' : 'Method / TrxID'}</th>
+                    <th className="px-3 py-2 text-left font-bold">{bn ? 'স্ট্যাটাস' : 'Status'}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredHistory.map((h) => (
+                    <tr key={h.id} className="hover:bg-slate-50">
+                      <td className="px-3 py-2 tabular-nums">{h.date}</td>
+                      <td className="px-3 py-2 capitalize">{h.channel}</td>
+                      <td className="px-3 py-2 text-right tabular-nums font-semibold">
+                        {h.quantity.toLocaleString('en-US')}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">৳{h.rate.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums font-bold text-[#1e40af]">
+                        ৳{h.totalAmount.toLocaleString('en-US')}
+                      </td>
+                      <td className="px-3 py-2">
+                        {h.paymentMethod} · <span className="font-mono text-[11px]">{h.trxRef}</span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
+                            h.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {h.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

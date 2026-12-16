@@ -872,7 +872,7 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
             />
           </div>
           {mode === 'att-rep-student' && (
-            <div className="min-w-[220px] flex-1">
+            <div className="min-w-0 sm:min-w-[220px] flex-1 w-full">
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
                 {tx('Select Student', 'শিক্ষার্থী নির্বাচন')}
               </label>
@@ -1198,35 +1198,21 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-2.5">{tx('Shift', 'শিফট')}</th>
-                      <th className="px-4 py-2.5">{tx('Day of Week', 'বার')}</th>
-                      <th className="px-4 py-2.5">{tx('In Time', 'প্রবেশ')}</th>
-                      <th className="px-4 py-2.5">{tx('Late After', 'বিলম্ব')}</th>
-                      <th className="px-4 py-2.5">{tx('Out Time', 'প্রস্থান')}</th>
-                      <th className="px-4 py-2.5">{tx('Absent After', 'অনুপস্থিত')}</th>
-                      <th className="px-4 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
-                      {canEdit && <th className="px-4 py-2.5 text-right">{tx('Actions', 'অ্যাকশন')}</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {timeRules.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-2.5 font-semibold text-slate-900">{r.shift}</td>
-                        <td className="px-4 py-2.5 text-slate-700">{r.dayOfWeek}</td>
-                        <td className="px-4 py-2.5 font-mono-num">{r.inTime}</td>
-                        <td className="px-4 py-2.5 font-mono-num text-amber-700 font-medium">{r.lateAfter}</td>
-                        <td className="px-4 py-2.5 font-mono-num">{r.outTime}</td>
-                        <td className="px-4 py-2.5 font-mono-num text-rose-700">{r.absentAfter}</td>
-                        <td className="px-4 py-2.5">
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  {timeRules.map((r) => (
+                    <div key={r.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-slate-900">{r.shift}</span>
+                          <span className="text-slate-500"> · {r.dayOfWeek}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             disabled={!canEdit}
                             onClick={() => void handleToggleRule(r.id)}
-                            className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                            className={`text-[11px] font-semibold px-2.5 py-1 rounded border ${
                               r.active
                                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                                 : 'bg-slate-100 border-slate-200 text-slate-500'
@@ -1234,24 +1220,82 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                           >
                             {r.active ? tx('Active', 'সক্রিয়') : tx('Paused', 'বন্ধ')}
                           </button>
-                        </td>
-                        {canEdit && (
-                          <td className="px-4 py-2.5 text-right">
+                          {canEdit && (
                             <button
                               type="button"
                               onClick={() => void handleDeleteRule(r.id)}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
                               aria-label="Delete rule"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 font-mono-num">
+                        <div>{tx('In', 'প্রবেশ')}: <strong className="text-slate-800">{r.inTime}</strong></div>
+                        <div>{tx('Late', 'বিলম্ব')}: <strong className="text-amber-700">{r.lateAfter}</strong></div>
+                        <div>{tx('Out', 'প্রস্থান')}: <strong className="text-slate-800">{r.outTime}</strong></div>
+                        <div>{tx('Absent', 'অনুপস্থিত')}: <strong className="text-rose-700">{r.absentAfter}</strong></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-2.5">{tx('Shift', 'শিফট')}</th>
+                        <th className="px-4 py-2.5">{tx('Day of Week', 'বার')}</th>
+                        <th className="px-4 py-2.5">{tx('In Time', 'প্রবেশ')}</th>
+                        <th className="px-4 py-2.5">{tx('Late After', 'বিলম্ব')}</th>
+                        <th className="px-4 py-2.5">{tx('Out Time', 'প্রস্থান')}</th>
+                        <th className="px-4 py-2.5">{tx('Absent After', 'অনুপস্থিত')}</th>
+                        <th className="px-4 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
+                        {canEdit && <th className="px-4 py-2.5 text-right">{tx('Actions', 'অ্যাকশন')}</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {timeRules.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50/60">
+                          <td className="px-4 py-2.5 font-semibold text-slate-900">{r.shift}</td>
+                          <td className="px-4 py-2.5 text-slate-700">{r.dayOfWeek}</td>
+                          <td className="px-4 py-2.5 font-mono-num">{r.inTime}</td>
+                          <td className="px-4 py-2.5 font-mono-num text-amber-700 font-medium">{r.lateAfter}</td>
+                          <td className="px-4 py-2.5 font-mono-num">{r.outTime}</td>
+                          <td className="px-4 py-2.5 font-mono-num text-rose-700">{r.absentAfter}</td>
+                          <td className="px-4 py-2.5">
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => void handleToggleRule(r.id)}
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                                r.active
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : 'bg-slate-100 border-slate-200 text-slate-500'
+                              }`}
+                            >
+                              {r.active ? tx('Active', 'সক্রিয়') : tx('Paused', 'বন্ধ')}
                             </button>
                           </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {canEdit && (
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteRule(r.id)}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                aria-label="Delete rule"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1262,8 +1306,8 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
         <>
           {renderSectionFilterBar(false)}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-2">
-              <div className="relative w-64">
+            <div className="p-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-0 sm:max-w-[16rem]">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1273,7 +1317,7 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                   className="w-full pl-7 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#2563eb] focus:outline-none"
                 />
               </div>
-              <div className="text-xs text-slate-500 tabular-nums">
+              <div className="text-xs text-slate-500 tabular-nums shrink-0">
                 {tx('Mapped:', 'ম্যাপড:')}{' '}
                 <strong className="text-slate-900">
                   {sectionStudents.filter((s) => (deviceDrafts[s.id] ?? s.deviceId ?? '').trim()).length}
@@ -1286,47 +1330,77 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 {tx('No active students in this section.', 'এই শাখায় কোনো সক্রিয় শিক্ষার্থী নেই।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-2.5">{tx('Roll', 'রোল')}</th>
-                      <th className="px-4 py-2.5">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                      <th className="px-4 py-2.5">{tx('Student Name', 'নাম')}</th>
-                      <th className="px-4 py-2.5 min-w-[240px]">
-                        {tx('RFID / Biometric Device ID', 'RFID / বায়োমেট্রিক ডিভাইস আইডি')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {sectionStudents.map((s) => {
-                      const val = s.id in deviceDrafts ? deviceDrafts[s.id] : s.deviceId || '';
-                      return (
-                        <tr
-                          key={s.id}
-                          className={s.id in deviceDrafts ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}
-                        >
-                          <td className="px-4 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-4 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-4 py-2 font-semibold text-slate-900">{s.name}</td>
-                          <td className="px-4 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={val}
-                              onChange={(e) =>
-                                setDeviceDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
-                              }
-                              placeholder={tx('e.g. 10045 or card hex', 'যেমন: 10045')}
-                              className="w-full max-w-[240px] px-2.5 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  {sectionStudents.map((s) => {
+                    const val = s.id in deviceDrafts ? deviceDrafts[s.id] : s.deviceId || '';
+                    return (
+                      <div
+                        key={s.id}
+                        className={`p-3.5 space-y-2 text-xs ${s.id in deviceDrafts ? 'bg-blue-50/40' : ''}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{s.name}</span>
+                          <span className="font-mono-num text-[11px] text-slate-500">
+                            {tx('Roll', 'রোল')} {s.roll} · {s.studentCode}
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={val}
+                          onChange={(e) =>
+                            setDeviceDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
+                          }
+                          placeholder={tx('e.g. 10045 or card hex', 'যেমন: 10045')}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-2.5">{tx('Roll', 'রোল')}</th>
+                        <th className="px-4 py-2.5">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                        <th className="px-4 py-2.5">{tx('Student Name', 'নাম')}</th>
+                        <th className="px-4 py-2.5 min-w-[240px]">
+                          {tx('RFID / Biometric Device ID', 'RFID / বায়োমেট্রিক ডিভাইস আইডি')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sectionStudents.map((s) => {
+                        const val = s.id in deviceDrafts ? deviceDrafts[s.id] : s.deviceId || '';
+                        return (
+                          <tr
+                            key={s.id}
+                            className={s.id in deviceDrafts ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}
+                          >
+                            <td className="px-4 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
+                            <td className="px-4 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
+                            <td className="px-4 py-2 font-semibold text-slate-900">{s.name}</td>
+                            <td className="px-4 py-1.5">
+                              <input
+                                type="text"
+                                disabled={!canEdit}
+                                value={val}
+                                onChange={(e) =>
+                                  setDeviceDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
+                                }
+                                placeholder={tx('e.g. 10045 or card hex', 'যেমন: 10045')}
+                                className="w-full max-w-[240px] px-2.5 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </>
@@ -1564,33 +1638,53 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 )}
               </div>
             ) : (
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-2.5">{tx('Date', 'তারিখ')}</th>
-                    <th className="px-4 py-2.5">{tx('Day', 'বার')}</th>
-                    <th className="px-4 py-2.5">{tx('Student', 'শিক্ষার্থী')}</th>
-                    <th className="px-4 py-2.5">{tx('Status', 'অবস্থা')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+              <>
+                <div className="md:hidden print:hidden divide-y divide-slate-200">
                   {studentWiseRows.map((r) => (
-                    <tr key={r.date} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-2 font-mono-num text-slate-800">{r.date}</td>
-                      <td className="px-4 py-2 text-slate-500">{resolveDayName(r.date)}</td>
-                      <td className="px-4 py-2 font-medium text-slate-900">
-                        {selectedStudent.name} (#{selectedStudent.roll})
-                      </td>
-                      <td className="px-4 py-2 capitalize font-semibold">
+                    <div key={r.date} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <div className="font-mono-num font-semibold text-slate-900">{r.date}</div>
+                        <div className="text-[11px] text-slate-500">{resolveDayName(r.date)}</div>
+                      </div>
+                      <span className="capitalize font-semibold">
                         {r.status === 'present' && <span className="text-emerald-700">{tx('Present', 'উপস্থিত')}</span>}
                         {r.status === 'late' && <span className="text-amber-600">{tx('Late', 'বিলম্ব')}</span>}
                         {r.status === 'leave' && <span className="text-[#2563eb]">{tx('Leave', 'ছুটি')}</span>}
                         {r.status === 'absent' && <span className="text-rose-600">{tx('Absent', 'অনুপস্থিত')}</span>}
-                      </td>
-                    </tr>
+                      </span>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-2.5">{tx('Date', 'তারিখ')}</th>
+                        <th className="px-4 py-2.5">{tx('Day', 'বার')}</th>
+                        <th className="px-4 py-2.5">{tx('Student', 'শিক্ষার্থী')}</th>
+                        <th className="px-4 py-2.5">{tx('Status', 'অবস্থা')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {studentWiseRows.map((r) => (
+                        <tr key={r.date} className="hover:bg-slate-50/60">
+                          <td className="px-4 py-2 font-mono-num text-slate-800">{r.date}</td>
+                          <td className="px-4 py-2 text-slate-500">{resolveDayName(r.date)}</td>
+                          <td className="px-4 py-2 font-medium text-slate-900">
+                            {selectedStudent.name} (#{selectedStudent.roll})
+                          </td>
+                          <td className="px-4 py-2 capitalize font-semibold">
+                            {r.status === 'present' && <span className="text-emerald-700">{tx('Present', 'উপস্থিত')}</span>}
+                            {r.status === 'late' && <span className="text-amber-600">{tx('Late', 'বিলম্ব')}</span>}
+                            {r.status === 'leave' && <span className="text-[#2563eb]">{tx('Leave', 'ছুটি')}</span>}
+                            {r.status === 'absent' && <span className="text-rose-600">{tx('Absent', 'অনুপস্থিত')}</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </>
@@ -1611,38 +1705,59 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 {tx('No students in this section.', 'এই শাখায় কোনো শিক্ষার্থী নেই।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Present', 'উপস্থিত')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Late', 'বিলম্ব')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Leave', 'ছুটি')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Absent', 'অনুপস্থিত')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Days', 'মোট দিন')}</th>
-                      <th className="px-3 py-2.5 text-right">{tx('Rate %', 'হার %')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {sectionWiseRows.map((r) => (
-                      <tr key={r.student.id} className="hover:bg-slate-50/60">
-                        <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{r.student.roll}</td>
-                        <td className="px-3 py-2 font-mono-num text-slate-500">{r.student.studentCode}</td>
-                        <td className="px-3 py-2 font-semibold text-slate-900">{r.student.name}</td>
-                        <td className="px-3 py-2 text-right text-emerald-700 font-medium">{r.present}</td>
-                        <td className="px-3 py-2 text-right text-amber-600">{r.late}</td>
-                        <td className="px-3 py-2 text-right text-[#2563eb]">{r.leave}</td>
-                        <td className="px-3 py-2 text-right text-rose-600">{r.absent}</td>
-                        <td className="px-3 py-2 text-right text-slate-700">{r.total}</td>
-                        <td className="px-3 py-2 text-right font-bold text-slate-900">{r.pct}%</td>
+              <>
+                <div className="md:hidden print:hidden divide-y divide-slate-200">
+                  {sectionWiseRows.map((r) => (
+                    <div key={r.student.id} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-slate-900">{r.student.name}</span>
+                          <span className="text-[11px] text-slate-500 font-mono-num"> · #{r.student.roll}</span>
+                        </div>
+                        <span className="font-bold text-slate-900 font-mono-num">{r.pct}%</span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 text-[11px] tabular-nums bg-slate-50 rounded-lg p-2">
+                        <div className="text-emerald-700">P: <strong>{r.present}</strong></div>
+                        <div className="text-amber-600">L: <strong>{r.late}</strong></div>
+                        <div className="text-[#2563eb]">Lv: <strong>{r.leave}</strong></div>
+                        <div className="text-rose-600">A: <strong>{r.absent}</strong></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
+                        <th className="px-3 py-2.5">{tx('ID', 'আইডি')}</th>
+                        <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Present', 'উপস্থিত')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Late', 'বিলম্ব')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Leave', 'ছুটি')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Absent', 'অনুপস্থিত')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Days', 'মোট দিন')}</th>
+                        <th className="px-3 py-2.5 text-right">{tx('Rate %', 'হার %')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {sectionWiseRows.map((r) => (
+                        <tr key={r.student.id} className="hover:bg-slate-50/60">
+                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{r.student.roll}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-500">{r.student.studentCode}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900">{r.student.name}</td>
+                          <td className="px-3 py-2 text-right text-emerald-700 font-medium">{r.present}</td>
+                          <td className="px-3 py-2 text-right text-amber-600">{r.late}</td>
+                          <td className="px-3 py-2 text-right text-[#2563eb]">{r.leave}</td>
+                          <td className="px-3 py-2 text-right text-rose-600">{r.absent}</td>
+                          <td className="px-3 py-2 text-right text-slate-700">{r.total}</td>
+                          <td className="px-3 py-2 text-right font-bold text-slate-900">{r.pct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </>
@@ -1758,7 +1873,7 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 <option value="rejected">{tx('Rejected', 'বাতিল')}</option>
               </select>
             </div>
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-0 sm:min-w-[200px] w-full">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1806,48 +1921,77 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 {tx('No leave applications found for this filter.', 'কোনো ছুটির আবেদন পাওয়া যায়নি।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5">{tx('Student ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
-                      <th className="px-3 py-2.5">{tx('Class / Sec', 'শ্রেণি / শাখা')}</th>
-                      <th className="px-3 py-2.5">{tx('Leave Type', 'ছুটির ধরন')}</th>
-                      <th className="px-3 py-2.5">{tx('From – To', 'তারিখ')}</th>
-                      <th className="px-3 py-2.5">{tx('Reason', 'কারণ')}</th>
-                      <th className="px-3 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredLeaveApps.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50/60">
-                        <td className="px-3 py-2 font-mono-num text-slate-500">{a.studentCode}</td>
-                        <td className="px-3 py-2 font-semibold text-slate-900">{a.studentName}</td>
-                        <td className="px-3 py-2 text-slate-600">{a.className} ({a.section})</td>
-                        <td className="px-3 py-2 text-slate-700">{a.leaveType}</td>
-                        <td className="px-3 py-2 font-mono-num text-slate-600 whitespace-nowrap">
-                          {a.fromDate} → {a.toDate}
-                        </td>
-                        <td className="px-3 py-2 text-slate-600">{a.reason || '-'}</td>
-                        <td className="px-3 py-2 capitalize font-semibold">
-                          <span
-                            className={
-                              a.status === 'approved'
-                                ? 'text-emerald-700'
-                                : a.status === 'pending'
+              <>
+                <div className="md:hidden print:hidden divide-y divide-slate-200">
+                  {filteredLeaveApps.map((a) => (
+                    <div key={a.id} className="p-3.5 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-slate-900">{a.studentName}</span>
+                          <span className="text-[11px] text-slate-500"> · {a.className} ({a.section})</span>
+                        </div>
+                        <span
+                          className={`capitalize font-semibold text-[11px] ${
+                            a.status === 'approved'
+                              ? 'text-emerald-700'
+                              : a.status === 'pending'
                                 ? 'text-amber-600'
                                 : 'text-rose-600'
-                            }
-                          >
-                            {a.status}
-                          </span>
-                        </td>
+                          }`}
+                        >
+                          {a.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 font-mono-num">
+                        {a.leaveType} · {a.fromDate} → {a.toDate}
+                      </div>
+                      {a.reason && <div className="text-[11px] text-slate-500">{a.reason}</div>}
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2.5">{tx('Student ID', 'আইডি')}</th>
+                        <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
+                        <th className="px-3 py-2.5">{tx('Class / Sec', 'শ্রেণি / শাখা')}</th>
+                        <th className="px-3 py-2.5">{tx('Leave Type', 'ছুটির ধরন')}</th>
+                        <th className="px-3 py-2.5">{tx('From – To', 'তারিখ')}</th>
+                        <th className="px-3 py-2.5">{tx('Reason', 'কারণ')}</th>
+                        <th className="px-3 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredLeaveApps.map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50/60">
+                          <td className="px-3 py-2 font-mono-num text-slate-500">{a.studentCode}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900">{a.studentName}</td>
+                          <td className="px-3 py-2 text-slate-600">{a.className} ({a.section})</td>
+                          <td className="px-3 py-2 text-slate-700">{a.leaveType}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-600 whitespace-nowrap">
+                            {a.fromDate} → {a.toDate}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600">{a.reason || '-'}</td>
+                          <td className="px-3 py-2 capitalize font-semibold">
+                            <span
+                              className={
+                                a.status === 'approved'
+                                  ? 'text-emerald-700'
+                                  : a.status === 'pending'
+                                  ? 'text-amber-600'
+                                  : 'text-rose-600'
+                              }
+                            >
+                              {a.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1996,49 +2140,73 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
                 {tx('No punch logs found for the selected date.', 'নির্বাচিত তারিখে কোনো পাঞ্চ লগ নেই।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5">{tx('Date', 'তারিখ')}</th>
-                      <th className="px-3 py-2.5">{tx('Time', 'সময়')}</th>
-                      <th className="px-3 py-2.5">{tx('Device User ID', 'ডিভাইস আইডি')}</th>
-                      <th className="px-3 py-2.5">{tx('Matched Student', 'শিক্ষার্থী')}</th>
-                      <th className="px-3 py-2.5">{tx('Punch', 'পাঞ্চ')}</th>
-                      <th className="px-3 py-2.5">{tx('Device', 'ডিভাইস')}</th>
-                      <th className="px-3 py-2.5">{tx('Status', 'অবস্থা')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredDeviceLogs.map((l) => (
-                      <tr key={l.id} className="hover:bg-slate-50/60">
-                        <td className="px-3 py-2 font-mono-num">{l.date}</td>
-                        <td className="px-3 py-2 font-mono-num font-semibold">{l.time}</td>
-                        <td className="px-3 py-2 font-mono-num text-slate-600">{l.deviceUserId}</td>
-                        <td className="px-3 py-2">
-                          {l.studentName ? (
-                            <div>
-                              <span className="font-semibold text-slate-900">{l.studentName}</span>{' '}
-                              <span className="text-[11px] text-slate-500">
-                                ({l.className}-{l.section})
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 italic">{tx('Unmapped', 'ম্যাপ করা নেই')}</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{l.punchType}</td>
-                        <td className="px-3 py-2 text-slate-600">{l.deviceName}</td>
-                        <td className="px-3 py-2 font-semibold capitalize">
+              <>
+                <div className="md:hidden divide-y divide-slate-200">
+                  {filteredDeviceLogs.map((l) => (
+                    <div key={l.id} className="p-3.5 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {l.studentName || <span className="text-slate-400 italic">{tx('Unmapped', 'ম্যাপ করা নেই')}</span>}
+                        </span>
+                        <span className="font-semibold capitalize text-[11px]">
                           {l.status === 'present' && <span className="text-emerald-700">Present</span>}
                           {l.status === 'late' && <span className="text-amber-600">Late</span>}
                           {l.status === 'unmapped' && <span className="text-rose-600">Unmapped</span>}
-                        </td>
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num">
+                        <span>{l.date} {l.time}</span>
+                        <span>{l.punchType}</span>
+                        <span>ID: {l.deviceUserId}</span>
+                        <span>{l.deviceName}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2.5">{tx('Date', 'তারিখ')}</th>
+                        <th className="px-3 py-2.5">{tx('Time', 'সময়')}</th>
+                        <th className="px-3 py-2.5">{tx('Device User ID', 'ডিভাইস আইডি')}</th>
+                        <th className="px-3 py-2.5">{tx('Matched Student', 'শিক্ষার্থী')}</th>
+                        <th className="px-3 py-2.5">{tx('Punch', 'পাঞ্চ')}</th>
+                        <th className="px-3 py-2.5">{tx('Device', 'ডিভাইস')}</th>
+                        <th className="px-3 py-2.5">{tx('Status', 'অবস্থা')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredDeviceLogs.map((l) => (
+                        <tr key={l.id} className="hover:bg-slate-50/60">
+                          <td className="px-3 py-2 font-mono-num">{l.date}</td>
+                          <td className="px-3 py-2 font-mono-num font-semibold">{l.time}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-600">{l.deviceUserId}</td>
+                          <td className="px-3 py-2">
+                            {l.studentName ? (
+                              <div>
+                                <span className="font-semibold text-slate-900">{l.studentName}</span>{' '}
+                                <span className="text-[11px] text-slate-500">
+                                  ({l.className}-{l.section})
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400 italic">{tx('Unmapped', 'ম্যাপ করা নেই')}</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{l.punchType}</td>
+                          <td className="px-3 py-2 text-slate-600">{l.deviceName}</td>
+                          <td className="px-3 py-2 font-semibold capitalize">
+                            {l.status === 'present' && <span className="text-emerald-700">Present</span>}
+                            {l.status === 'late' && <span className="text-amber-600">Late</span>}
+                            {l.status === 'unmapped' && <span className="text-rose-600">Unmapped</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>

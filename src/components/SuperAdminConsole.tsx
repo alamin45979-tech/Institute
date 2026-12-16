@@ -561,7 +561,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
         {/* Issued Credentials Banner */}
         {issuedList.length > 0 && (
           <div className="ip-anim-toast bg-emerald-50 border border-emerald-200 rounded-xl p-5">
@@ -775,7 +775,167 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
           </div>
         ) : (
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {filtered.map((inst) => (
+                <div key={inst.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0">
+                        {inst.logoInitials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm text-slate-900 break-words">{inst.name}</div>
+                        <div className="text-xs text-slate-500">
+                          ID: <span className="font-mono-num">{inst.code}</span> · {inst.instituteType}
+                        </div>
+                      </div>
+                    </div>
+                    {inst.status === 'active' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{tx('Active', 'সক্রিয়')}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 shrink-0">
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>{tx('Suspended', 'স্থগিত')}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-lg p-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-slate-500">{tx('Username / Key', 'ইউজারনেম ও পাসওয়ার্ড')}</div>
+                      <div className="font-mono-num font-semibold text-slate-800 truncate">{inst.portalUsername}</div>
+                      {vaultMap[inst.id]?.portalPassword && (
+                        <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                          <span className="font-mono-num bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                            {revealedPassIds[inst.id] ? vaultMap[inst.id].portalPassword : '••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedPassIds((prev) => ({
+                                ...prev,
+                                [inst.id]: !prev[inst.id],
+                              }))
+                            }
+                            className="p-1 text-slate-500 hover:text-[#2563eb]"
+                            aria-label="Toggle password"
+                          >
+                            {revealedPassIds[inst.id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyText(
+                                `row-${inst.id}`,
+                                `Username: ${inst.portalUsername}\nPassword: ${vaultMap[inst.id].portalPassword}`
+                              )
+                            }
+                            className="p-1 text-slate-500 hover:text-[#2563eb]"
+                            aria-label="Copy credentials"
+                          >
+                            {copiedKey === `row-${inst.id}` ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <div className="text-[11px] text-slate-500">{inst.planName}</div>
+                      <div className="font-mono-num text-slate-800 font-medium">Exp: {inst.subscriptionExpiresAt}</div>
+                      <div className="text-[11px] text-slate-500 font-mono-num">
+                        Cap {inst.studentLimit} · M:{inst.smsBalanceMasking} NM:{inst.smsBalanceNonMasking}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenInstitutePortal(inst)}
+                      className="flex-1 min-w-[120px] min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{tx('Open Portal', 'পোর্টাল খুলুন')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openManageModal(inst)}
+                      className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded-lg inline-flex items-center gap-1"
+                    >
+                      <Settings2 className="w-3.5 h-3.5" />
+                      <span>{tx('Manage', 'নিয়ন্ত্রণ')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetTarget(inst);
+                        setResetUsername(inst.portalUsername);
+                        setResetPassword('');
+                      }}
+                      className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded-lg"
+                      title="Keys"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === inst.id}
+                      onClick={() => handleToggleStatus(inst)}
+                      className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium border rounded-lg ${
+                        inst.status === 'active'
+                          ? 'text-amber-700 border-amber-200 hover:bg-amber-50'
+                          : 'text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {inst.status === 'active' ? 'Suspend' : 'Activate'}
+                    </button>
+                    {confirmDeleteId === inst.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busyId === inst.id}
+                          onClick={() => handleDelete(inst.id)}
+                          className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-white bg-rose-600 rounded-lg"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[38px] px-2 py-1 text-xs text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(inst.id)}
+                        className="min-h-[38px] px-2.5 py-1.5 text-rose-600 border border-slate-200 rounded-lg"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {filtered.length === 0 && (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  No institutes match your current filter.
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
@@ -1364,7 +1524,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Plan Name</label>
                   <input
@@ -1456,7 +1616,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
               <div>
                 <div className="text-xs font-semibold text-slate-700 mb-2">Allowed Portal Modules</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ALL_PORTAL_MODULES.map((mod) => {
                     const checked = manageForm.enabledModules.includes(mod.id);
                     return (

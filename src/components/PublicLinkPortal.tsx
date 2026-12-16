@@ -248,21 +248,21 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Top Bar */}
-      <header className="print:hidden h-14 bg-gradient-to-r from-[#1e40af] via-[#1d4ed8] to-[#2563eb] text-white px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-xs">
+      <header className="print:hidden h-14 bg-gradient-to-r from-[#1e40af] via-[#1d4ed8] to-[#2563eb] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 shadow-xs">
         <button
           type="button"
           onClick={onExitToLogin}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white/95 hover:text-white bg-white/15 hover:bg-white/25 rounded-lg transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold text-white/95 hover:text-white bg-white/15 hover:bg-white/25 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{tx('Portal Login', 'পোর্টাল লগইন')}</span>
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <LanguageToggle variant="header" />
         </div>
       </header>
 
-      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6">
+      <main className="flex-1 max-w-2xl w-full mx-auto p-3 sm:p-6">
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <div className="h-14 bg-slate-100 rounded-lg animate-pulse" />
@@ -356,26 +356,26 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs space-y-2">
-                  <div className="flex justify-between gap-2">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 sm:p-4 text-xs space-y-2.5">
+                  <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                     <span className="text-slate-500">{tx('Reference ID:', 'রেফারেন্স আইডি:')}</span>
-                    <span className="font-mono-num font-bold text-[#1e40af]">{submittedDoc.id}</span>
+                    <span className="font-mono-num font-bold text-[#1e40af] break-all text-right">{submittedDoc.id}</span>
                   </div>
-                  <div className="flex justify-between gap-2">
+                  <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                     <span className="text-slate-500">{tx('Submitted At:', 'জমার সময়:')}</span>
-                    <span className="font-mono-num text-slate-800">{submittedDoc.submittedAt}</span>
+                    <span className="font-mono-num text-slate-800 text-right">{submittedDoc.submittedAt}</span>
                   </div>
                   {mode === 'pay' ? (
                     <>
-                      <div className="flex justify-between gap-2">
+                      <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                         <span className="text-slate-500">{tx('Payer Name:', 'প্রদানকারীর নাম:')}</span>
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 break-words text-right">
                           {String(submittedDoc.payload.payerName || '')}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2">
+                      <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                         <span className="text-slate-500">{tx('Amount / Channel:', 'পরিমাণ / মাধ্যম:')}</span>
-                        <span className="font-mono-num font-bold text-emerald-700">
+                        <span className="font-mono-num font-bold text-emerald-700 break-all text-right">
                           ৳{String(submittedDoc.payload.amount || 0)} ·{' '}
                           {String(submittedDoc.payload.channel || '')} (
                           {String(submittedDoc.payload.trxId || '')})
@@ -384,22 +384,22 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                     </>
                   ) : (
                     <>
-                      <div className="flex justify-between gap-2">
+                      <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                         <span className="text-slate-500">{tx('Applicant:', 'আবেদনকারী:')}</span>
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 break-words text-right">
                           {String(submittedDoc.payload.studentName || '')}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2">
+                      <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                         <span className="text-slate-500">{tx('Class / Year:', 'শ্রেণি / শিক্ষাবর্ষ:')}</span>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 text-right">
                           {String(submittedDoc.payload.className || '')} (
                           {String(submittedDoc.payload.academicYear || '')})
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2">
+                      <div className="flex flex-wrap justify-between gap-1 sm:gap-2">
                         <span className="text-slate-500">{tx('Guardian Phone:', 'অভিভাবকের ফোন:')}</span>
-                        <span className="font-mono-num text-slate-800">
+                        <span className="font-mono-num text-slate-800 text-right">
                           {String(submittedDoc.payload.guardianPhone || '')}
                         </span>
                       </div>

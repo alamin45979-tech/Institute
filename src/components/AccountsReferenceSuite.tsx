@@ -530,13 +530,13 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm print:hidden">
         <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
           {meta.icon}
         </div>
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{meta.title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">{meta.title}</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
         </div>
       </div>
 
@@ -562,12 +562,12 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleSaveContra}
-            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন কন্ট্রা এন্ট্রি' : 'New Contra Entry'}
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'তারিখ' : 'Date'}</label>
                 <input
@@ -592,7 +592,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'হতে (Credit)' : 'From (Cr)'}</label>
                 <select
@@ -649,7 +649,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
           </form>
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? 'এই মাসের কন্ট্রা / ট্রান্সফার' : 'Monthly Contra & Transfers'}
               </h3>
@@ -660,43 +660,70 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                 className="h-8 px-2.5 rounded-lg border border-slate-300 text-xs"
               />
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">Voucher / Date</th>
-                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'রুট' : 'Route'}</th>
-                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(ledger?.vouchers || [])
+            <div className="md:hidden divide-y divide-slate-100">
+              {(ledger?.vouchers || []).filter((v) => v.voucherType === 'Fund Transfer').length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো কন্ট্রা ভাউচার নেই।' : 'No contra entries this month.')}
+                </div>
+              ) : (
+                (ledger?.vouchers || [])
                   .filter((v) => v.voucherType === 'Fund Transfer')
                   .map((v) => (
-                    <tr key={v.id}>
-                      <td className="px-4 py-2 text-xs tabular-nums">
-                        <div className="font-semibold text-blue-700">{v.voucherNo}</div>
-                        <div className="text-slate-500">{v.date}</div>
-                      </td>
-                      <td className="px-3 py-2 text-slate-800">
-                        <div className="font-medium">
-                          {v.paymentMode} → {v.toMode}
+                    <div key={v.id} className="p-3.5 space-y-1 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-blue-700 tabular-nums">{v.voucherNo}</span>
+                          <span className="text-slate-500 ml-2 tabular-nums">{v.date}</span>
                         </div>
-                        <div className="text-xs text-slate-500">{v.description}</div>
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums font-semibold text-slate-900">
-                        {fmtTk(v.amount)}
+                        <span className="tabular-nums font-semibold text-sm text-slate-900">{fmtTk(v.amount)}</span>
+                      </div>
+                      <div className="font-medium text-slate-800">
+                        {v.paymentMode} → {v.toMode}
+                      </div>
+                      <div className="text-slate-500">{v.description}</div>
+                    </div>
+                  ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold">Voucher / Date</th>
+                    <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'রুট' : 'Route'}</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(ledger?.vouchers || [])
+                    .filter((v) => v.voucherType === 'Fund Transfer')
+                    .map((v) => (
+                      <tr key={v.id}>
+                        <td className="px-4 py-2 text-xs tabular-nums">
+                          <div className="font-semibold text-blue-700">{v.voucherNo}</div>
+                          <div className="text-slate-500">{v.date}</div>
+                        </td>
+                        <td className="px-3 py-2 text-slate-800">
+                          <div className="font-medium">
+                            {v.paymentMode} → {v.toMode}
+                          </div>
+                          <div className="text-xs text-slate-500">{v.description}</div>
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums font-semibold text-slate-900">
+                          {fmtTk(v.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  {(ledger?.vouchers || []).filter((v) => v.voucherType === 'Fund Transfer').length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
+                        {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো কন্ট্রা ভাউচার নেই।' : 'No contra entries this month.')}
                       </td>
                     </tr>
-                  ))}
-                {(ledger?.vouchers || []).filter((v) => v.voucherType === 'Fund Transfer').length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
-                      {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো কন্ট্রা ভাউচার নেই।' : 'No contra entries this month.')}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -706,12 +733,12 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleSaveJournal}
-            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন জার্নাল সমন্বয়' : 'New Journal Adjustment'}
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'তারিখ' : 'Date'}</label>
                 <input
@@ -767,7 +794,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরিমাণ (৳)' : 'Amount (৳)'}</label>
                 <input
@@ -813,7 +840,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
           </form>
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? 'এই মাসের জার্নাল ভাউচার' : 'Monthly Journal Vouchers'}
               </h3>
@@ -824,39 +851,64 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                 className="h-8 px-2.5 rounded-lg border border-slate-300 text-xs"
               />
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">JV / Date</th>
-                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ডেবিট / ক্রেডিট' : 'Debit / Credit'}</th>
-                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(ledger?.vouchers || [])
+            <div className="md:hidden divide-y divide-slate-100">
+              {(ledger?.vouchers || []).filter((v) => v.subType === 'Journal').length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো জার্নাল ভাউচার নেই।' : 'No journal vouchers this month.')}
+                </div>
+              ) : (
+                (ledger?.vouchers || [])
                   .filter((v) => v.subType === 'Journal')
                   .map((v) => (
-                    <tr key={v.id}>
-                      <td className="px-4 py-2 text-xs tabular-nums">
-                        <div className="font-semibold text-blue-700">{v.voucherNo}</div>
-                        <div className="text-slate-500">{v.date}</div>
-                      </td>
-                      <td className="px-3 py-2 text-xs">
-                        <div className="font-medium text-slate-900">{v.accountHeadName}</div>
-                        <div className="text-slate-500">{v.description}</div>
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums font-semibold">{fmtTk(v.amount)}</td>
-                    </tr>
-                  ))}
-                {(ledger?.vouchers || []).filter((v) => v.subType === 'Journal').length === 0 && (
+                    <div key={v.id} className="p-3.5 space-y-1 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-blue-700 tabular-nums">{v.voucherNo}</span>
+                          <span className="text-slate-500 ml-2 tabular-nums">{v.date}</span>
+                        </div>
+                        <span className="tabular-nums font-semibold text-sm text-slate-900">{fmtTk(v.amount)}</span>
+                      </div>
+                      <div className="font-medium text-slate-900">{v.accountHeadName}</div>
+                      <div className="text-slate-500">{v.description}</div>
+                    </div>
+                  ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
-                      {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো জার্নাল ভাউচার নেই।' : 'No journal vouchers this month.')}
-                    </td>
+                    <th className="text-left px-4 py-2.5 font-semibold">JV / Date</th>
+                    <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ডেবিট / ক্রেডিট' : 'Debit / Credit'}</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(ledger?.vouchers || [])
+                    .filter((v) => v.subType === 'Journal')
+                    .map((v) => (
+                      <tr key={v.id}>
+                        <td className="px-4 py-2 text-xs tabular-nums">
+                          <div className="font-semibold text-blue-700">{v.voucherNo}</div>
+                          <div className="text-slate-500">{v.date}</div>
+                        </td>
+                        <td className="px-3 py-2 text-xs">
+                          <div className="font-medium text-slate-900">{v.accountHeadName}</div>
+                          <div className="text-slate-500">{v.description}</div>
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums font-semibold">{fmtTk(v.amount)}</td>
+                      </tr>
+                    ))}
+                  {(ledger?.vouchers || []).filter((v) => v.subType === 'Journal').length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
+                        {loading ? (isBn ? 'লোড হচ্ছে...' : 'Loading...') : (isBn ? 'কোনো জার্নাল ভাউচার নেই।' : 'No journal vouchers this month.')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -865,16 +917,16 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
       {screen === 'acc-v-delete' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-end gap-3">
-            <div>
+            <div className="w-full sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'মাস' : 'Month'}</label>
               <input
                 type="month"
                 value={monthKey}
                 onChange={(e) => setMonthKey(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm"
               />
             </div>
-            <div className="flex-1 min-w-[200px]">
+            <div className="w-full sm:flex-1 sm:min-w-[200px]">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'খুঁজুন' : 'Search Voucher'}</label>
               <input
                 value={search}
@@ -884,7 +936,65 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               />
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-slate-100">
+            {(ledger?.vouchers || [])
+              .filter(
+                (v) =>
+                  !q ||
+                  v.voucherNo.toLowerCase().includes(q) ||
+                  v.accountHeadName.toLowerCase().includes(q) ||
+                  v.description.toLowerCase().includes(q)
+              )
+              .map((v) => (
+                <div key={v.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-blue-700 tabular-nums">{v.voucherNo}</span>
+                      <span className="text-slate-500 ml-2 tabular-nums">{v.date} · {v.subType || v.voucherType}</span>
+                    </div>
+                    <span className="tabular-nums font-semibold text-sm text-slate-900">{fmtTk(v.amount)}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900">{v.accountHeadName}</div>
+                      <div className="text-slate-500">{v.description}</div>
+                    </div>
+                    {canEdit && (
+                      <div className="shrink-0">
+                        {confirmDeleteId === v.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleDeleteVoucher(v.id)}
+                              className="h-8 px-3 rounded-lg bg-rose-600 text-white text-xs font-medium"
+                            >
+                              {isBn ? 'নিশ্চিত' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="h-8 px-2.5 rounded-lg border border-slate-300 text-xs"
+                            >
+                              {isBn ? 'না' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(v.id)}
+                            className="h-8 px-3 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> {isBn ? 'মুছুন' : 'Delete'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -960,7 +1070,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
       {/* 4. TRIAL BALANCE */}
       {screen === 'acc-rep-trial' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
                 {institute.name} — {isBn ? 'ট্রায়াল ব্যালেন্স' : 'Trial Balance'} ({reportYear})
@@ -975,7 +1085,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                     : `Difference: ${fmtTk(Math.abs(trialTotals.debit - trialTotals.credit))}`}
               </p>
             </div>
-            <div className="flex items-center gap-2 print:hidden">
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
               <select
                 value={reportYear}
                 onChange={(e) => setReportYear(e.target.value)}
@@ -1007,31 +1117,54 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               </button>
             </div>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'হিসাব খাত' : 'Account'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Category'}</th>
-                <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ডেবিট (Dr)' : 'Debit (Dr)'}</th>
-                <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ক্রেডিট (Cr)' : 'Credit (Cr)'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {trialRows.map((r) => (
-                <tr key={r.label}>
-                  <td className="px-4 py-2 font-medium text-slate-800">{r.label}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{r.category}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.debit > 0 ? fmtTk(r.debit) : '—'}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.credit > 0 ? fmtTk(r.credit) : '—'}</td>
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {trialRows.map((r) => (
+              <div key={r.label} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <div className="font-medium text-slate-800">{r.label}</div>
+                  <div className="text-slate-500">{r.category}</div>
+                </div>
+                <div className="text-right tabular-nums shrink-0">
+                  {r.debit > 0 && <div className="font-semibold text-slate-900">Dr {fmtTk(r.debit)}</div>}
+                  {r.credit > 0 && <div className="font-semibold text-blue-700">Cr {fmtTk(r.credit)}</div>}
+                </div>
+              </div>
+            ))}
+            <div className="p-3.5 bg-blue-50/70 flex items-center justify-between text-xs font-bold text-blue-900">
+              <span>{isBn ? 'সর্বমোট' : 'Total'}</span>
+              <div className="text-right tabular-nums">
+                <span>Dr {fmtTk(trialTotals.debit)}</span>
+                <span className="ml-3">Cr {fmtTk(trialTotals.credit)}</span>
+              </div>
+            </div>
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <tr>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'হিসাব খাত' : 'Account'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Category'}</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ডেবিট (Dr)' : 'Debit (Dr)'}</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ক্রেডিট (Cr)' : 'Credit (Cr)'}</th>
                 </tr>
-              ))}
-              <tr className="bg-blue-50/70 font-bold text-blue-900">
-                <td colSpan={2} className="px-4 py-2.5 text-right">{isBn ? 'সর্বমোট' : 'Total'}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums">{fmtTk(trialTotals.debit)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums">{fmtTk(trialTotals.credit)}</td>
-              </tr>
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {trialRows.map((r) => (
+                  <tr key={r.label}>
+                    <td className="px-4 py-2 font-medium text-slate-800">{r.label}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500">{r.category}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.debit > 0 ? fmtTk(r.debit) : '—'}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.credit > 0 ? fmtTk(r.credit) : '—'}</td>
+                  </tr>
+                ))}
+                <tr className="bg-blue-50/70 font-bold text-blue-900">
+                  <td colSpan={2} className="px-4 py-2.5 text-right">{isBn ? 'সর্বমোট' : 'Total'}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{fmtTk(trialTotals.debit)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{fmtTk(trialTotals.credit)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1039,25 +1172,25 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
       {screen === 'acc-rep-book' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-end justify-between gap-3 print:hidden">
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
+            <div className="flex flex-wrap items-end gap-3 w-full sm:w-auto">
+              <div className="w-full sm:w-auto">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'বছর' : 'Year'}</label>
                 <select
                   value={reportYear}
                   onChange={(e) => setReportYear(e.target.value)}
-                  className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                  className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
                 >
                   {masterConfig.academicYears.map((y) => (
                     <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="w-full sm:w-auto">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'অ্যাকাউন্ট / খাত' : 'Account / Head'}</label>
                 <select
                   value={bookAccountKey}
                   onChange={(e) => setBookAccountKey(e.target.value)}
-                  className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white min-w-[230px]"
+                  className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white sm:min-w-[230px]"
                 >
                   <optgroup label={isBn ? 'ক্যাশ / ব্যাংক বুক' : 'Cash / Bank Books'}>
                     <option value="mode:Cash">Cash Book</option>
@@ -1082,45 +1215,73 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
             </button>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'তারিখ / নং' : 'Date / Voucher'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'বিবরণ' : 'Particulars'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">Dr</th>
-                <th className="text-right px-3 py-2.5 font-semibold">Cr</th>
-                <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'জের (Balance)' : 'Balance'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {bookRows.length === 0 ? (
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {bookRows.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                {isBn ? 'এই অ্যাকাউন্টে কোনো লেনদেন নেই।' : 'No entries found for this account.'}
+              </div>
+            ) : (
+              bookRows.map((r) => (
+                <div key={r.id} className="p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-blue-700 tabular-nums">{r.voucherNo}</span>
+                      <span className="text-slate-500 ml-2 tabular-nums">{r.date}</span>
+                    </div>
+                    <span className="tabular-nums font-semibold text-slate-900">
+                      {isBn ? 'জের:' : 'Bal:'} {fmtTk(r.balance)}
+                    </span>
+                  </div>
+                  <div className="text-slate-800">{r.particulars}</div>
+                  <div className="flex gap-4 tabular-nums">
+                    {r.debit > 0 && <span className="text-emerald-700 font-medium">Dr {fmtTk(r.debit)}</span>}
+                    {r.credit > 0 && <span className="text-rose-700 font-medium">Cr {fmtTk(r.credit)}</span>}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    {isBn ? 'এই অ্যাকাউন্টে কোনো লেনদেন নেই।' : 'No entries found for this account.'}
-                  </td>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'তারিখ / নং' : 'Date / Voucher'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'বিবরণ' : 'Particulars'}</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Dr</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Cr</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'জের (Balance)' : 'Balance'}</th>
                 </tr>
-              ) : (
-                bookRows.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-2 text-xs tabular-nums">
-                      <div className="font-semibold text-blue-700">{r.voucherNo}</div>
-                      <div className="text-slate-500">{r.date}</div>
-                    </td>
-                    <td className="px-3 py-2 text-slate-800 text-xs">{r.particulars}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
-                      {r.debit > 0 ? fmtTk(r.debit) : '—'}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-rose-700">
-                      {r.credit > 0 ? fmtTk(r.credit) : '—'}
-                    </td>
-                    <td className="px-4 py-2 text-right tabular-nums font-semibold text-slate-900">
-                      {fmtTk(r.balance)}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bookRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                      {isBn ? 'এই অ্যাকাউন্টে কোনো লেনদেন নেই।' : 'No entries found for this account.'}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  bookRows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="px-4 py-2 text-xs tabular-nums">
+                        <div className="font-semibold text-blue-700">{r.voucherNo}</div>
+                        <div className="text-slate-500">{r.date}</div>
+                      </td>
+                      <td className="px-3 py-2 text-slate-800 text-xs">{r.particulars}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
+                        {r.debit > 0 ? fmtTk(r.debit) : '—'}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-rose-700">
+                        {r.credit > 0 ? fmtTk(r.credit) : '—'}
+                      </td>
+                      <td className="px-4 py-2 text-right tabular-nums font-semibold text-slate-900">
+                        {fmtTk(r.balance)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1128,24 +1289,24 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
       {screen === 'acc-tx-voucher' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-end gap-3 print:hidden">
-            <div>
+            <div className="w-[calc(50%-0.375rem)] sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'বছর' : 'Year'}</label>
               <select
                 value={reportYear}
                 onChange={(e) => setReportYear(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 {masterConfig.academicYears.map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>
             </div>
-            <div>
+            <div className="w-[calc(50%-0.375rem)] sm:w-auto">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ধরন' : 'Type'}</label>
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
-                className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
               >
                 <option value="all">{isBn ? 'সব ধরন' : 'All Types'}</option>
                 <option value="Income">{isBn ? 'রিসিপ্ট / আয়' : 'Receipt / Income'}</option>
@@ -1153,7 +1314,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
                 <option value="Fund Transfer">{isBn ? 'কন্ট্রা / ট্রান্সফার' : 'Contra / Transfer'}</option>
               </select>
             </div>
-            <div className="flex-1 min-w-[180px]">
+            <div className="w-full sm:flex-1 sm:min-w-[180px]">
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'খুঁজুন' : 'Search'}</label>
               <input
                 value={search}
@@ -1170,7 +1331,42 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {allYearVouchers
+              .filter(
+                (v) =>
+                  (typeFilter === 'all' || v.voucherType === typeFilter) &&
+                  (!q ||
+                    v.voucherNo.toLowerCase().includes(q) ||
+                    v.accountHeadName.toLowerCase().includes(q))
+              )
+              .map((v) => (
+                <div key={v.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-blue-700 tabular-nums">{v.voucherNo}</span>
+                      <span className="text-slate-500 ml-2 tabular-nums">{v.date}</span>
+                    </div>
+                    <span
+                      className={`tabular-nums font-semibold text-sm ${
+                        v.voucherType === 'Income'
+                          ? 'text-emerald-700'
+                          : v.voucherType === 'Expense'
+                            ? 'text-rose-700'
+                            : 'text-slate-800'
+                      }`}
+                    >
+                      {fmtTk(v.amount)}
+                    </span>
+                  </div>
+                  <div className="font-medium text-slate-900">{v.accountHeadName}</div>
+                  <div className="text-slate-500">
+                    {v.subType || v.voucherType} · {v.paymentMode}
+                  </div>
+                </div>
+              ))}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -1223,7 +1419,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
       {/* 7. TRANSACTION REPORT: USER WISE */}
       {screen === 'acc-tx-user' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'ইউজার ভিত্তিক লেনদেন সারসংক্ষেপ' : 'User Wise Summary'} ({reportYear})
             </h3>
@@ -1246,49 +1442,83 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               </button>
             </div>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ইউজার' : 'User'}</th>
-                <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ভাউচার সংখ্যা' : 'Vouchers'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট আয়' : 'Income'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট ব্যয়' : 'Expense'}</th>
-                <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ট্রান্সফার' : 'Transfer'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {userWiseRows.length === 0 ? (
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {userWiseRows.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                {isBn ? 'কোনো লেনদেন পাওয়া যায়নি।' : 'No transactions found for this year.'}
+              </div>
+            ) : (
+              userWiseRows.map((u) => (
+                <div key={u.uid} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-slate-900">{u.name}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      {u.count} {isBn ? 'টি ভাউচার' : 'vouchers'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 tabular-nums">
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'আয়' : 'Income'}</div>
+                      <div className="font-semibold text-emerald-700">{fmtTk(u.income)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'ব্যয়' : 'Expense'}</div>
+                      <div className="font-semibold text-rose-700">{fmtTk(u.expense)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'ট্রান্সফার' : 'Transfer'}</div>
+                      <div className="font-semibold text-blue-700">{fmtTk(u.transfer)}</div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    {isBn ? 'কোনো লেনদেন পাওয়া যায়নি।' : 'No transactions found for this year.'}
-                  </td>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ইউজার' : 'User'}</th>
+                  <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ভাউচার সংখ্যা' : 'Vouchers'}</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট আয়' : 'Income'}</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট ব্যয়' : 'Expense'}</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'ট্রান্সফার' : 'Transfer'}</th>
                 </tr>
-              ) : (
-                userWiseRows.map((u) => (
-                  <tr key={u.uid}>
-                    <td className="px-4 py-2.5 font-medium text-slate-900">{u.name}</td>
-                    <td className="px-3 py-2.5 text-center tabular-nums">{u.count}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">
-                      {fmtTk(u.income)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-rose-700 font-medium">
-                      {fmtTk(u.expense)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-blue-700 font-medium">
-                      {fmtTk(u.transfer)}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {userWiseRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                      {isBn ? 'কোনো লেনদেন পাওয়া যায়নি।' : 'No transactions found for this year.'}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  userWiseRows.map((u) => (
+                    <tr key={u.uid}>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{u.name}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{u.count}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">
+                        {fmtTk(u.income)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-rose-700 font-medium">
+                        {fmtTk(u.expense)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-blue-700 font-medium">
+                        {fmtTk(u.transfer)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* 8. TRANSACTION REPORT: FUND TRANSFER */}
       {screen === 'acc-tx-transfer' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'ফান্ড ট্রান্সফার ও কন্ট্রা ইতিহাস' : 'Fund Transfer Log'} ({reportYear})
             </h3>
@@ -1311,41 +1541,66 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               </button>
             </div>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">Voucher / Date</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'উৎস → গন্তব্য' : 'From → To'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'বিবরণ' : 'Narration'}</th>
-                <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {transferVouchers.length === 0 ? (
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {transferVouchers.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                {isBn ? 'কোনো ফান্ড ট্রান্সফার পাওয়া যায়নি।' : 'No fund transfers recorded this year.'}
+              </div>
+            ) : (
+              transferVouchers.map((v) => (
+                <div key={v.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-blue-700 tabular-nums">{v.voucherNo}</span>
+                      <span className="text-slate-500 ml-2 tabular-nums">{v.date}</span>
+                    </div>
+                    <span className="tabular-nums font-semibold text-sm text-blue-700">{fmtTk(v.amount)}</span>
+                  </div>
+                  <div className="font-medium text-slate-900">
+                    {v.paymentMode} → {v.toMode || '—'}
+                  </div>
+                  <div className="text-slate-600">{v.description}</div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                    {isBn ? 'কোনো ফান্ড ট্রান্সফার পাওয়া যায়নি।' : 'No fund transfers recorded this year.'}
-                  </td>
+                  <th className="text-left px-4 py-2.5 font-semibold">Voucher / Date</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'উৎস → গন্তব্য' : 'From → To'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'বিবরণ' : 'Narration'}</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
                 </tr>
-              ) : (
-                transferVouchers.map((v) => (
-                  <tr key={v.id}>
-                    <td className="px-4 py-2 text-xs tabular-nums">
-                      <div className="font-semibold text-blue-700">{v.voucherNo}</div>
-                      <div className="text-slate-500">{v.date}</div>
-                    </td>
-                    <td className="px-3 py-2 font-medium text-slate-900">
-                      {v.paymentMode} → {v.toMode || '—'}
-                    </td>
-                    <td className="px-3 py-2 text-xs text-slate-600">{v.description}</td>
-                    <td className="px-4 py-2 text-right tabular-nums font-semibold text-blue-700">
-                      {fmtTk(v.amount)}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {transferVouchers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
+                      {isBn ? 'কোনো ফান্ড ট্রান্সফার পাওয়া যায়নি।' : 'No fund transfers recorded this year.'}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  transferVouchers.map((v) => (
+                    <tr key={v.id}>
+                      <td className="px-4 py-2 text-xs tabular-nums">
+                        <div className="font-semibold text-blue-700">{v.voucherNo}</div>
+                        <div className="text-slate-500">{v.date}</div>
+                      </td>
+                      <td className="px-3 py-2 font-medium text-slate-900">
+                        {v.paymentMode} → {v.toMode || '—'}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-600">{v.description}</td>
+                      <td className="px-4 py-2 text-right tabular-nums font-semibold text-blue-700">
+                        {fmtTk(v.amount)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

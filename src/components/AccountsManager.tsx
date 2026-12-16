@@ -489,7 +489,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
             </div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-base font-bold text-slate-900">
                 {tx('Vouchers & Fund Transfer', 'ভাউচার ও ফান্ড ট্রান্সফার')}
@@ -502,7 +502,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+              <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
                 <button
                   type="button"
                   onClick={() => setSubTab('vouchers')}
@@ -535,8 +535,8 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
           {subTab === 'vouchers' ? (
             <>
               {/* Month & Summary Bar */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                     {tx('Accounting Month', 'হিসাবের মাস')}
                   </label>
@@ -565,7 +565,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     ৳{(ledger?.totalExpense || 0).toLocaleString('en-US')}
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
                   <div className="text-[11px] text-slate-500">{tx('Month Net Cash Flow', 'নিট নগদ প্রবাহ')}</div>
                   <div
                     className={`text-xl font-bold mt-1 tabular-nums ${
@@ -581,7 +581,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 {canEdit && (
                   <form
                     onSubmit={handleAddVoucher}
-                    className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 self-start"
+                    className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 self-start"
                   >
                     <div className="flex items-center justify-between">
                       <h2 className="text-sm font-bold text-slate-900">
@@ -623,7 +623,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           {tx('Date', 'তারিখ')}
@@ -670,7 +670,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           {voucherType === 'Fund Transfer'
@@ -786,98 +786,180 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                            <th className="py-2.5 px-4">{tx('Voucher #', 'ভাউচার নং')}</th>
-                            <th className="py-2.5 px-3">{tx('Date', 'তারিখ')}</th>
-                            <th className="py-2.5 px-3">{tx('Type / Mode', 'ধরন / মাধ্যম')}</th>
-                            <th className="py-2.5 px-3">{tx('Particulars', 'বিবরণ')}</th>
-                            <th className="py-2.5 px-3 text-right">{tx('Amount', 'পরিমাণ')}</th>
-                            <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {ledger.vouchers.map((v) => (
-                            <tr key={v.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">
-                                {v.voucherNo}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono-num text-slate-600">{v.date}</td>
-                              <td className="py-2.5 px-3">
-                                <div
-                                  className={`font-semibold ${
-                                    v.voucherType === 'Income'
-                                      ? 'text-emerald-700'
+                    <>
+                      <div className="md:hidden divide-y divide-slate-100">
+                        {ledger.vouchers.map((v) => (
+                          <div key={v.id} className="p-3.5 space-y-2 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono-num font-semibold text-slate-900">{v.voucherNo}</span>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                      v.voucherType === 'Income'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : v.voucherType === 'Expense'
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : 'bg-blue-50 text-[#1e3a8a]'
+                                    }`}
+                                  >
+                                    {v.voucherType === 'Income'
+                                      ? tx('Income', 'আয়')
                                       : v.voucherType === 'Expense'
-                                      ? 'text-rose-700'
-                                      : 'text-[#1e3a8a]'
-                                  }`}
-                                >
-                                  {v.voucherType === 'Income'
-                                    ? tx('Income', 'আয়')
-                                    : v.voucherType === 'Expense'
-                                      ? tx('Expense', 'ব্যয়')
-                                      : tx('Fund Transfer', 'ফান্ড ট্রান্সফার')}
+                                        ? tx('Expense', 'ব্যয়')
+                                        : tx('Transfer', 'ট্রান্সফার')}
+                                  </span>
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                                  {v.date} ·{' '}
                                   {v.voucherType === 'Fund Transfer'
                                     ? `${v.paymentMode} → ${v.toMode}`
                                     : v.paymentMode}
                                 </div>
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-medium text-slate-900">{v.accountHeadName}</div>
-                                <div className="text-[11px] text-slate-500">{v.description}</div>
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
+                              </div>
+                              <span className="font-mono-num font-bold text-sm text-slate-900 shrink-0">
                                 ৳{v.amount.toLocaleString('en-US')}
-                              </td>
-                              <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                                <span className="inline-flex items-center gap-2.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setPrintableVoucher(v)}
-                                    className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
-                                  >
-                                    <FileText className="w-3.5 h-3.5" />
-                                    <span>{tx('Voucher', 'ভাউচার')}</span>
-                                  </button>
-                                  {canEdit &&
-                                    (confirmDeleteId === v.id ? (
-                                      <span className="inline-flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleDeleteVoucher(v.id)}
-                                          className="text-rose-700 font-semibold hover:underline"
-                                        >
-                                          {tx('Confirm', 'নিশ্চিত')}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setConfirmDeleteId(null)}
-                                          className="text-slate-500"
-                                        >
-                                          {tx('Cancel', 'বাতিল')}
-                                        </button>
-                                      </span>
-                                    ) : (
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-900 truncate">{v.accountHeadName}</div>
+                                <div className="text-[11px] text-slate-500 truncate">{v.description}</div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setPrintableVoucher(v)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#2563eb] font-semibold"
+                                >
+                                  <FileText className="w-3.5 h-3.5" />
+                                  <span>{tx('Voucher', 'ভাউচার')}</span>
+                                </button>
+                                {canEdit &&
+                                  (confirmDeleteId === v.id ? (
+                                    <span className="inline-flex items-center gap-1.5">
                                       <button
                                         type="button"
-                                        onClick={() => setConfirmDeleteId(v.id)}
-                                        className="text-slate-400 hover:text-rose-600"
+                                        onClick={() => handleDeleteVoucher(v.id)}
+                                        className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white font-semibold"
                                       >
-                                        <Trash2 className="w-3.5 h-3.5" />
+                                        {tx('Confirm', 'নিশ্চিত')}
                                       </button>
-                                    ))}
-                                </span>
-                              </td>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteId(null)}
+                                        className="px-2 py-1.5 rounded-lg border border-slate-200 text-slate-600"
+                                      >
+                                        {tx('Cancel', 'বাতিল')}
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(v.id)}
+                                      className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  ))}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                              <th className="py-2.5 px-4">{tx('Voucher #', 'ভাউচার নং')}</th>
+                              <th className="py-2.5 px-3">{tx('Date', 'তারিখ')}</th>
+                              <th className="py-2.5 px-3">{tx('Type / Mode', 'ধরন / মাধ্যম')}</th>
+                              <th className="py-2.5 px-3">{tx('Particulars', 'বিবরণ')}</th>
+                              <th className="py-2.5 px-3 text-right">{tx('Amount', 'পরিমাণ')}</th>
+                              <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {ledger.vouchers.map((v) => (
+                              <tr key={v.id} className="hover:bg-slate-50/70">
+                                <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">
+                                  {v.voucherNo}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono-num text-slate-600">{v.date}</td>
+                                <td className="py-2.5 px-3">
+                                  <div
+                                    className={`font-semibold ${
+                                      v.voucherType === 'Income'
+                                        ? 'text-emerald-700'
+                                        : v.voucherType === 'Expense'
+                                        ? 'text-rose-700'
+                                        : 'text-[#1e3a8a]'
+                                    }`}
+                                  >
+                                    {v.voucherType === 'Income'
+                                      ? tx('Income', 'আয়')
+                                      : v.voucherType === 'Expense'
+                                        ? tx('Expense', 'ব্যয়')
+                                        : tx('Fund Transfer', 'ফান্ড ট্রান্সফার')}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {v.voucherType === 'Fund Transfer'
+                                      ? `${v.paymentMode} → ${v.toMode}`
+                                      : v.paymentMode}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-medium text-slate-900">{v.accountHeadName}</div>
+                                  <div className="text-[11px] text-slate-500">{v.description}</div>
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
+                                  ৳{v.amount.toLocaleString('en-US')}
+                                </td>
+                                <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-2.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setPrintableVoucher(v)}
+                                      className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
+                                    >
+                                      <FileText className="w-3.5 h-3.5" />
+                                      <span>{tx('Voucher', 'ভাউচার')}</span>
+                                    </button>
+                                    {canEdit &&
+                                      (confirmDeleteId === v.id ? (
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDeleteVoucher(v.id)}
+                                            className="text-rose-700 font-semibold hover:underline"
+                                          >
+                                            {tx('Confirm', 'নিশ্চিত')}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setConfirmDeleteId(null)}
+                                            className="text-slate-500"
+                                          >
+                                            {tx('Cancel', 'বাতিল')}
+                                          </button>
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteId(v.id)}
+                                          className="text-slate-400 hover:text-rose-600"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      ))}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -887,11 +969,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {canEdit && (
                 <div className="lg:col-span-5 space-y-5">
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
                     <h2 className="text-sm font-bold text-slate-900">
                       {tx('Opening Balances', 'প্রারম্ভিক তহবিল (Opening Balance)')}
                     </h2>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           {tx('Cash in Hand (৳)', 'হাতে নগদ (৳)')}
@@ -935,12 +1017,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
                   <form
                     onSubmit={handleAddAccountHead}
-                    className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
+                    className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3"
                   >
                     <h2 className="text-sm font-bold text-slate-900">
                       {tx('Add Account Head', 'নতুন অ্যাকাউন্ট খাত যোগ করুন')}
                     </h2>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           {tx('Code *', 'কোড *')}
@@ -998,32 +1080,34 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   canEdit ? 'lg:col-span-7' : 'lg:col-span-12'
                 } bg-white border border-slate-200 rounded-xl overflow-hidden self-start`}
               >
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-3 px-4">{tx('Code', 'কোড')}</th>
-                      <th className="py-3 px-3">{tx('Account Name', 'খাতের নাম')}</th>
-                      <th className="py-3 px-4 text-right">{tx('Type', 'ধরন')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {accountsSetup.heads.map((h) => (
-                      <tr key={h.id}>
-                        <td className="py-2.5 px-4 font-mono-num font-bold text-slate-700">
-                          {h.code}
-                        </td>
-                        <td className="py-2.5 px-3 font-medium text-slate-900">{h.name}</td>
-                        <td
-                          className={`py-2.5 px-4 text-right font-semibold ${
-                            h.type === 'Income' ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {h.type === 'Income' ? tx('Income', 'আয়') : tx('Expense', 'ব্যয়')}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-3 px-4">{tx('Code', 'কোড')}</th>
+                        <th className="py-3 px-3">{tx('Account Name', 'খাতের নাম')}</th>
+                        <th className="py-3 px-4 text-right">{tx('Type', 'ধরন')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {accountsSetup.heads.map((h) => (
+                        <tr key={h.id}>
+                          <td className="py-2.5 px-4 font-mono-num font-bold text-slate-700">
+                            {h.code}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-900">{h.name}</td>
+                          <td
+                            className={`py-2.5 px-4 text-right font-semibold ${
+                              h.type === 'Income' ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {h.type === 'Income' ? tx('Income', 'আয়') : tx('Expense', 'ব্যয়')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -1031,21 +1115,21 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
 
         {/* Printable Voucher Modal */}
         {printableVoucher && (
-          <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0">
-            <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full shadow-lg print:shadow-none overflow-hidden">
-              <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-3 sm:p-4 print:p-0 overflow-y-auto">
+            <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-lg w-full max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible shadow-lg print:shadow-none my-auto">
+              <div className="print:hidden sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div className="text-sm font-bold text-slate-900">
                   {tx('Accounting Voucher', 'অ্যাকাউন্টিং ভাউচার')}
                 </div>
                 <button
                   type="button"
                   onClick={() => setPrintableVoucher(null)}
-                  className="p-1 text-slate-400 hover:text-slate-700"
+                  className="p-1.5 text-slate-400 hover:text-slate-700"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-6 space-y-4 text-xs">
+              <div className="p-4 sm:p-6 space-y-4 text-xs">
                 <div className="text-center border-b border-slate-200 pb-3">
                   <div className="text-base font-bold text-slate-900">{institute.name}</div>
                   <div className="text-slate-500 mt-0.5">{institute.address}</div>
@@ -1054,7 +1138,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-slate-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2 text-slate-700">
                   <div>
                     {tx('Date:', 'তারিখ:')}{' '}
                     <strong className="font-mono-num">{printableVoucher.date}</strong>
@@ -1083,7 +1167,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-8 pt-10 text-center text-[11px] text-slate-600">
+                <div className="grid grid-cols-2 gap-4 sm:gap-8 pt-8 sm:pt-10 text-center text-[11px] text-slate-600">
                   <div className="border-t border-slate-300 pt-2">{tx('Prepared By', 'প্রস্তুতকারী')}</div>
                   <div className="border-t border-slate-300 pt-2">
                     {tx('Principal / Approved By', 'অধ্যক্ষ / অনুমোদনকারী')}
@@ -1142,7 +1226,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
         </div>
       )}
 
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">{reportHeaderTitle}</h1>
@@ -1267,7 +1351,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                 ৳{annualStats.netSurplus.toLocaleString('en-US')}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="col-span-2 lg:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
               <div className="text-[11px] text-slate-500">{tx('Closing Balance', 'সমাপনী স্থিতি')}</div>
               <div className="text-lg font-bold text-[#1e3a8a] mt-1 tabular-nums">
                 ৳{annualStats.closingTotal.toLocaleString('en-US')}
@@ -1417,13 +1501,41 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   showBalanceCard || showIncomeCard ? 'lg:col-span-7' : 'lg:col-span-12'
                 } bg-white border border-slate-200 rounded-xl overflow-hidden self-start`}
               >
-                <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
+                <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center gap-2">
                   <ArrowLeftRight className="w-4 h-4 text-[#1e3a8a]" />
                   <h2 className="text-sm font-bold text-slate-900">
                     {tx('Monthly Cash Flow', 'মাসিক নগদ প্রবাহ')} ({reportYear})
                   </h2>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="md:hidden print:hidden divide-y divide-slate-100">
+                  {annualStats.monthlyRows.map((row) => (
+                    <div key={row.monthLabel} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-num font-bold text-slate-900">{row.monthLabel}</span>
+                        <span className="font-mono-num font-bold text-[#1e3a8a]">
+                          {tx('Closing:', 'স্থিতি:')} ৳{row.closing.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 font-mono-num text-[11px]">
+                        <div>
+                          <div className="text-slate-500">{tx('Income', 'আয়')}</div>
+                          <div className="font-semibold text-emerald-700">৳{row.income.toLocaleString('en-US')}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{tx('Expense', 'ব্যয়')}</div>
+                          <div className="font-semibold text-rose-700">৳{row.expense.toLocaleString('en-US')}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{tx('Net', 'নিট')}</div>
+                          <div className={`font-semibold ${row.net >= 0 ? 'text-slate-900' : 'text-rose-700'}`}>
+                            ৳{row.net.toLocaleString('en-US')}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">

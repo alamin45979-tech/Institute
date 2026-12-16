@@ -6,6 +6,11 @@
 
 @layer base {
   html,
+  body {
+    overflow-x: clip;
+  }
+
+  html,
   body,
   #root {
     min-height: 100%;
@@ -13,6 +18,14 @@
     font-feature-settings: "zero" 0;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
   }
 
   html[lang="bn"],
@@ -41,6 +54,15 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "zero" 0;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
 }
 
 /* Subtle custom scrollbar for portal sidebar and data tables */
@@ -153,6 +175,11 @@
 }
 
 @media print {
+  html,
+  body {
+    overflow-x: visible !important;
+  }
+
   .ip-anim-fade,
   .ip-anim-screen,
   .ip-anim-backdrop,

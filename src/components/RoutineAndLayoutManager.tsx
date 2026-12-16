@@ -401,7 +401,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
     return (
       <div className="space-y-6">
         {/* Header & Sub-tabs */}
-        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">Class &amp; Exam Routine Management</h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -461,7 +461,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
         )}
 
         {/* Academic Filters */}
-        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Academic Year</label>
             <select
@@ -558,7 +558,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
             {canEdit && (
               <form
                 onSubmit={handleAddClassSlot}
-                className="print:hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+                className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4"
               >
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                   <Clock className="w-4 h-4 text-[#2563eb]" />
@@ -655,7 +655,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
             )}
 
             {/* Printable Class Timetable */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 print:p-6 space-y-5">
               <div className="border-b border-slate-200 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">{institute.name}</h2>
@@ -738,7 +738,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
             {canEdit && (
               <form
                 onSubmit={handleAddExamSlot}
-                className="print:hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+                className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4"
               >
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                   <Calendar className="w-4 h-4 text-[#2563eb]" />
@@ -832,7 +832,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
             )}
 
             {/* Printable Exam Date Sheet */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 print:p-6 space-y-4">
               <div className="border-b border-slate-200 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">{institute.name}</h2>
@@ -853,52 +853,85 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
                   No exam dates added for {department} · {className} yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
-                        <th className="py-2.5 px-3 font-semibold">Date</th>
-                        <th className="py-2.5 px-3 font-semibold">Time</th>
-                        <th className="py-2.5 px-3 font-semibold">Code</th>
-                        <th className="py-2.5 px-3 font-semibold">Subject</th>
-                        <th className="py-2.5 px-3 font-semibold">Room / Hall</th>
-                        <th className="py-2.5 px-3 font-semibold">Invigilator</th>
-                        {canEdit && <th className="print:hidden py-2.5 px-3 text-right font-semibold">Action</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredExamSlots.map((slot) => (
-                        <tr key={slot.id} className="border-b border-slate-100">
-                          <td className="py-2.5 px-3 font-mono-num font-semibold text-slate-900">
-                            {slot.date}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono-num text-slate-700">
-                            {slot.startTime} – {slot.endTime}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono-num text-slate-600">
-                            {slot.subjectCode}
-                          </td>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">
-                            {slot.subjectName}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-700">{slot.roomNo}</td>
-                          <td className="py-2.5 px-3 text-slate-700">{slot.invigilatorName}</td>
-                          {canEdit && (
-                            <td className="print:hidden py-2.5 px-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteExamSlot(slot.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          )}
+                <>
+                  <div className="md:hidden print:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                    {filteredExamSlots.map((slot) => (
+                      <div key={slot.id} className="p-3.5 flex items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono-num font-bold text-slate-900">{slot.date}</span>
+                            <span className="font-mono-num text-[11px] text-[#2563eb] font-semibold">
+                              {slot.startTime} – {slot.endTime}
+                            </span>
+                          </div>
+                          <div className="font-semibold text-slate-900">
+                            <span className="font-mono-num text-slate-500">{slot.subjectCode}</span> · {slot.subjectName}
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {slot.roomNo} · {slot.invigilatorName}
+                          </div>
+                        </div>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteExamSlot(slot.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 shrink-0"
+                            aria-label="Delete exam slot"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
+                          <th className="py-2.5 px-3 font-semibold">Date</th>
+                          <th className="py-2.5 px-3 font-semibold">Time</th>
+                          <th className="py-2.5 px-3 font-semibold">Code</th>
+                          <th className="py-2.5 px-3 font-semibold">Subject</th>
+                          <th className="py-2.5 px-3 font-semibold">Room / Hall</th>
+                          <th className="py-2.5 px-3 font-semibold">Invigilator</th>
+                          {canEdit && <th className="print:hidden py-2.5 px-3 text-right font-semibold">Action</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {filteredExamSlots.map((slot) => (
+                          <tr key={slot.id} className="border-b border-slate-100">
+                            <td className="py-2.5 px-3 font-mono-num font-semibold text-slate-900">
+                              {slot.date}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono-num text-slate-700">
+                              {slot.startTime} – {slot.endTime}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono-num text-slate-600">
+                              {slot.subjectCode}
+                            </td>
+                            <td className="py-2.5 px-3 font-medium text-slate-900">
+                              {slot.subjectName}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700">{slot.roomNo}</td>
+                            <td className="py-2.5 px-3 text-slate-700">{slot.invigilatorName}</td>
+                            {canEdit && (
+                              <td className="print:hidden py-2.5 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteExamSlot(slot.id)}
+                                  className="p-1 text-slate-400 hover:text-rose-600"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </>
@@ -911,7 +944,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
   return (
     <div className="space-y-6">
       {/* Header & Tabs */}
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-base font-bold text-slate-900">ID Card, Admit Card &amp; Certificates</h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -1023,7 +1056,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
       ) : layoutTab === 'settings' ? (
         <form
           onSubmit={handleSaveLayoutSettings}
-          className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4"
+          className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 max-w-2xl space-y-4"
         >
           <h2 className="text-sm font-bold text-slate-900">Card &amp; Certificate Template Settings</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1092,7 +1125,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
       ) : (layoutTab === 'id-card' || layoutTab === 'admit') ? (
         <>
           {/* Filter + Selection Controls */}
-          <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Year</label>
@@ -1310,7 +1343,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-200 flex items-end justify-between text-[10px] text-slate-500">
+                    <div className="pt-3 border-t border-slate-200 flex flex-wrap items-end justify-between gap-2 text-[10px] text-slate-500">
                       <span>{layoutConfig.validYearText}</span>
                       <div className="text-center">
                         <div className="w-28 border-b border-slate-400 mb-0.5" />
@@ -1326,7 +1359,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
               {printableStudents.map((stu) => (
                 <div
                   key={stu.id}
-                  className="bg-white border border-slate-300 rounded-xl p-5 space-y-4 break-inside-avoid"
+                  className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 print:p-5 space-y-4 break-inside-avoid"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-3 gap-2">
                     <div className="flex items-center gap-3">
@@ -1414,7 +1447,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
                     </div>
                   )}
 
-                  <div className="pt-4 flex items-end justify-between text-[11px] text-slate-600">
+                  <div className="pt-4 flex flex-col sm:flex-row print:flex-row items-center sm:items-end print:items-end justify-between gap-4 sm:gap-2 print:gap-2 text-[11px] text-slate-600">
                     <div className="text-center">
                       <div className="w-36 border-b border-slate-400 mb-1" />
                       <span>{layoutConfig.controllerTitle}</span>
@@ -1432,7 +1465,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
       ) : (
         /* TC & TESTIMONIAL BUILDER */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="print:hidden lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3 h-fit">
+          <div className="print:hidden lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3 h-fit">
             <h2 className="text-sm font-bold text-slate-900">Certificate Details</h2>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -1463,7 +1496,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Issue Date</label>
                 <input
@@ -1537,31 +1570,31 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
 
           <div className="lg:col-span-8">
             {certStudent && (
-              <div className="bg-white border-2 border-slate-300 rounded-xl p-8 space-y-6 print:border-slate-500">
+              <div className="bg-white border-2 border-slate-300 rounded-xl p-4 sm:p-8 print:p-8 space-y-5 sm:space-y-6 print:border-slate-500">
                 <div className="text-center border-b-2 border-slate-200 pb-4 space-y-1">
                   <div className="w-11 h-11 rounded-xl bg-[#2563eb] text-white font-bold text-sm flex items-center justify-center mx-auto mb-2">
                     {institute.logoInitials}
                   </div>
-                  <h2 className="text-xl font-bold text-slate-900">{institute.name}</h2>
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900">{institute.name}</h2>
                   <p className="text-xs text-slate-600">
                     {institute.address} · Code: <span className="font-mono-num">{institute.code}</span>
                   </p>
                   <p className="text-xs italic text-slate-500">{layoutConfig.motto}</p>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-600 font-mono-num">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-mono-num">
                   <span>Ref No: {certSerialNo}</span>
                   <span>Issue Date: {certIssueDate}</span>
                 </div>
 
                 <div className="text-center">
-                  <div className="inline-block px-5 py-1.5 border border-slate-800 rounded text-sm font-bold uppercase tracking-wider text-slate-900">
+                  <div className="inline-block px-4 sm:px-5 py-1.5 border border-slate-800 rounded text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900">
                     {certType === 'tc' ? 'Transfer Certificate' : 'Academic & Character Testimonial'}
                   </div>
                   <div className="text-xs text-slate-500 mt-2">{layoutConfig.tcHeaderNote}</div>
                 </div>
 
-                <div className="text-sm text-slate-800 leading-7 space-y-4">
+                <div className="text-xs sm:text-sm print:text-sm text-slate-800 leading-6 sm:leading-7 print:leading-7 space-y-4">
                   <p>
                     This is to certify that <strong>{certStudent.name}</strong>, Student ID{' '}
                     <strong className="font-mono-num">{certStudent.studentCode}</strong>, ward of{' '}
@@ -1588,7 +1621,7 @@ export const RoutineAndLayoutManager: React.FC<RoutineAndLayoutManagerProps> = (
                   </p>
                 </div>
 
-                <div className="pt-12 flex items-end justify-between text-xs text-slate-700">
+                <div className="pt-8 sm:pt-12 print:pt-12 flex flex-col sm:flex-row print:flex-row items-center sm:items-end print:items-end justify-between gap-6 sm:gap-2 print:gap-2 text-xs text-slate-700">
                   <div className="text-center">
                     <div className="w-40 border-b border-slate-400 mb-1" />
                     <span>Office / Prepared By</span>

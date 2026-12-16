@@ -211,32 +211,32 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
   return (
     <div className="space-y-5">
       {/* Row 1: Institute Profile & Logged-in User Profile (Matches Reference Home) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
         {/* Institute Profile Card */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 flex items-center gap-4 min-w-0">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 min-w-0">
           {institute.logoDataUrl ? (
             <img
               src={institute.logoDataUrl}
               alt={`${institute.name} logo`}
               referrerPolicy="no-referrer"
-              className="w-20 h-20 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+              className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
             />
           ) : (
-            <div className="w-20 h-20 rounded-xl bg-gradient-to-br from-[#1e40af] to-[#2563eb] text-white font-bold text-2xl flex items-center justify-center shrink-0 tracking-tight">
+            <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-gradient-to-br from-[#1e40af] to-[#2563eb] text-white font-bold text-lg sm:text-2xl flex items-center justify-center shrink-0 tracking-tight">
               {institute.logoInitials}
             </div>
           )}
-          <div className="min-w-0 space-y-1.5">
+          <div className="min-w-0 space-y-1 sm:space-y-1.5">
             <div className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-bold font-mono-num text-[#2563eb] tracking-wide">
               {tx('ID:', 'আইডি:')} {institute.code}
             </div>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug break-words">
+            <h1 className="text-base sm:text-xl font-bold text-slate-900 leading-snug break-words">
               {lang === 'bn' && institute.nameBn ? institute.nameBn : institute.name}
             </h1>
             {(institute.address || institute.upazila || institute.district) && (
-              <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>
+              <div className="text-xs text-slate-500 flex items-start gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                <span className="break-words">
                   {[institute.address, institute.upazila, institute.district]
                     .filter(Boolean)
                     .join(', ')}
@@ -247,16 +247,16 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
         </div>
 
         {/* Logged-in User / Role Profile Card */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex items-center gap-3.5 min-w-0">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-center gap-3.5 min-w-0">
           {resolvedUserPhoto ? (
             <img
               src={resolvedUserPhoto}
               alt={currentDisplayName}
               referrerPolicy="no-referrer"
-              className="w-14 h-14 rounded-full object-cover border border-blue-200 bg-white shrink-0"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border border-blue-200 bg-white shrink-0"
             />
           ) : (
-            <div className="w-14 h-14 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-base flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-sm sm:text-base flex items-center justify-center shrink-0">
               {userInitials}
             </div>
           )}
@@ -277,23 +277,23 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
       </div>
 
       {/* Row 2: Two SMS Balance Cards (Matches Reference Home) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         <button
           type="button"
           onClick={() => canAccessSms && onNavigate('msg-sms')}
           disabled={!canAccessSms}
-          className={`text-left bg-white border border-slate-200 rounded-xl p-5 flex items-center gap-4 transition-colors ${
+          className={`text-left bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 transition-colors ${
             canAccessSms ? 'hover:border-[#2563eb] cursor-pointer' : 'cursor-default'
           }`}
         >
-          <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center shrink-0">
             <MessageSquareText className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-500">
               {tx('SMS Balance (Masking)', 'এসএমএস ব্যালেন্স (মাস্কিং)')}
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
               {institute.smsBalanceMasking.toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -306,19 +306,19 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
           type="button"
           onClick={() => canAccessSms && onNavigate('msg-sms')}
           disabled={!canAccessSms}
-          className={`text-left bg-white border border-slate-200 rounded-xl p-5 flex items-center justify-between gap-4 transition-colors ${
+          className={`text-left bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4 transition-colors ${
             canAccessSms ? 'hover:border-[#2563eb] cursor-pointer' : 'cursor-default'
           }`}
         >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center shrink-0">
               <MessageSquareText className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="text-xs font-medium text-slate-500">
                 {tx('SMS Balance (Non-masking)', 'এসএমএস ব্যালেন্স (নন-মাস্কিং)')}
               </div>
-              <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
+              <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums font-mono-num">
                 {institute.smsBalanceNonMasking.toLocaleString('en-US', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
@@ -333,9 +333,9 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
       </div>
 
       {/* Row 3: Interactive Academic Calendar + Monthly Events */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Calendar Main Panel */}
-        <div className="xl:col-span-8 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-8 bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 space-y-4">
           {/* Calendar Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -412,23 +412,23 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
           {/* Calendar Card Box (Month Nav + Grid + Bottom Jan-Dec Strip) */}
           <div className="border border-slate-200 rounded-xl overflow-hidden">
             {/* Month Navigation Controls */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-slate-200 bg-white">
+            <div className="px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3 border-b border-slate-200 bg-white">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handlePrevMonth}
-                  className="p-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
                   aria-label={tx('Previous month', 'আগের মাস')}
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={handleNextMonth}
-                  className="p-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
                   aria-label={tx('Next month', 'পরের মাস')}
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
               <h3 className="text-sm font-bold text-slate-900 tabular-nums">
@@ -442,7 +442,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                 {weekdayList.map((dayName) => (
                   <div
                     key={dayName}
-                    className="py-2 px-1 text-center text-[11px] font-bold text-slate-500 border-r border-slate-200 last:border-r-0"
+                    className="py-2 px-0.5 sm:px-1 text-center text-[10px] sm:text-[11px] font-bold text-slate-500 border-r border-slate-200 last:border-r-0 truncate"
                   >
                     {dayName}
                   </div>
@@ -455,7 +455,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                     return (
                       <div
                         key={`empty-${idx}`}
-                        className="min-h-[64px] sm:min-h-[70px] bg-slate-50/50 border-r border-b border-slate-100 last:border-r-0"
+                        className="min-h-[48px] sm:min-h-[70px] bg-slate-50/50 border-r border-b border-slate-100 last:border-r-0"
                       />
                     );
                   }
@@ -468,43 +468,48 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                   let cellBg = 'bg-white';
                   let labelText = tx('Working Day', 'কর্মদিবস');
                   let labelColor = 'bg-emerald-50 text-emerald-700';
+                  let dotColor = 'bg-emerald-500';
 
                   if (holiday?.type === 'Public Holiday') {
                     cellBg = 'bg-sky-50/60';
                     labelText = holiday.title;
                     labelColor = 'bg-sky-100 text-sky-800';
+                    dotColor = 'bg-sky-600';
                   } else if (holiday?.type === 'Custom Holiday') {
                     cellBg = 'bg-orange-50/60';
                     labelText = holiday.title;
                     labelColor = 'bg-orange-100 text-orange-800';
+                    dotColor = 'bg-orange-500';
                   } else if (holiday?.type === 'Event') {
                     cellBg = 'bg-blue-50/60';
                     labelText = holiday.title;
                     labelColor = 'bg-blue-100 text-blue-800';
+                    dotColor = 'bg-[#2563eb]';
                   } else if (isWeekend) {
                     cellBg = 'bg-rose-50/60';
                     labelText = tx('Weekend Holiday', 'সাপ্তাহিক ছুটি');
                     labelColor = 'bg-rose-100 text-rose-700';
+                    dotColor = 'bg-rose-500';
                   }
 
                   return (
                     <div
                       key={cell.iso}
-                      className={`min-h-[64px] sm:min-h-[70px] p-1.5 border-r border-b border-slate-100 flex flex-col justify-between ${cellBg} ${
+                      className={`min-h-[48px] sm:min-h-[70px] p-1 sm:p-1.5 border-r border-b border-slate-100 flex flex-col justify-between ${cellBg} ${
                         isToday ? 'ring-2 ring-inset ring-[#2563eb]' : ''
                       }`}
                       title={`${cell.iso} · ${labelText}`}
                     >
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center justify-between gap-0.5 sm:gap-1">
                         {isToday ? (
-                          <span className="text-[10px] font-bold text-[#2563eb] tracking-tight">
+                          <span className="hidden sm:inline text-[10px] font-bold text-[#2563eb] tracking-tight">
                             {tx('TODAY', 'আজ')}
                           </span>
                         ) : (
-                          <span />
+                          <span className="hidden sm:inline" />
                         )}
                         <span
-                          className={`text-xs font-semibold tabular-nums font-mono-num ${
+                          className={`text-[11px] sm:text-xs font-semibold tabular-nums font-mono-num mx-auto sm:mx-0 ${
                             isToday ? 'text-[#2563eb] font-bold' : 'text-slate-700'
                           }`}
                         >
@@ -512,8 +517,11 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                         </span>
                       </div>
 
+                      <div className="sm:hidden flex items-center justify-center pb-0.5">
+                        <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
+                      </div>
                       <div
-                        className={`mt-1 px-1 py-0.5 rounded text-[10px] font-medium truncate text-center ${labelColor}`}
+                        className={`hidden sm:block mt-1 px-1 py-0.5 rounded text-[10px] font-medium truncate text-center ${labelColor}`}
                       >
                         {labelText}
                       </div>
@@ -524,7 +532,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
             </div>
 
             {/* Bottom Quick Month Selector Strip (Jan - Dec) */}
-            <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5 bg-slate-50 p-2 border-t border-slate-200">
+            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1.5 bg-slate-50 p-2 border-t border-slate-200">
               {monthShortList.map((label, idx) => {
                 const isSelected = viewMonth === idx;
                 return (
@@ -532,7 +540,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
                     key={label}
                     type="button"
                     onClick={() => setViewMonth(idx)}
-                    className={`py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                    className={`py-2 sm:py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
                       isSelected
                         ? 'bg-[#2563eb] text-white border-[#2563eb]'
                         : 'bg-white text-slate-500 border-slate-200 hover:text-slate-900'
@@ -547,7 +555,7 @@ export const InstituteHome: React.FC<InstituteHomeProps> = ({
         </div>
 
         {/* Monthly Events Sidebar Card (Matches Reference Home) */}
-        <div className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <CalendarIcon className="w-4 h-4 text-[#2563eb]" />
             <h2 className="text-base font-bold text-slate-900">

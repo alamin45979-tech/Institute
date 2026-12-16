@@ -548,24 +548,24 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
 
   const renderFilterBar = (showMonth = true, showSearch = false) => (
     <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3 print:hidden">
-      <div>
+      <div className="w-[calc(50%-0.375rem)] sm:w-auto">
         <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শিক্ষাবর্ষ' : 'Year'}</label>
         <select
           value={academicYear}
           onChange={(e) => setAcademicYear(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.academicYears.map((y) => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
       </div>
-      <div>
+      <div className="w-[calc(50%-0.375rem)] sm:w-auto">
         <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'বিভাগ' : 'Department'}</label>
         <select
           value={department}
           onChange={(e) => setDepartment(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           <option value="All">{isBn ? 'সব বিভাগ' : 'All'}</option>
           {masterConfig.departments.map((d) => (
@@ -573,12 +573,12 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
           ))}
         </select>
       </div>
-      <div>
+      <div className="w-[calc(50%-0.375rem)] sm:w-auto">
         <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শ্রেণি' : 'Class'}</label>
         <select
           value={className}
           onChange={(e) => setClassName(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           <option value="All">{isBn ? 'সব শ্রেণি' : 'All'}</option>
           {classOptions.map((c) => (
@@ -587,18 +587,18 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         </select>
       </div>
       {showMonth && (
-        <div>
+        <div className="w-[calc(50%-0.375rem)] sm:w-auto">
           <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'মাস' : 'Month'}</label>
           <input
             type="month"
             value={monthKey}
             onChange={(e) => setMonthKey(e.target.value)}
-            className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+            className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
           />
         </div>
       )}
       {showSearch && (
-        <div className="flex-1 min-w-[180px]">
+        <div className="w-full sm:flex-1 sm:min-w-[180px]">
           <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'খুঁজুন' : 'Search'}</label>
           <input
             value={search}
@@ -613,13 +613,13 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm print:hidden">
         <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
           {meta.icon}
         </div>
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{meta.title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">{meta.title}</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
         </div>
       </div>
 
@@ -645,7 +645,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         <>
           {renderFilterBar(false, false)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? 'ম্যাপকৃত ফি তালিকা' : 'Mapped Fee Amounts'} ({filteredMappings.length})
               </h3>
@@ -661,43 +661,71 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 </button>
               )}
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'বিভাগ / শ্রেণি' : 'Dept / Class'}</th>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
-                  <th className="text-center px-4 py-2.5 font-semibold">{isBn ? 'টাকার পরিমাণ (৳)' : 'Amount (৳)'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredMappings.length === 0 ? (
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredMappings.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো ফি ম্যাপিং পাওয়া যায়নি।' : 'No mapped fee heads for this filter.'}
+                </div>
+              ) : (
+                filteredMappings.map((m) => (
+                  <div key={m.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-800 truncate">{m.feeHeadName}</div>
+                      <div className="text-xs text-slate-500">
+                        {m.department} · <span className="font-medium text-slate-700">{m.className}</span>
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={!canEdit}
+                      value={amountDrafts[m.id] ?? String(m.amount)}
+                      onChange={(e) => setAmountDrafts((p) => ({ ...p, [m.id]: e.target.value }))}
+                      className="w-28 h-9 text-center rounded-lg border border-slate-300 tabular-nums text-sm shrink-0"
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
-                      {isBn ? 'কোনো ফি ম্যাপিং পাওয়া যায়নি।' : 'No mapped fee heads for this filter.'}
-                    </td>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'বিভাগ / শ্রেণি' : 'Dept / Class'}</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
+                    <th className="text-center px-4 py-2.5 font-semibold">{isBn ? 'টাকার পরিমাণ (৳)' : 'Amount (৳)'}</th>
                   </tr>
-                ) : (
-                  filteredMappings.map((m) => (
-                    <tr key={m.id}>
-                      <td className="px-4 py-2 text-slate-700">
-                        {m.department} · <span className="font-medium text-slate-900">{m.className}</span>
-                      </td>
-                      <td className="px-4 py-2 font-medium text-slate-800">{m.feeHeadName}</td>
-                      <td className="px-4 py-2 text-center">
-                        <input
-                          type="number"
-                          min={0}
-                          disabled={!canEdit}
-                          value={amountDrafts[m.id] ?? String(m.amount)}
-                          onChange={(e) => setAmountDrafts((p) => ({ ...p, [m.id]: e.target.value }))}
-                          className="w-28 h-8 text-center rounded border border-slate-300 tabular-nums text-sm"
-                        />
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredMappings.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
+                        {isBn ? 'কোনো ফি ম্যাপিং পাওয়া যায়নি।' : 'No mapped fee heads for this filter.'}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filteredMappings.map((m) => (
+                      <tr key={m.id}>
+                        <td className="px-4 py-2 text-slate-700">
+                          {m.department} · <span className="font-medium text-slate-900">{m.className}</span>
+                        </td>
+                        <td className="px-4 py-2 font-medium text-slate-800">{m.feeHeadName}</td>
+                        <td className="px-4 py-2 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={!canEdit}
+                            value={amountDrafts[m.id] ?? String(m.amount)}
+                            onChange={(e) => setAmountDrafts((p) => ({ ...p, [m.id]: e.target.value }))}
+                            className="w-28 h-8 text-center rounded border border-slate-300 tabular-nums text-sm"
+                          />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -705,11 +733,11 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
       {/* 2. DATE SETUP */}
       {screen === 'fee-date-setup' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন তারিখ ও জরিমানা' : 'Set Due Date & Fine'}
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শ্রেণি' : 'Class'}</label>
                 <select
@@ -744,7 +772,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শুরুর তারিখ' : 'Start Date'}</label>
                 <input
@@ -787,58 +815,97 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
             )}
           </div>
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'সংরক্ষিত সময়সূচি' : 'Configured Due Dates'} ({dateSetups.length})
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি / মাস' : 'Class / Month'}</th>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
-                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শেষ তারিখ' : 'Due Date'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'জরিমানা' : 'Fine'}</th>
-                  {canEdit && <th className="px-3 py-2.5"></th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {dateSetups.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                      {isBn ? 'কোনো তারিখ সেট করা হয়নি।' : 'No due dates configured yet.'}
-                    </td>
-                  </tr>
-                ) : (
-                  dateSetups.map((d) => (
-                    <tr key={d.id}>
-                      <td className="px-4 py-2 text-slate-700">
-                        {d.className} · <span className="tabular-nums text-xs text-slate-500">{d.monthKey}</span>
-                      </td>
-                      <td className="px-4 py-2 font-medium text-slate-800">{d.feeHeadName}</td>
-                      <td className="px-3 py-2 tabular-nums text-xs text-slate-600">{d.dueDate}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-semibold text-rose-700">
+            <div className="md:hidden divide-y divide-slate-100">
+              {dateSetups.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো তারিখ সেট করা হয়নি।' : 'No due dates configured yet.'}
+                </div>
+              ) : (
+                dateSetups.map((d) => (
+                  <div key={d.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-800">{d.feeHeadName}</div>
+                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        {d.className} · {d.monthKey} · {isBn ? 'শেষ:' : 'Due:'} {d.dueDate}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="tabular-nums font-semibold text-sm text-rose-700">
                         {fmtTk(d.fineAmount)}
-                      </td>
+                      </span>
                       {canEdit && (
-                        <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              persistPatch(
-                                { feeDateSetups: dateSetups.filter((x) => x.id !== d.id) },
-                                isBn ? 'মুছে ফেলা হয়েছে।' : 'Date rule deleted.'
-                              )
-                            }
-                            className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            persistPatch(
+                              { feeDateSetups: dateSetups.filter((x) => x.id !== d.id) },
+                              isBn ? 'মুছে ফেলা হয়েছে।' : 'Date rule deleted.'
+                            )
+                          }
+                          className="p-2 rounded text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি / মাস' : 'Class / Month'}</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
+                    <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শেষ তারিখ' : 'Due Date'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'জরিমানা' : 'Fine'}</th>
+                    {canEdit && <th className="px-3 py-2.5"></th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dateSetups.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                        {isBn ? 'কোনো তারিখ সেট করা হয়নি।' : 'No due dates configured yet.'}
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    dateSetups.map((d) => (
+                      <tr key={d.id}>
+                        <td className="px-4 py-2 text-slate-700">
+                          {d.className} · <span className="tabular-nums text-xs text-slate-500">{d.monthKey}</span>
+                        </td>
+                        <td className="px-4 py-2 font-medium text-slate-800">{d.feeHeadName}</td>
+                        <td className="px-3 py-2 tabular-nums text-xs text-slate-600">{d.dueDate}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-semibold text-rose-700">
+                          {fmtTk(d.fineAmount)}
+                        </td>
+                        {canEdit && (
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                persistPatch(
+                                  { feeDateSetups: dateSetups.filter((x) => x.id !== d.id) },
+                                  isBn ? 'মুছে ফেলা হয়েছে।' : 'Date rule deleted.'
+                                )
+                              }
+                              className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -855,40 +922,64 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
               <input
                 value={removeReason}
                 onChange={(e) => setRemoveReason(e.target.value)}
-                className="flex-1 min-w-[220px] h-9 px-3 rounded-lg border border-slate-300 text-sm"
+                className="w-full sm:flex-1 sm:min-w-[220px] h-9 px-3 rounded-lg border border-slate-300 text-sm"
               />
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
-                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                  {canEdit && <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'বাদ দিন' : 'Remove'}</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredMappings.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-2 text-slate-700">{m.department} · {m.className}</td>
-                    <td className="px-4 py-2 font-medium text-slate-900">{m.feeHeadName}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{fmtTk(m.amount)}</td>
-                    {canEdit && (
-                      <td className="px-4 py-2 text-right">
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => handleRemoveHeadMapping(m.id)}
-                          className="h-7 px-3 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium inline-flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> {isBn ? 'বাদ দিন' : 'Remove'}
-                        </button>
-                      </td>
-                    )}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredMappings.map((m) => (
+                <div key={m.id} className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900 truncate">{m.feeHeadName}</div>
+                    <div className="text-xs text-slate-500">
+                      {m.department} · {m.className} · <span className="tabular-nums font-semibold">{fmtTk(m.amount)}</span>
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleRemoveHeadMapping(m.id)}
+                      className="h-9 px-3 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> {isBn ? 'বাদ দিন' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                    {canEdit && <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'বাদ দিন' : 'Remove'}</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredMappings.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-2 text-slate-700">{m.department} · {m.className}</td>
+                      <td className="px-4 py-2 font-medium text-slate-900">{m.feeHeadName}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{fmtTk(m.amount)}</td>
+                      {canEdit && (
+                        <td className="px-4 py-2 text-right">
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleRemoveHeadMapping(m.id)}
+                            className="h-7 px-3 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> {isBn ? 'বাদ দিন' : 'Remove'}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -945,47 +1036,76 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
             )}
           </form>
           <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'সাব-হেড তালিকা' : 'Fee Sub-Heads'} ({subHeads.length})
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'মূল হেড' : 'Fee Head'}</th>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'সাব-হেড' : 'Sub-Head'}</th>
-                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                  {canEdit && <th className="text-right px-4 py-2.5 font-semibold"></th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {subHeads.length === 0 ? (
+            <div className="md:hidden divide-y divide-slate-100">
+              {subHeads.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো সাব-হেড যুক্ত নেই।' : 'No sub-heads created yet.'}
+                </div>
+              ) : (
+                subHeads.map((s) => (
+                  <div key={s.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-900 truncate">{s.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {s.feeHeadName} · <span className="tabular-nums font-semibold">{fmtTk(s.defaultAmount)}</span>
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSubHead(s.id)}
+                        className="h-8 px-3 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium shrink-0"
+                      >
+                        {isBn ? 'বাদ দিন' : 'Remove'}
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                      {isBn ? 'কোনো সাব-হেড যুক্ত নেই।' : 'No sub-heads created yet.'}
-                    </td>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'মূল হেড' : 'Fee Head'}</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'সাব-হেড' : 'Sub-Head'}</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                    {canEdit && <th className="text-right px-4 py-2.5 font-semibold"></th>}
                   </tr>
-                ) : (
-                  subHeads.map((s) => (
-                    <tr key={s.id}>
-                      <td className="px-4 py-2 text-slate-600">{s.feeHeadName}</td>
-                      <td className="px-4 py-2 font-medium text-slate-900">{s.name}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{fmtTk(s.defaultAmount)}</td>
-                      {canEdit && (
-                        <td className="px-4 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSubHead(s.id)}
-                            className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium"
-                          >
-                            {isBn ? 'বাদ দিন' : 'Remove'}
-                          </button>
-                        </td>
-                      )}
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {subHeads.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
+                        {isBn ? 'কোনো সাব-হেড যুক্ত নেই।' : 'No sub-heads created yet.'}
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    subHeads.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-4 py-2 text-slate-600">{s.feeHeadName}</td>
+                        <td className="px-4 py-2 font-medium text-slate-900">{s.name}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{fmtTk(s.defaultAmount)}</td>
+                        {canEdit && (
+                          <td className="px-4 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSubHead(s.id)}
+                              className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium"
+                            >
+                              {isBn ? 'বাদ দিন' : 'Remove'}
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -995,7 +1115,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         <>
           {renderFilterBar(true, false)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? `শ্রেণি ভিত্তিক পেমেন্ট অনুপাত (${monthKey})` : `Payment Ratio (${monthKey})`}
               </h3>
@@ -1007,47 +1127,87 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
               </button>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
-                  <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'শিক্ষার্থী (পরিশোধ)' : 'Students (Paid)'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট প্রদেয়' : 'Net Payable'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'আদায়কৃত' : 'Collected'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'বকেয়া' : 'Due'}</th>
-                  <th className="text-center px-3 py-2.5 font-semibold w-44">{isBn ? 'অনুপাত' : 'Ratio'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loadingLedgers ? (
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {loadingLedgers ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'লোড হচ্ছে...' : 'Loading ledgers...'}
+                </div>
+              ) : (
+                classRatioRows.map((r) => (
+                  <div key={r.className} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-slate-900">{r.className}</span>
+                      <span className="tabular-nums text-slate-600">
+                        {isBn ? 'পরিশোধ:' : 'Paid:'} {r.paidStudents} / {r.students}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 tabular-nums">
+                      <div>
+                        <div className="text-slate-500">{isBn ? 'প্রদেয়' : 'Payable'}</div>
+                        <div className="font-medium text-slate-800">{fmtTk(r.net)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500">{isBn ? 'আদায়' : 'Collected'}</div>
+                        <div className="font-semibold text-emerald-700">{fmtTk(r.paid)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500">{isBn ? 'বকেয়া' : 'Due'}</div>
+                        <div className="font-semibold text-rose-700">{fmtTk(r.due)}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-blue-600 rounded-full" style={{ width: `${r.ratio}%` }} />
+                      </div>
+                      <span className="text-xs font-semibold tabular-nums w-9 text-right">{r.ratio}%</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                      {isBn ? 'লোড হচ্ছে...' : 'Loading ledgers...'}
-                    </td>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
+                    <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'শিক্ষার্থী (পরিশোধ)' : 'Students (Paid)'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মোট প্রদেয়' : 'Net Payable'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'আদায়কৃত' : 'Collected'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'বকেয়া' : 'Due'}</th>
+                    <th className="text-center px-3 py-2.5 font-semibold w-44">{isBn ? 'অনুপাত' : 'Ratio'}</th>
                   </tr>
-                ) : (
-                  classRatioRows.map((r) => (
-                    <tr key={r.className}>
-                      <td className="px-4 py-2.5 font-semibold text-slate-800">{r.className}</td>
-                      <td className="px-3 py-2.5 text-center tabular-nums">
-                        {r.paidStudents} / {r.students}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtTk(r.net)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{fmtTk(r.paid)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-rose-700">{fmtTk(r.due)}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-blue-600 rounded-full" style={{ width: `${r.ratio}%` }} />
-                          </div>
-                          <span className="text-xs font-semibold tabular-nums w-9 text-right">{r.ratio}%</span>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingLedgers ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        {isBn ? 'লোড হচ্ছে...' : 'Loading ledgers...'}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    classRatioRows.map((r) => (
+                      <tr key={r.className}>
+                        <td className="px-4 py-2.5 font-semibold text-slate-800">{r.className}</td>
+                        <td className="px-3 py-2.5 text-center tabular-nums">
+                          {r.paidStudents} / {r.students}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtTk(r.net)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{fmtTk(r.paid)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-rose-700">{fmtTk(r.due)}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                              <div className="h-full bg-blue-600 rounded-full" style={{ width: `${r.ratio}%` }} />
+                            </div>
+                            <span className="text-xs font-semibold tabular-nums w-9 text-right">{r.ratio}%</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -1057,7 +1217,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         <>
           {renderFilterBar(true, false)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? 'খাত ভিত্তিক আদায় রিপোর্ট' : 'Head Wise Collection'} ({monthKey})
               </h3>
@@ -1084,30 +1244,58 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 </button>
               </div>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
-                  <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'রসিদ সংখ্যা' : 'Count'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মূল ফি' : 'Base'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'ছাড়' : 'Waiver'}</th>
-                  <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'আদায়কৃত' : 'Collected'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {headWiseRows.map((h) => (
-                  <tr key={h.headId}>
-                    <td className="px-4 py-2.5 font-medium text-slate-800">{h.headName}</td>
-                    <td className="px-3 py-2.5 text-center tabular-nums">{h.count}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{fmtTk(h.base)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-amber-700">{fmtTk(h.waiver)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-emerald-700">
-                      {fmtTk(h.paid)}
-                    </td>
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {headWiseRows.map((h) => (
+                <div key={h.headId} className="p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-slate-900">{h.headName}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      {h.count} {isBn ? 'টি রসিদ' : 'receipts'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 tabular-nums">
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'মূল ফি' : 'Base'}</div>
+                      <div className="font-medium text-slate-800">{fmtTk(h.base)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'ছাড়' : 'Waiver'}</div>
+                      <div className="font-medium text-amber-700">{fmtTk(h.waiver)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'আদায়' : 'Collected'}</div>
+                      <div className="font-semibold text-emerald-700">{fmtTk(h.paid)}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
+                    <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'রসিদ সংখ্যা' : 'Count'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'মূল ফি' : 'Base'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'ছাড়' : 'Waiver'}</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">{isBn ? 'আদায়কৃত' : 'Collected'}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {headWiseRows.map((h) => (
+                    <tr key={h.headId}>
+                      <td className="px-4 py-2.5 font-medium text-slate-800">{h.headName}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{h.count}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtTk(h.base)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-amber-700">{fmtTk(h.waiver)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-emerald-700">
+                        {fmtTk(h.paid)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -1117,7 +1305,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         <>
           {renderFilterBar(true, true)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {screen === 'fee-rep-unpaid'
                   ? isBn
@@ -1165,7 +1353,43 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {(screen === 'fee-rep-unpaid'
+                ? filteredPortfolio.filter((r) => r.dueTotal > 0)
+                : filteredPortfolio
+              ).map((r) => (
+                <div key={r.student.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-900 truncate">{r.student.name}</div>
+                      <div className="text-slate-500 tabular-nums">
+                        Roll {r.student.roll} · {r.student.studentCode} · {r.student.className} ({r.student.section})
+                      </div>
+                    </div>
+                    {r.student.guardianPhone && (
+                      <span className="tabular-nums text-slate-600 shrink-0">{r.student.guardianPhone}</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 tabular-nums">
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'প্রদেয়' : 'Net'}</div>
+                      <div className="font-medium text-slate-800">{fmtTk(r.netTotal)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'পরিশোধ' : 'Paid'}</div>
+                      <div className="font-medium text-emerald-700">{fmtTk(r.paidTotal)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{isBn ? 'বকেয়া' : 'Due'}</div>
+                      <div className={`font-semibold ${r.dueTotal > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                        {fmtTk(r.dueTotal)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1219,7 +1443,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
         <>
           {renderFilterBar(true, true)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {screen === 'fee-rep-online'
                   ? isBn
@@ -1237,7 +1461,40 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                 <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
               </button>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {(screen === 'fee-rep-online' ? onlineReceipts : monthReceipts)
+                .filter(
+                  (r) =>
+                    !q ||
+                    r.studentName.toLowerCase().includes(q) ||
+                    r.receiptNo.toLowerCase().includes(q) ||
+                    r.studentCode.toLowerCase().includes(q)
+                )
+                .map((r) => (
+                  <div key={r.id} className="p-3.5 space-y-1 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-blue-700 tabular-nums">{r.receiptNo}</span>
+                        <span className="text-slate-500 ml-2 tabular-nums">{r.date}</span>
+                      </div>
+                      <span className="font-semibold text-emerald-700 tabular-nums text-sm">
+                        {fmtTk(r.totalPaid)}
+                      </span>
+                    </div>
+                    <div className="font-medium text-slate-900">{r.studentName}</div>
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>
+                        {r.className} · {r.section} · Roll {r.roll}
+                      </span>
+                      <span>
+                        {r.paymentMethod}
+                        {r.totalWaiver > 0 ? ` · -${fmtTk(r.totalWaiver)}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1288,7 +1545,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
       {/* 9. WAIVER INFO */}
       {screen === 'fee-rep-waiver' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'সক্রিয় ফি ছাড় / বৃত্তি তালিকা' : 'Active Student Waivers'} ({feeConfig.waivers.length})
             </h3>
@@ -1300,48 +1557,74 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
               <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
             </button>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শিক্ষার্থী' : 'Student'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
-                <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ছাড়' : 'Discount'}</th>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'কারণ' : 'Reason'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {feeConfig.waivers.length === 0 ? (
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {feeConfig.waivers.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                {isBn ? 'কোনো ফি ছাড় পাওয়া যায়নি।' : 'No student fee waivers recorded.'}
+              </div>
+            ) : (
+              feeConfig.waivers.map((w) => (
+                <div key={w.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900">
+                      {w.studentName} <span className="text-xs text-slate-500 tabular-nums">({w.studentCode})</span>
+                    </div>
+                    <div className="text-slate-600 mt-0.5">
+                      {w.className} · {w.feeHeadName}
+                    </div>
+                    <div className="text-slate-500 mt-0.5">{w.reason}</div>
+                  </div>
+                  <span className="font-semibold text-blue-700 tabular-nums text-sm shrink-0">
+                    {w.discountType === 'percent' ? `${w.discountValue}%` : fmtTk(w.discountValue)}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    {isBn ? 'কোনো ফি ছাড় পাওয়া যায়নি।' : 'No student fee waivers recorded.'}
-                  </td>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'শিক্ষার্থী' : 'Student'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ফি হেড' : 'Fee Head'}</th>
+                  <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ছাড়' : 'Discount'}</th>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'কারণ' : 'Reason'}</th>
                 </tr>
-              ) : (
-                feeConfig.waivers.map((w) => (
-                  <tr key={w.id}>
-                    <td className="px-4 py-2 font-medium text-slate-900">
-                      {w.studentName}{' '}
-                      <span className="text-xs text-slate-500 tabular-nums">({w.studentCode})</span>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {feeConfig.waivers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                      {isBn ? 'কোনো ফি ছাড় পাওয়া যায়নি।' : 'No student fee waivers recorded.'}
                     </td>
-                    <td className="px-3 py-2 text-slate-600">{w.className}</td>
-                    <td className="px-3 py-2 text-slate-700">{w.feeHeadName}</td>
-                    <td className="px-3 py-2 text-center font-semibold text-blue-700 tabular-nums">
-                      {w.discountType === 'percent' ? `${w.discountValue}%` : fmtTk(w.discountValue)}
-                    </td>
-                    <td className="px-4 py-2 text-xs text-slate-600">{w.reason}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  feeConfig.waivers.map((w) => (
+                    <tr key={w.id}>
+                      <td className="px-4 py-2 font-medium text-slate-900">
+                        {w.studentName}{' '}
+                        <span className="text-xs text-slate-500 tabular-nums">({w.studentCode})</span>
+                      </td>
+                      <td className="px-3 py-2 text-slate-600">{w.className}</td>
+                      <td className="px-3 py-2 text-slate-700">{w.feeHeadName}</td>
+                      <td className="px-3 py-2 text-center font-semibold text-blue-700 tabular-nums">
+                        {w.discountType === 'percent' ? `${w.discountValue}%` : fmtTk(w.discountValue)}
+                      </td>
+                      <td className="px-4 py-2 text-xs text-slate-600">{w.reason}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* 10. FEE REMOVE INFO */}
       {screen === 'fee-rep-remove' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'বাদকৃত ফি অডিট লগ' : 'Fee Removal History'} ({removalLogs.length})
             </h3>
@@ -1353,41 +1636,68 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
               <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
             </button>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'তারিখ' : 'Date'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ধরন' : 'Type'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
-                <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'হেড / সাব-হেড' : 'Fee Item'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'কারণ' : 'Reason'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {removalLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    {isBn ? 'এখনও কোনো ফি বাদ দেওয়া হয়নি।' : 'No fee removal records yet.'}
-                  </td>
-                </tr>
-              ) : (
-                removalLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="px-4 py-2 tabular-nums text-xs text-slate-600">{log.removedAt}</td>
-                    <td className="px-3 py-2 text-xs font-medium uppercase text-slate-600">{log.kind}</td>
-                    <td className="px-3 py-2 text-slate-700">{log.className}</td>
-                    <td className="px-3 py-2 font-medium text-slate-900">
+          <div className="md:hidden print:hidden divide-y divide-slate-100">
+            {removalLogs.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                {isBn ? 'এখনও কোনো ফি বাদ দেওয়া হয়নি।' : 'No fee removal records yet.'}
+              </div>
+            ) : (
+              removalLogs.map((log) => (
+                <div key={log.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-medium text-slate-900">
                       {log.feeHeadName}
                       {log.subHeadName ? ` → ${log.subHeadName}` : ''}
+                    </div>
+                    <span className="tabular-nums font-semibold text-rose-700 shrink-0">
+                      {fmtTk(log.amount)}
+                    </span>
+                  </div>
+                  <div className="text-slate-500 tabular-nums">
+                    {log.removedAt} · <span className="uppercase">{log.kind}</span> · {log.className}
+                  </div>
+                  <div className="text-slate-600">{log.reason}</div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block print:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <tr>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'তারিখ' : 'Date'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ধরন' : 'Type'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'শ্রেণি' : 'Class'}</th>
+                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'হেড / সাব-হেড' : 'Fee Item'}</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'কারণ' : 'Reason'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {removalLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                      {isBn ? 'এখনও কোনো ফি বাদ দেওয়া হয়নি।' : 'No fee removal records yet.'}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-rose-700">{fmtTk(log.amount)}</td>
-                    <td className="px-4 py-2 text-xs text-slate-600">{log.reason}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  removalLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="px-4 py-2 tabular-nums text-xs text-slate-600">{log.removedAt}</td>
+                      <td className="px-3 py-2 text-xs font-medium uppercase text-slate-600">{log.kind}</td>
+                      <td className="px-3 py-2 text-slate-700">{log.className}</td>
+                      <td className="px-3 py-2 font-medium text-slate-900">
+                        {log.feeHeadName}
+                        {log.subHeadName ? ` → ${log.subHeadName}` : ''}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-rose-700">{fmtTk(log.amount)}</td>
+                      <td className="px-4 py-2 text-xs text-slate-600">{log.reason}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

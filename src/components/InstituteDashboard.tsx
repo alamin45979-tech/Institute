@@ -823,7 +823,7 @@ export const InstituteDashboard: React.FC<InstituteDashboardProps> = ({
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-slate-100 mt-4 pt-3 text-center">
             <div>
               <div className="text-base font-extrabold text-emerald-600 tabular-nums">{fmtNum(staffPresent)}</div>
               <div className="text-[11px] text-slate-500">{tx('Present', 'উপস্থিত')}</div>
@@ -1377,19 +1377,19 @@ const AccordionSection: React.FC<{
     <button
       type="button"
       onClick={onToggle}
-      className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors"
+      className="w-full px-3.5 sm:px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors text-left"
     >
-      <div className="flex items-center gap-2.5">
-        <div className="w-7 h-7 rounded-lg bg-[#eff6ff] flex items-center justify-center">
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <div className="w-7 h-7 rounded-lg bg-[#eff6ff] flex items-center justify-center shrink-0">
           {icon}
         </div>
-        <span className="text-sm font-bold text-slate-900">{title}</span>
-        <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+        <span className="text-sm font-bold text-slate-900 truncate">{title}</span>
+        <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap shrink-0">
           {badge}
         </span>
       </div>
       <ChevronDown
-        className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
           open ? 'rotate-180 text-[#2563eb]' : ''
         }`}
       />
@@ -1404,7 +1404,7 @@ const AccordionSection: React.FC<{
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           className="overflow-hidden"
         >
-          <div className="px-5 pb-4 pt-1 border-t border-slate-100">{children}</div>
+          <div className="px-3.5 sm:px-5 pb-4 pt-1 border-t border-slate-100">{children}</div>
         </motion.div>
       )}
     </AnimatePresence>

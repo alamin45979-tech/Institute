@@ -279,7 +279,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen w-full flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-gradient-to-br from-[#1e3a8a] via-[#1d4ed8] to-[#2563eb]">
+    <div className="relative min-h-screen w-full flex items-center justify-center p-3 sm:p-6 overflow-x-hidden overflow-y-auto bg-gradient-to-br from-[#1e3a8a] via-[#1d4ed8] to-[#2563eb]">
       {!bgFailed && (
         <img
           src="/src/assets/images/portal_campus_backdrop_1796277845395.jpg"
@@ -296,16 +296,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         className="fixed inset-0 bg-gradient-to-br from-[#0f295c]/45 via-[#163a7a]/35 to-[#1d4ed8]/45 backdrop-blur-[2px] pointer-events-none"
       />
 
-      <main className="relative z-10 w-full max-w-[436px] my-4">
-        <div className="bg-white border border-[#bfdbfe] rounded-xl shadow-[0_18px_36px_rgba(15,23,42,0.22)] p-5 sm:p-6">
+      <main className="relative z-10 w-full max-w-[436px] my-2 sm:my-4">
+        <div className="bg-white border border-[#bfdbfe] rounded-xl shadow-[0_18px_36px_rgba(15,23,42,0.22)] p-4 sm:p-6">
           {/* Top Bar inside Card */}
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <div>
               {step === 'login' && (
                 <button
                   type="button"
                   onClick={backToGateway}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#1e3a8a] transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-1 text-xs font-medium text-slate-500 hover:text-[#1e3a8a] transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>{tx('Back', 'পিছনে যান')}</span>
@@ -433,7 +433,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           setCopiedContact(false);
                           setSelectedChannel((prev) => (prev === item.id ? null : item.id));
                         }}
-                        className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] ${
+                        className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] ${
                           isSelected
                             ? 'bg-[#2563eb] border-[#2563eb] text-white shadow-sm'
                             : hasValue
@@ -572,15 +572,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 {error && (
                   <div
                     role="alert"
-                    className="ip-anim-toast mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed space-y-2"
+                    className="ip-anim-toast mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed space-y-2 overflow-hidden break-words [overflow-wrap:anywhere]"
                   >
-                    <div>{error}</div>
+                    <div className="break-words [overflow-wrap:anywhere]">{error}</div>
                     {onRetrySession && (
                       <button
                         type="button"
                         disabled={loading}
                         onClick={() => void onRetrySession()}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-rose-800 bg-white border border-rose-300 hover:bg-rose-100 rounded-md transition-colors disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-rose-800 bg-white border border-rose-300 hover:bg-rose-100 rounded-md transition-colors disabled:opacity-60"
                       >
                         <span>{tx('Retry Session', 'পুনরায় চেষ্টা করুন')}</span>
                       </button>

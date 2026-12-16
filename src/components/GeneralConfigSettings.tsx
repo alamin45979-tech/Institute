@@ -148,12 +148,12 @@ export const GeneralConfigSettings: React.FC<GeneralConfigSettingsProps> = ({
 
   return (
     <form onSubmit={handleSave} className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="px-4 sm:px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
             <SlidersHorizontal className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-sm font-bold text-slate-900">
               {tx('Default Configuration Setup', 'ডিফল্ট কনফিগারেশন সেটআপ')}
             </h1>
@@ -179,7 +179,7 @@ export const GeneralConfigSettings: React.FC<GeneralConfigSettingsProps> = ({
         )}
       </div>
 
-      <div className="p-5 sm:p-6 space-y-6">
+      <div className="p-4 sm:p-6 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
           {/* 1. Default SMS Type */}
           <div>
@@ -483,7 +483,7 @@ export const GeneralConfigSettings: React.FC<GeneralConfigSettingsProps> = ({
           </div>
         </div>
 
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {!canEdit ? (
             <span className="text-xs text-slate-500">
               {tx(

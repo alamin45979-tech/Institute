@@ -724,15 +724,15 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
   const meta = headerMap[screen];
 
   const renderStandardFilters = (showSubject = false) => (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3 print:hidden">
-      <div>
+    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3 print:hidden">
+      <div className="col-span-2 sm:w-auto">
         <label className="block text-xs font-medium text-slate-600 mb-1">
           {isBn ? 'পরীক্ষা' : 'Exam'}
         </label>
         <select
           value={selectedExamId}
           onChange={(e) => setSelectedExamId(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {examOptions.map((ex) => (
             <option key={ex.id} value={ex.id}>
@@ -748,7 +748,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={department}
           onChange={(e) => setDepartment(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.departments.map((d) => (
             <option key={d} value={d}>{d}</option>
@@ -762,7 +762,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={className}
           onChange={(e) => setClassName(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {classOptions.map((c) => (
             <option key={c} value={c}>{c}</option>
@@ -776,7 +776,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={shift}
           onChange={(e) => setShift(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.shifts.map((s) => (
             <option key={s} value={s}>{s}</option>
@@ -790,7 +790,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={section}
           onChange={(e) => setSection(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.sections.map((s) => (
             <option key={s} value={s}>{s}</option>
@@ -798,14 +798,14 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         </select>
       </div>
       {showSubject && (
-        <div>
+        <div className="col-span-2 sm:w-auto">
           <label className="block text-xs font-medium text-slate-600 mb-1">
             {isBn ? 'বিষয়' : 'Subject'}
           </label>
           <select
             value={selectedSubjectId}
             onChange={(e) => setSelectedSubjectId(e.target.value)}
-            className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+            className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
           >
             {candidateSubjects.map((sub) => (
               <option key={sub.id} value={sub.id}>
@@ -819,15 +819,15 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
   );
 
   const renderCombinedPicker = () => (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3 print:hidden">
-      <div>
+    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3 print:hidden">
+      <div className="col-span-2 sm:w-auto">
         <label className="block text-xs font-medium text-slate-600 mb-1">
           {isBn ? 'সমন্বিত ফলাফল' : 'Combined Result'}
         </label>
         <select
           value={selectedCombId}
           onChange={(e) => setSelectedCombId(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white min-w-[220px]"
+          className="w-full sm:w-auto sm:min-w-[220px] h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {combinedConfigs.length === 0 && (
             <option value="">{isBn ? 'কোনো নাম তৈরি নেই' : 'No combined result yet'}</option>
@@ -846,7 +846,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={shift}
           onChange={(e) => setShift(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.shifts.map((s) => (
             <option key={s} value={s}>{s}</option>
@@ -860,7 +860,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <select
           value={section}
           onChange={(e) => setSection(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full sm:w-auto h-9 px-3 rounded-lg border border-slate-300 text-sm bg-white"
         >
           {masterConfig.sections.map((s) => (
             <option key={s} value={s}>{s}</option>
@@ -875,12 +875,12 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm print:hidden">
         <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
           {meta.icon}
         </div>
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{meta.title}</h2>
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">{meta.title}</h2>
           <p className="text-sm text-slate-500 mt-0.5">{meta.subtitle}</p>
         </div>
       </div>
@@ -907,8 +907,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <>
           {renderStandardFilters(true)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between print:border-b-2">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:border-b-2">
+              <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-slate-900">
                   {institute.name} — {selectedExam?.title || 'Class Test'}
                 </h3>
@@ -917,7 +917,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                   {selectedSubject ? `${selectedSubject.code} ${selectedSubject.name}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2 print:hidden">
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
                 {activeCtSheet && (
                   <button
                     type="button"
@@ -941,7 +941,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                         })
                       )
                     }
-                    className="h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
+                    className="h-9 sm:h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" /> CSV
                   </button>
@@ -949,13 +949,58 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 inline-flex items-center gap-1.5"
+                  className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Cards */}
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {loading ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'লোড হচ্ছে...' : 'Loading marks...'}
+                </div>
+              ) : sectionStudents.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো শিক্ষার্থী পাওয়া যায়নি।' : 'No active students in this section.'}
+                </div>
+              ) : (
+                sectionStudents.map((st) => {
+                  const entry = activeCtSheet?.entries?.[st.id];
+                  return (
+                    <div key={st.id} className="p-4 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">{st.name}</p>
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {isBn ? 'রোল' : 'Roll'} {st.roll} · {st.studentCode}
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold shrink-0">
+                          {!entry ? (
+                            <span className="text-slate-400">{isBn ? 'বাকি' : 'Pending'}</span>
+                          ) : entry.absent ? (
+                            <span className="text-amber-700">{isBn ? 'অনুপস্থিত' : 'Absent'}</span>
+                          ) : entry.passed ? (
+                            <span className="text-emerald-700">{isBn ? 'পাস' : 'Pass'}</span>
+                          ) : (
+                            <span className="text-rose-700">{isBn ? 'ফেল' : 'Fail'}</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 tabular-nums">
+                        <span>W: {entry ? entry.written : '—'}</span>
+                        <span>M: {entry ? entry.mcq : '—'}</span>
+                        <span className="font-semibold text-blue-700">Total: {entry ? entry.total : '—'}</span>
+                        <span className="font-semibold">Grade: {entry ? (entry.absent ? 'ABS' : entry.grade) : '—'}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1026,7 +1071,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         screen === 'sem-merit-process') && (
         <>
           {renderStandardFilters(false)}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
               <div className="text-xs text-slate-500">{isBn ? 'মোট শিক্ষার্থী' : 'Active Students'}</div>
               <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
@@ -1063,8 +1108,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-slate-900">
                 {selectedExam?.title || 'Semester Exam'} · {className} ({shift} - {section})
               </h3>
@@ -1074,7 +1119,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                   : 'Run processing to compute GPA, letter grades, pass/fail, and merit ranks from saved mark sheets.'}
               </p>
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onGoMarks}
@@ -1128,9 +1173,30 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'বিষয়ভিত্তিক নম্বর শীট অবস্থা' : 'Subject Mark Sheet Readiness'}
             </div>
+            <div className="md:hidden divide-y divide-slate-100">
+              {candidateSubjects.map((sub) => {
+                const ms = markSheets.find((m) => m.subjectId === sub.id);
+                const count = ms ? Object.keys(ms.entries || {}).length : 0;
+                const ready = count > 0;
+                return (
+                  <div key={sub.id} className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800 truncate">{sub.code} · {sub.name}</p>
+                      <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                        {isBn ? 'পূর্ণমান' : 'Full'}: {ms?.fullMarks ?? sub.fullMarks} · {isBn ? 'এন্ট্রি' : 'Saved'}: {count}/{sectionStudents.length}
+                      </p>
+                    </div>
+                    <span className={`text-xs font-medium shrink-0 ${ready ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {ready ? (isBn ? 'প্রস্তুত' : 'Saved') : (isBn ? 'বাকি আছে' : 'Missing')}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -1166,6 +1232,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}
@@ -1174,9 +1241,9 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
       {screen === 'sem-rep-blank-markinput' && (
         <>
           {renderStandardFilters(true)}
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-5">
-            <div className="flex items-start justify-between border-b border-slate-300 pb-4 mb-4">
-              <div>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-300 pb-4 mb-4">
+              <div className="min-w-0">
                 <h3 className="text-lg font-bold text-slate-900">{institute.name}</h3>
                 <p className="text-xs text-slate-600">{institute.address}</p>
                 <p className="text-sm font-semibold text-blue-700 mt-1">
@@ -1191,11 +1258,12 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 print:hidden"
+                className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start shrink-0 print:hidden"
               >
                 <Printer className="w-4 h-4" /> {isBn ? 'প্রিন্ট করুন' : 'Print Sheet'}
               </button>
             </div>
+            <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-xs border-collapse border border-slate-300">
               <thead className="bg-slate-50">
                 <tr>
@@ -1224,7 +1292,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 ))}
               </tbody>
             </table>
-            <div className="grid grid-cols-2 gap-10 mt-12 pt-4 text-xs text-slate-600">
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 sm:gap-10 mt-12 pt-4 text-xs text-slate-600">
               <div className="border-t border-slate-400 pt-1.5 text-center">
                 {isBn ? 'পরীক্ষকের স্বাক্ষর ও তারিখ' : 'Examiner Signature & Date'}
               </div>
@@ -1241,18 +1310,39 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <>
           {renderStandardFilters(false)}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-800">
                 {isBn ? 'অসম্পূর্ণ নম্বর সারসংক্ষেপ' : 'Subjects Missing Complete Marks'}
               </h3>
               <button
                 type="button"
                 onClick={onGoMarks}
-                className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+                className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
               >
                 {isBn ? 'নম্বর এন্ট্রি করুন' : 'Enter Marks'}
               </button>
             </div>
+            <div className="md:hidden divide-y divide-slate-100">
+              {candidateSubjects.map((sub) => {
+                const ms = markSheets.find((m) => m.subjectId === sub.id);
+                const assigned = sectionStudents.filter((st) => Boolean(ms?.entries?.[st.id])).length;
+                const missing = Math.max(0, sectionStudents.length - assigned);
+                return (
+                  <div key={sub.id} className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800 truncate">{sub.code} · {sub.name}</p>
+                      <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                        {isBn ? 'মোট' : 'Total'}: {sectionStudents.length} · <span className="text-emerald-700">{isBn ? 'সম্পন্ন' : 'Assigned'}: {assigned}</span>
+                      </p>
+                    </div>
+                    <span className={`text-xs font-semibold tabular-nums shrink-0 ${missing > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                      {isBn ? 'বাকি' : 'Missing'}: {missing}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -1286,6 +1376,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}
@@ -1302,33 +1393,54 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
             </div>
           ) : screen === 'sem-rep-passfail' ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
                 {[
                   { label: isBn ? 'অংশগ্রহণ' : 'Appeared', value: resultDoc.summary.totalAppeared, cls: 'text-slate-900' },
                   { label: isBn ? 'উত্তীর্ণ (Pass)' : 'Passed', value: resultDoc.summary.passedCount, cls: 'text-emerald-700' },
                   { label: isBn ? 'অকৃতকার্য (Fail)' : 'Failed', value: resultDoc.summary.failedCount, cls: 'text-rose-700' },
                   { label: isBn ? 'পাসের হার' : 'Pass Rate', value: `${resultDoc.summary.passRate}%`, cls: 'text-blue-700' },
                   { label: isBn ? 'সর্বোচ্চ নম্বর' : 'Highest Total', value: resultDoc.summary.highestTotal, cls: 'text-slate-900' },
-                ].map((kpi) => (
-                  <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                ].map((kpi, idx) => (
+                  <div key={kpi.label} className={`bg-white border border-slate-200 rounded-xl p-4 shadow-sm ${idx === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
                     <div className="text-xs text-slate-500">{kpi.label}</div>
                     <div className={`text-2xl font-bold tabular-nums mt-1 ${kpi.cls}`}>{kpi.value}</div>
                   </div>
                 ))}
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-slate-800">
                     {isBn ? 'বিষয়ভিত্তিক পাস/ফেল বিশ্লেষণ' : 'Subject-Wise Pass/Fail Breakdown'}
                   </h3>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5 print:hidden"
+                    className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5 print:hidden"
                   >
                     <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
                   </button>
                 </div>
+                <div className="md:hidden print:hidden divide-y divide-slate-100">
+                  {resultDoc.subjectColumns.map((col) => {
+                    const entries = resultDoc.rows.map((r) => r.subjects[col.subjectId]).filter(Boolean);
+                    const appeared = entries.filter((e) => !e.absent).length;
+                    const passed = entries.filter((e) => !e.absent && e.passed).length;
+                    const failed = Math.max(0, appeared - passed);
+                    const rate = appeared > 0 ? Math.round((passed / appeared) * 100) : 0;
+                    return (
+                      <div key={col.subjectId} className="p-4 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-800 truncate">{col.subjectCode} · {col.subjectName}</p>
+                          <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                            {isBn ? 'অংশগ্রহণ' : 'App'}: {appeared} · <span className="text-emerald-700">{isBn ? 'পাস' : 'Pass'}: {passed}</span> · <span className="text-rose-700">{isBn ? 'ফেল' : 'Fail'}: {failed}</span>
+                          </p>
+                        </div>
+                        <span className="text-sm font-semibold text-blue-700 tabular-nums shrink-0">{rate}%</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden md:block print:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
@@ -1362,22 +1474,40 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                     })}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-800">
                   {isBn ? 'গ্রেড ভিত্তিক বিভাজন' : 'Letter Grade Distribution'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5 print:hidden"
+                  className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5 print:hidden"
                 >
                   <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
                 </button>
               </div>
+              <div className="md:hidden print:hidden divide-y divide-slate-100">
+                {gradingDistribution.map((g) => (
+                  <div key={g.grade} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-800">{g.grade}</span>
+                      <span className="text-xs font-semibold text-slate-600 tabular-nums">{g.count} ({g.pct}%)</span>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${g.grade === 'F' ? 'bg-rose-500' : 'bg-blue-600'}`}
+                        style={{ width: `${Math.min(100, g.pct)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1405,6 +1535,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </>
@@ -1424,8 +1555,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-                <div>
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-slate-900">
                     {institute.name} — {resultDoc.examTitle}
                   </h3>
@@ -1433,7 +1564,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                     {resultDoc.className} · {resultDoc.shift} · {resultDoc.section}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 print:hidden">
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
                   <button
                     type="button"
                     onClick={() => {
@@ -1459,20 +1590,64 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                         ])
                       );
                     }}
-                    className="h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
+                    className="h-9 sm:h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" /> CSV
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                    className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
                   </button>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              {/* Mobile Cards */}
+              <div className="md:hidden print:hidden divide-y divide-slate-100">
+                {(screen === 'sem-rep-merit-list'
+                  ? meritRows
+                  : screen === 'sem-rep-fail-list'
+                    ? failRows
+                    : resultDoc.rows
+                ).map((r) => {
+                  const failedSubs = resultDoc.subjectColumns
+                    .filter((col) => {
+                      const s = r.subjects[col.subjectId];
+                      return s && (!s.passed || s.absent);
+                    })
+                    .map((col) => col.subjectName);
+                  return (
+                    <div key={r.studentId} className="p-4 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {screen === 'sem-rep-merit-list' && (
+                              <span className="text-blue-700 mr-1.5 tabular-nums">#{r.meritPosition}</span>
+                            )}
+                            {r.name}
+                          </p>
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {isBn ? 'রোল' : 'Roll'} {r.roll} · {r.studentCode}
+                          </p>
+                        </div>
+                        <span className={`text-xs font-semibold shrink-0 ${r.passed ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {r.passed ? (isBn ? 'উত্তীর্ণ' : 'Passed') : (isBn ? 'অকৃতকার্য' : 'Failed')}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 tabular-nums">
+                        <span>{r.totalObtained} / {r.totalFull}</span>
+                        <span className="font-semibold">GPA {r.gpa.toFixed(2)}</span>
+                        <span className="font-semibold">{r.letterGrade}</span>
+                      </div>
+                      {screen === 'sem-rep-fail-list' && failedSubs.length > 0 && (
+                        <p className="text-xs text-rose-700">{failedSubs.join(', ')}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden md:block print:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
@@ -1551,7 +1726,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleCreateCombined}
-            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন সমন্বিত ফলাফল' : 'New Combined Result'}
@@ -1567,7 +1742,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'শিক্ষাবর্ষ' : 'Year'}</label>
                 <select
@@ -1618,9 +1793,45 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
           </form>
 
           <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'সমন্বিত ফলাফলের তালিকা' : 'Combined Result Definitions'} ({combinedConfigs.length})
             </div>
+            <div className="md:hidden divide-y divide-slate-100">
+              {combinedConfigs.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো সমন্বিত ফলাফল তৈরি হয়নি।' : 'No combined results created yet.'}
+                </div>
+              ) : (
+                combinedConfigs.map((c) => (
+                  <div key={c.id} className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">{c.name}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {c.academicYear} · {c.className} · {c.examWeights.length} {isBn ? 'টি পরীক্ষা' : 'exams'} · {c.published ? (isBn ? 'প্রকাশিত' : 'Published') : (isBn ? 'খসড়া' : 'Draft')}
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistMeta(
+                            {
+                              combinedConfigs: combinedConfigs.filter((x) => x.id !== c.id),
+                              combinedSnapshots: combinedSnapshots.filter((s) => s.combinedId !== c.id),
+                            },
+                            isBn ? 'মুছে ফেলা হয়েছে।' : 'Combined result deleted.'
+                          )
+                        }
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
@@ -1673,13 +1884,14 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
 
       {/* ==================== COMBINED RESULT: ASSIGN EXAM ==================== */}
       {screen === 'comb-assign' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm max-w-3xl">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 shadow-sm max-w-3xl">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               {isBn ? 'সমন্বিত ফলাফল নির্বাচন করুন' : 'Select Combined Result'}
@@ -1703,8 +1915,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
             </p>
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3 pt-1">
-                <div className="flex-1 min-w-[200px]">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3 pt-1">
+                <div className="w-full sm:flex-1 sm:min-w-[200px]">
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     {isBn ? 'পরীক্ষা যুক্ত করুন' : 'Add Exam'}
                   </label>
@@ -1720,7 +1932,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                     ))}
                   </select>
                 </div>
-                <div className="w-28">
+                <div className="w-full sm:w-28">
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     {isBn ? 'ওয়েট (%)' : 'Weight (%)'}
                   </label>
@@ -1737,14 +1949,15 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                   <button
                     type="button"
                     onClick={handleAddWeightRow}
-                    className="h-9 px-4 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 inline-flex items-center gap-1.5"
+                    className="h-9 px-4 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 inline-flex items-center justify-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" /> {isBn ? 'যুক্ত' : 'Add'}
                   </button>
                 )}
               </div>
 
-              <table className="w-full text-sm border border-slate-200 rounded-lg overflow-hidden">
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
                     <th className="text-left px-4 py-2 font-semibold">{isBn ? 'পরীক্ষা' : 'Exam'}</th>
@@ -1781,6 +1994,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                   </tr>
                 </tbody>
               </table>
+              </div>
 
               {canEdit && (
                 <button
@@ -1800,7 +2014,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
 
       {/* ==================== COMBINED RESULT: CONFIGURATION ==================== */}
       {screen === 'comb-config' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm max-w-2xl">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 shadow-sm max-w-2xl">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               {isBn ? 'সমন্বিত ফলাফল' : 'Combined Result'}
@@ -1886,8 +2100,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
       {(screen === 'comb-result-process' || screen === 'comb-merit-process') && (
         <>
           {renderCombinedPicker()}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-            <div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-slate-900">
                 {selectedComb ? `${selectedComb.name} (${selectedComb.className} · ${shift} - ${section})` : '—'}
               </h3>
@@ -1958,8 +2172,8 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-                <div>
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-slate-900">
                     {institute.name} — {activeSnapshot.combinedName}
                   </h3>
@@ -1967,7 +2181,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                     {activeSnapshot.className} · {activeSnapshot.shift} · {activeSnapshot.section}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 print:hidden">
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
                   <button
                     type="button"
                     onClick={() => {
@@ -2007,20 +2221,75 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                         ])
                       );
                     }}
-                    className="h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
+                    className="h-9 sm:h-8 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" /> CSV
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                    className="h-9 sm:h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     <Printer className="w-3.5 h-3.5" /> {isBn ? 'প্রিন্ট' : 'Print'}
                   </button>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              {/* Mobile Cards */}
+              <div className="md:hidden print:hidden divide-y divide-slate-100">
+                {(screen === 'comb-rep-merit-list'
+                  ? activeSnapshot.rows
+                      .filter((r) => r.passed)
+                      .sort((a, b) => a.meritPosition - b.meritPosition)
+                  : screen === 'comb-rep-fail-list'
+                    ? activeSnapshot.rows.filter((r) => !r.passed)
+                    : activeSnapshot.rows
+                ).map((r) => (
+                  <div key={r.studentId} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          <span className="text-blue-700 mr-1.5 tabular-nums">
+                            {r.meritPosition ? `#${r.meritPosition}` : '—'}
+                          </span>
+                          {r.name}
+                        </p>
+                        <p className="text-xs text-slate-500 tabular-nums">
+                          {isBn ? 'রোল' : 'Roll'} {r.roll} · {r.studentCode}
+                        </p>
+                      </div>
+                      <span className={`text-sm font-bold shrink-0 ${r.passed ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        {r.letterGrade}
+                      </span>
+                    </div>
+                    {screen === 'comb-rep-tabulation' && r.examScores.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600">
+                        {r.examScores.map((es) => (
+                          <span key={es.examId} className="bg-slate-50 border border-slate-200 rounded px-2 py-0.5 tabular-nums">
+                            {es.examTitle}: {es.weightedObtained}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-semibold">{r.weightedTotal} / {r.weightedFull}</span>
+                        <span>{r.percentage}%</span>
+                        <span className="font-semibold">GPA {r.gpa.toFixed(2)}</span>
+                      </div>
+                      {screen === 'comb-rep-marksheet' && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCombStudent(r)}
+                          className="h-8 px-3 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium"
+                        >
+                          {isBn ? 'দেখুন' : 'View'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block print:block overflow-x-auto">
                 <table className="w-full text-xs sm:text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
@@ -2100,11 +2369,11 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
 
       {/* Individual Combined Mark Sheet Modal */}
       {selectedCombStudent && activeSnapshot && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">{institute.name}</h3>
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-4 print:p-0">
+          <div className="ip-anim-modal bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible p-4 sm:p-6 space-y-5">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-4">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">{institute.name}</h3>
                 <p className="text-xs text-slate-500">{institute.address}</p>
                 <p className="text-sm font-semibold text-blue-700 mt-1">
                   {activeSnapshot.combinedName} — {isBn ? 'সমন্বিত মার্কশিট' : 'Combined Transcript'}
@@ -2113,7 +2382,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
               <button
                 type="button"
                 onClick={() => setSelectedCombStudent(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 print:hidden"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0 print:hidden"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2142,6 +2411,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
               </div>
             </div>
 
+            <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-xs border-collapse border border-slate-300">
               <thead className="bg-slate-50">
                 <tr>
@@ -2184,6 +2454,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                 </tr>
               </tbody>
             </table>
+            </div>
 
             <div className="flex justify-end gap-2 pt-2 print:hidden">
               <button

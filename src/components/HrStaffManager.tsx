@@ -603,7 +603,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Class</label>
                   <select
@@ -686,49 +686,79 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                   No class teachers assigned yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">Year · Department</th>
-                        <th className="py-2.5 px-4">Class · Shift · Section</th>
-                        <th className="py-2.5 px-4">Class Teacher</th>
-                        <th className="py-2.5 px-4 text-right">Remove</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {assignments.classTeachers.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/60">
-                          <td className="py-2.5 px-4 text-slate-700">
-                            <span className="font-mono-num">{item.academicYear}</span> · {item.department}
-                          </td>
-                          <td className="py-2.5 px-4 font-semibold text-slate-900">
+                <>
+                  <div className="md:hidden divide-y divide-slate-200">
+                    {assignments.classTeachers.map((item) => (
+                      <div key={item.id} className="p-3.5 flex items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-slate-900">
                             {item.className} · {item.shift} · {item.section}
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="font-semibold text-slate-900">{item.staffName}</div>
-                            <div className="text-[11px] font-mono-num text-slate-500">
-                              {item.employeeCode}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            {canEdit && (
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => handleRemoveClassTeacher(item.id)}
-                                className="text-rose-600 hover:text-rose-800 inline-flex items-center"
-                                aria-label="Remove class teacher"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </td>
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {item.staffName} <span className="font-mono-num text-slate-400">({item.employeeCode})</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            <span className="font-mono-num">{item.academicYear}</span> · {item.department}
+                          </div>
+                        </div>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleRemoveClassTeacher(item.id)}
+                            className="text-rose-600 hover:text-rose-800 p-1.5 shrink-0"
+                            aria-label="Remove class teacher"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">Year · Department</th>
+                          <th className="py-2.5 px-4">Class · Shift · Section</th>
+                          <th className="py-2.5 px-4">Class Teacher</th>
+                          <th className="py-2.5 px-4 text-right">Remove</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {assignments.classTeachers.map((item) => (
+                          <tr key={item.id} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-4 text-slate-700">
+                              <span className="font-mono-num">{item.academicYear}</span> · {item.department}
+                            </td>
+                            <td className="py-2.5 px-4 font-semibold text-slate-900">
+                              {item.className} · {item.shift} · {item.section}
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <div className="font-semibold text-slate-900">{item.staffName}</div>
+                              <div className="text-[11px] font-mono-num text-slate-500">
+                                {item.employeeCode}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() => handleRemoveClassTeacher(item.id)}
+                                  className="text-rose-600 hover:text-rose-800 inline-flex items-center"
+                                  aria-label="Remove class teacher"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -828,50 +858,81 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                   No subject teachers mapped yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">Year · Department</th>
-                        <th className="py-2.5 px-4">Subject</th>
-                        <th className="py-2.5 px-4">Teacher</th>
-                        <th className="py-2.5 px-4 text-right">Remove</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {assignments.subjectTeachers.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/60">
-                          <td className="py-2.5 px-4 text-slate-700">
-                            <span className="font-mono-num">{item.academicYear}</span> · {item.department}
-                          </td>
-                          <td className="py-2.5 px-4">
+                <>
+                  <div className="md:hidden divide-y divide-slate-200">
+                    {assignments.subjectTeachers.map((item) => (
+                      <div key={item.id} className="p-3.5 flex items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-slate-900">
                             <span className="font-mono-num text-slate-500 mr-1.5">{item.subjectCode}</span>
-                            <span className="font-semibold text-slate-900">{item.subjectName}</span>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="font-semibold text-slate-900">{item.staffName}</div>
-                            <div className="text-[11px] font-mono-num text-slate-500">
-                              {item.employeeCode}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            {canEdit && (
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => handleRemoveSubjectTeacher(item.id)}
-                                className="text-rose-600 hover:text-rose-800 inline-flex items-center"
-                                aria-label="Remove subject teacher"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </td>
+                            {item.subjectName}
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {item.staffName} <span className="font-mono-num text-slate-400">({item.employeeCode})</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            <span className="font-mono-num">{item.academicYear}</span> · {item.department}
+                          </div>
+                        </div>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleRemoveSubjectTeacher(item.id)}
+                            className="text-rose-600 hover:text-rose-800 p-1.5 shrink-0"
+                            aria-label="Remove subject teacher"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">Year · Department</th>
+                          <th className="py-2.5 px-4">Subject</th>
+                          <th className="py-2.5 px-4">Teacher</th>
+                          <th className="py-2.5 px-4 text-right">Remove</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {assignments.subjectTeachers.map((item) => (
+                          <tr key={item.id} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-4 text-slate-700">
+                              <span className="font-mono-num">{item.academicYear}</span> · {item.department}
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <span className="font-mono-num text-slate-500 mr-1.5">{item.subjectCode}</span>
+                              <span className="font-semibold text-slate-900">{item.subjectName}</span>
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <div className="font-semibold text-slate-900">{item.staffName}</div>
+                              <div className="text-[11px] font-mono-num text-slate-500">
+                                {item.employeeCode}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() => handleRemoveSubjectTeacher(item.id)}
+                                  className="text-rose-600 hover:text-rose-800 inline-flex items-center"
+                                  aria-label="Remove subject teacher"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -1035,107 +1096,179 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <th className="py-2.5 px-4">ID &amp; Name</th>
-                  <th className="py-2.5 px-4">Role &amp; Designation</th>
-                  <th className="py-2.5 px-4">Department</th>
-                  <th className="py-2.5 px-4">Contact</th>
-                  <th className="py-2.5 px-4 text-right">Monthly Salary</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  {canEdit && <th className="py-2.5 px-4 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {filteredStaff.map((rec) => (
-                  <tr key={rec.id} className="hover:bg-slate-50/60">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        {rec.photoDataUrl ? (
-                          <img
-                            src={rec.photoDataUrl}
-                            alt={rec.name}
-                            referrerPolicy="no-referrer"
-                            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
-                          />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-[11px] flex items-center justify-center shrink-0">
-                            {rec.name
-                              .trim()
-                              .split(/\s+/)
-                              .filter(Boolean)
-                              .slice(0, 2)
-                              .map((p) => p[0])
-                              .join('')
-                              .toUpperCase() || 'ST'}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-900">{rec.name}</div>
-                          <div className="text-[11px] text-slate-500 font-mono-num">
-                            {rec.employeeCode} · {rec.qualification || rec.gender}
-                          </div>
+          <>
+            {/* Mobile Staff Directory Cards */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {filteredStaff.map((rec) => (
+                <div key={rec.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {rec.photoDataUrl ? (
+                        <img
+                          src={rec.photoDataUrl}
+                          alt={rec.name}
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-[11px] flex items-center justify-center shrink-0">
+                          {rec.name
+                            .trim()
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((p) => p[0])
+                            .join('')
+                            .toUpperCase() || 'ST'}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{rec.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {rec.designation} · {rec.department}
+                        </div>
+                        <div className="text-[11px] font-mono-num text-slate-400">
+                          {rec.employeeCode} · {rec.roleCategory}
                         </div>
                       </div>
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <div className="font-medium text-slate-800">{rec.designation}</div>
-                      <div className="text-[11px] text-slate-500">{rec.roleCategory}</div>
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-700">{rec.department}</td>
-                    <td className="py-2.5 px-4">
-                      <div className="font-mono-num text-slate-800">{rec.phone || '—'}</div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
-                        {rec.email || '—'}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono-num">
-                      <div className="font-semibold text-slate-900">
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono-num font-bold text-slate-900">
                         ৳{(rec.basicSalary + rec.allowances).toLocaleString('en-US')}
                       </div>
-                      <div className="text-[11px] text-slate-500">
-                        Basic ৳{rec.basicSalary.toLocaleString('en-US')}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4">
                       <button
                         type="button"
                         disabled={!canEdit || saving}
                         onClick={() => handleToggleStatus(rec)}
-                        className={`font-semibold capitalize ${
+                        className={`text-[11px] font-semibold capitalize ${
                           rec.status === 'active' ? 'text-emerald-700' : 'text-rose-600'
-                        } ${canEdit ? 'hover:underline' : 'cursor-default'}`}
+                        }`}
                       >
                         {rec.status}
                       </button>
-                    </td>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span className="font-mono-num truncate">
+                      {rec.phone || '—'} {rec.email ? `· ${rec.email}` : ''}
+                    </span>
                     {canEdit && (
-                      <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(rec)}
+                        className="inline-flex items-center gap-1 text-[#2563eb] font-semibold shrink-0 px-2 py-1 border border-blue-200 rounded-md"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-4">ID &amp; Name</th>
+                    <th className="py-2.5 px-4">Role &amp; Designation</th>
+                    <th className="py-2.5 px-4">Department</th>
+                    <th className="py-2.5 px-4">Contact</th>
+                    <th className="py-2.5 px-4 text-right">Monthly Salary</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    {canEdit && <th className="py-2.5 px-4 text-right">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredStaff.map((rec) => (
+                    <tr key={rec.id} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2.5">
+                          {rec.photoDataUrl ? (
+                            <img
+                              src={rec.photoDataUrl}
+                              alt={rec.name}
+                              referrerPolicy="no-referrer"
+                              className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-[11px] flex items-center justify-center shrink-0">
+                              {rec.name
+                                .trim()
+                                .split(/\s+/)
+                                .filter(Boolean)
+                                .slice(0, 2)
+                                .map((p) => p[0])
+                                .join('')
+                                .toUpperCase() || 'ST'}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900">{rec.name}</div>
+                            <div className="text-[11px] text-slate-500 font-mono-num">
+                              {rec.employeeCode} · {rec.qualification || rec.gender}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-slate-800">{rec.designation}</div>
+                        <div className="text-[11px] text-slate-500">{rec.roleCategory}</div>
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-700">{rec.department}</td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-mono-num text-slate-800">{rec.phone || '—'}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
+                          {rec.email || '—'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono-num">
+                        <div className="font-semibold text-slate-900">
+                          ৳{(rec.basicSalary + rec.allowances).toLocaleString('en-US')}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Basic ৳{rec.basicSalary.toLocaleString('en-US')}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4">
                         <button
                           type="button"
-                          onClick={() => openEditModal(rec)}
-                          className="inline-flex items-center gap-1 text-slate-700 hover:text-[#2563eb] font-medium"
+                          disabled={!canEdit || saving}
+                          onClick={() => handleToggleStatus(rec)}
+                          className={`font-semibold capitalize ${
+                            rec.status === 'active' ? 'text-emerald-700' : 'text-rose-600'
+                          } ${canEdit ? 'hover:underline' : 'cursor-default'}`}
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
+                          {rec.status}
                         </button>
                       </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {canEdit && (
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(rec)}
+                            className="inline-flex items-center gap-1 text-slate-700 hover:text-[#2563eb] font-medium"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
       {/* Add / Edit Staff Modal */}
       {modalOpen && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-lg">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto shadow-lg">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
               <h2 className="text-sm font-bold text-slate-900">
                 {editingId ? 'Edit Staff Member' : 'Enroll New Teacher / Staff'}
               </h2>
@@ -1148,9 +1281,9 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveStaff} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveStaff} className="p-4 sm:p-6 space-y-4 text-xs">
               {/* HR Profile Photo Upload (Used for staff & principal avatars across the portal) */}
-              <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 flex items-center gap-4">
+              <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                 {formState.photoDataUrl ? (
                   <img
                     src={formState.photoDataUrl}

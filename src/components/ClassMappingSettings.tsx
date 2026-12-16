@@ -688,13 +688,13 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* Card 1: Department Mapping */}
       <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-visible shadow-xs">
-        <div className="px-5 py-3.5 border-b border-[#dbeafe] bg-gradient-to-r from-[#1e40af] to-[#2563eb] rounded-t-xl flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] bg-gradient-to-r from-[#1e40af] to-[#2563eb] rounded-t-xl flex items-center justify-between">
           <h2 className="text-sm font-bold text-white">
             {tx('Department Mapping', 'ডিপার্টমেন্ট ম্যাপিং')}
           </h2>
         </div>
 
-        <form onSubmit={handleDepartmentMappingSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleDepartmentMappingSubmit} className="p-4 sm:p-5 space-y-4">
           <div
             ref={formGridRef}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
@@ -761,7 +761,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* Card 2: Class Serial */}
       <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-        <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
           <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
             {tx('Class Serial', 'শ্রেণির সিরিয়াল')}
           </div>
@@ -777,7 +777,74 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
           </button>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Cards for Class Serial */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {uniqueClassPairs.length > 0 && (
+            <div className="px-4 py-2.5 bg-[#eff6ff] border-b border-[#dbeafe] flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={allSerialChecked}
+                onChange={toggleAllSerial}
+                disabled={!canEdit || uniqueClassPairs.length === 0}
+                className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+              />
+              <span>{tx('Select all classes', 'সব শ্রেণি নির্বাচন করুন')}</span>
+            </div>
+          )}
+          {uniqueClassPairs.map((pair) => {
+            const isChecked = checkedSerialKeys.includes(pair.key);
+            const val = serialDrafts[pair.key] ?? pair.serial;
+            return (
+              <div
+                key={`m-${pair.key}`}
+                className={`p-3.5 flex items-center justify-between gap-3 ${isChecked ? 'bg-[#f0f7ff]' : ''}`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSerialRow(pair.key)}
+                    disabled={!canEdit}
+                    aria-label={`${pair.department} ${pair.className}`}
+                    className="w-4 h-4 rounded border-slate-300 accent-[#2563eb] shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 truncate">{pair.className}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{pair.department}</p>
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  value={val}
+                  readOnly={!isChecked || !canEdit}
+                  onChange={(e) => {
+                    const nextVal = Number(e.target.value);
+                    setSerialDrafts((prev) => ({
+                      ...prev,
+                      [pair.key]: Number.isFinite(nextVal) ? nextVal : 0,
+                    }));
+                  }}
+                  className={`w-20 h-9 px-2.5 text-xs font-mono tabular-nums rounded-lg border shrink-0 focus:outline-none ${
+                    isChecked && canEdit
+                      ? 'bg-white border-[#2563eb] text-slate-900'
+                      : 'bg-slate-100 border-slate-200 text-slate-500'
+                  }`}
+                />
+              </div>
+            );
+          })}
+          {uniqueClassPairs.length === 0 && (
+            <div className="py-8 px-4 text-center text-xs text-slate-500">
+              {tx(
+                'No classes mapped yet. Add a mapping in Department Mapping above.',
+                'এখনো কোনো শ্রেণি ম্যাপিং করা হয়নি। উপরের ডিপার্টমেন্ট ম্যাপিং ফর্ম থেকে যোগ করুন।'
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -858,12 +925,12 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* Card 3: Class Details Map */}
       <section className="bg-white border border-[#bfdbfe] rounded-xl overflow-hidden shadow-xs">
-        <div className="px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#dbeafe] flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc]">
           <div className="inline-flex items-center px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white text-xs font-bold">
             {tx('Class Details Map', 'শ্রেণি বিস্তারিত ম্যাপিং')}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={bulkAction}
               onChange={(e) => setBulkAction(e.target.value as 'enable' | 'disable' | 'delete')}
@@ -888,7 +955,105 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Cards for Class Details Map */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {sortedDetailRows.length > 0 && (
+            <div className="px-4 py-2.5 bg-[#eff6ff] border-b border-[#dbeafe] flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={allDetailsChecked}
+                onChange={toggleAllDetails}
+                disabled={!canEdit || sortedDetailRows.length === 0}
+                className="w-4 h-4 rounded border-slate-300 accent-[#2563eb]"
+              />
+              <span>{tx('Select all mappings', 'সব ম্যাপিং নির্বাচন করুন')}</span>
+            </div>
+          )}
+          {sortedDetailRows.map((row) => {
+            const isChecked = checkedDetailIds.includes(row.id);
+            return (
+              <div
+                key={`md-${row.id}`}
+                className={`p-3.5 space-y-2 ${!row.active ? 'bg-slate-50/80 text-slate-400' : isChecked ? 'bg-[#f0f7ff]' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleDetailRow(row.id)}
+                      disabled={!canEdit}
+                      className="w-4 h-4 mt-0.5 rounded border-slate-300 accent-[#2563eb] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className={`text-xs font-semibold truncate ${row.active ? 'text-slate-900' : 'text-slate-400'}`}>
+                        {row.className} · {row.sections.join(', ')}
+                        {!row.active && (
+                          <span className="ml-1.5 text-[11px] font-normal text-rose-600">
+                            · {tx('Disabled', 'নিষ্ক্রিয়')}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {row.department} · {row.shift} · {tx('Serial', 'সিরিয়াল')}: {row.serial}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {tx('Groups', 'গ্রুপ')}: {row.groups.join(', ')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => openGroupsModal(row)}
+                    className="p-2 rounded-md text-blue-700 hover:bg-blue-50"
+                    aria-label="View groups"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit || saving || !row.active}
+                    onClick={() => handleSetRowActive(row, false)}
+                    className="p-2 rounded-md text-amber-700 hover:bg-amber-50 disabled:opacity-35"
+                    aria-label="Disable"
+                  >
+                    <Ban className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit || saving || row.active}
+                    onClick={() => handleSetRowActive(row, true)}
+                    className="p-2 rounded-md text-emerald-700 hover:bg-emerald-50 disabled:opacity-35"
+                    aria-label="Enable"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit || saving}
+                    onClick={() => setConfirmDelete({ kind: 'single', row })}
+                    className="p-2 rounded-md text-rose-600 hover:bg-rose-50 disabled:opacity-35"
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {sortedDetailRows.length === 0 && (
+            <div className="py-10 px-4 text-center text-xs text-slate-500">
+              {tx(
+                'No class mapping entries found. Create combinations in Department Mapping.',
+                'কোনো শ্রেণি ম্যাপিং পাওয়া যায়নি। ডিপার্টমেন্ট ম্যাপিং থেকে নতুন শ্রেণি যুক্ত করুন।'
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#eff6ff] border-b border-[#dbeafe] text-[#0f172a] font-semibold">
@@ -1018,9 +1183,9 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* View / Edit Groups Modal */}
       {groupsModalRow && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
-            <div className="px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3 sm:p-4">
+          <div className="ip-anim-modal bg-white border border-[#bfdbfe] rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl">
+            <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#1e40af] to-[#2563eb] text-white flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {tx('Mapped Class Groups', 'ম্যাপ করা শ্রেণির গ্রুপসমূহ')}
               </h3>
@@ -1032,7 +1197,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4">
               <div className="text-xs text-slate-600 flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-900">{groupsModalRow.department}</span>
                 <span>·</span>
@@ -1049,7 +1214,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
                 <div className="text-xs font-semibold text-slate-700 mb-2">
                   {tx('Assigned Groups', 'নির্ধারিত গ্রুপসমূহ')}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {masterConfig.groups.map((grp) => {
                     const checked = groupsDraft.includes(grp);
                     return (
@@ -1098,8 +1263,8 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3 sm:p-4">
+          <div className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900">
               {tx('Confirm Delete', 'মুছে ফেলা নিশ্চিত করুন')}
             </h3>

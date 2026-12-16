@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Ban,
   Bell,
+  CalendarCheck,
   ChevronRight,
   CreditCard,
   Home,
@@ -16,6 +17,7 @@ import {
   Search,
   Shield,
   User as UserIcon,
+  Users,
   X,
 } from 'lucide-react';
 import { ALL_PORTAL_MODULES, DEFAULT_ROLE_PERMISSIONS, SIDEBAR_SECTIONS } from '../lib/defaults';
@@ -1792,17 +1794,17 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Vibrant Royal Blue Header */}
-        <header className="print:hidden h-16 bg-gradient-to-r from-[#1e40af] via-[#1d4ed8] to-[#2563eb] text-white px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-xs">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <header className="print:hidden h-12 sm:h-16 bg-gradient-to-r from-[#1e40af] via-[#1d4ed8] to-[#2563eb] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-white/95 hover:text-white hover:bg-white/15 rounded-lg transition-colors"
+              className="lg:hidden p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-white/95 hover:text-white hover:bg-white/15 rounded-lg transition-colors shrink-0"
               aria-label={tx('Open menu', 'মেনু খুলুন')}
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm font-semibold text-white truncate">
+            <div className="text-xs sm:text-sm font-semibold text-white truncate">
               {screenTitleMap[activeScreen]}
             </div>
           </div>
@@ -1863,7 +1865,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     exit={{ opacity: 0, y: -4, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     style={{ transformOrigin: 'top right' }}
-                    className="absolute right-0 mt-2 w-80 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
+                    className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-80 sm:w-80 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
                   >
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-900">
@@ -1941,7 +1943,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     exit={{ opacity: 0, y: -4, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     style={{ transformOrigin: 'top right' }}
-                    className="absolute right-0 mt-2 w-64 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
+                    className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-64 sm:w-64 bg-white text-slate-900 border border-slate-200 rounded-xl shadow-lg overflow-hidden z-30"
                   >
                     <div className="px-4 py-3 border-b border-slate-100">
                       <div className="text-xs font-bold text-slate-900 truncate">
@@ -1998,7 +2000,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-6 pb-20 lg:pb-6 max-w-7xl w-full mx-auto">
           <Suspense
             fallback={
               <div className="space-y-4">
@@ -2808,18 +2810,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               onNavigate={navigateToScreen}
             />
           ) : activeScreen === 'view-profile' ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 max-w-2xl space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div className="flex items-center gap-4 min-w-0">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                   {resolvedProfilePhotoUrl ? (
                     <img
                       src={resolvedProfilePhotoUrl}
                       alt={resolvedDisplayName}
                       referrerPolicy="no-referrer"
-                      className="w-16 h-16 rounded-full object-cover border border-blue-200 bg-white shrink-0"
+                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border border-blue-200 bg-white shrink-0"
                     />
                   ) : (
-                    <div className="w-16 h-16 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-xl flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-blue-50 border border-blue-200 text-[#1e40af] font-bold text-lg sm:text-xl flex items-center justify-center shrink-0">
                       {resolvedInitials}
                     </div>
                   )}
@@ -2839,7 +2841,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => navigateToScreen('hr-staff')}
-                    className="px-3.5 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
+                    className="w-full sm:w-auto px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
                   >
                     {tx('Manage in HR Profile', 'HR প্রোফাইলে আপডেট করুন')}
                   </button>
@@ -2877,14 +2879,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               </div>
             </div>
           ) : activeScreen === 'help-subscription' ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 max-w-2xl space-y-5">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-[#2563eb]" />
                 <h2 className="text-sm font-bold text-slate-900">
                   {tx('Subscription & Package Info', 'সাবস্ক্রিপশন ও প্যাকেজের তথ্য')}
                 </h2>
               </div>
-              <div className="grid grid-cols-2 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-xs">
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                   <div className="text-slate-500">{tx('Active Plan', 'চালু প্যাকেজ')}</div>
                   <div className="font-bold text-slate-900 text-sm mt-1">{institute.planName}</div>
@@ -2987,7 +2989,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.97 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-lg"
+              className="bg-white border border-slate-200 rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-lg"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -3062,6 +3064,86 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Mobile Bottom Quick Navigation (hidden on desktop lg+) */}
+      <nav
+        aria-label={tx('Quick mobile navigation', 'মোবাইল দ্রুত মেনু')}
+        className="lg:hidden print:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-white/95 backdrop-blur-md border-t border-slate-200 flex items-center justify-around px-1"
+      >
+        <button
+          type="button"
+          onClick={() => navigateToScreen('home')}
+          className={`flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold transition-colors ${
+            activeScreen === 'home' ? 'text-[#1d4ed8]' : 'text-slate-500'
+          }`}
+        >
+          <Home className="w-4 h-4 mb-0.5" />
+          <span className="truncate">{tx('Home', 'হোম')}</span>
+        </button>
+
+        {canViewScreen('dashboard') && (
+          <button
+            type="button"
+            onClick={() => navigateToScreen('dashboard')}
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold transition-colors ${
+              activeScreen === 'dashboard' ? 'text-[#1d4ed8]' : 'text-slate-500'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4 mb-0.5" />
+            <span className="truncate">{tx('Dashboard', 'ড্যাশবোর্ড')}</span>
+          </button>
+        )}
+
+        {canViewScreen('stu-rep-list') && (
+          <button
+            type="button"
+            onClick={() => navigateToScreen('stu-rep-list')}
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold transition-colors ${
+              activeScreen.startsWith('stu-') && !activeScreen.startsWith('att-')
+                ? 'text-[#1d4ed8]'
+                : 'text-slate-500'
+            }`}
+          >
+            <Users className="w-4 h-4 mb-0.5" />
+            <span className="truncate">{tx('Students', 'শিক্ষার্থী')}</span>
+          </button>
+        )}
+
+        {canViewScreen('att-take') && (
+          <button
+            type="button"
+            onClick={() => navigateToScreen('att-take')}
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold transition-colors ${
+              activeScreen.startsWith('att-') ? 'text-[#1d4ed8]' : 'text-slate-500'
+            }`}
+          >
+            <CalendarCheck className="w-4 h-4 mb-0.5" />
+            <span className="truncate">{tx('Attendance', 'হাজিরা')}</span>
+          </button>
+        )}
+
+        {canViewScreen('fee-quick-collect') && (
+          <button
+            type="button"
+            onClick={() => navigateToScreen('fee-quick-collect')}
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold transition-colors ${
+              activeScreen.startsWith('fee-') ? 'text-[#1d4ed8]' : 'text-slate-500'
+            }`}
+          >
+            <CreditCard className="w-4 h-4 mb-0.5" />
+            <span className="truncate">{tx('Fees', 'ফি')}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          className="flex-1 flex flex-col items-center justify-center min-h-[44px] text-[10px] font-semibold text-slate-600"
+        >
+          <Menu className="w-4 h-4 mb-0.5" />
+          <span className="truncate">{tx('Menu', 'মেনু')}</span>
+        </button>
+      </nav>
     </div>
   );
 };

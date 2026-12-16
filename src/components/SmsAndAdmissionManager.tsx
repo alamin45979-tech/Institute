@@ -648,7 +648,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
   if (mode === 'msg-sms') {
     return (
       <div className="space-y-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">Message &amp; Notification Center</h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -717,7 +717,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
             <form
               onSubmit={handleQueueSms}
-              className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+              className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
@@ -933,8 +933,8 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
             </form>
 
             {/* Campaign History Log */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900">
                   SMS Dispatch Log ({activeYear})
                 </h2>
@@ -949,46 +949,71 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                   No SMS campaigns logged for {activeYear} yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
-                        <th className="py-2.5 px-3 font-semibold">Date &amp; Time</th>
-                        <th className="py-2.5 px-3 font-semibold">Channel</th>
-                        <th className="py-2.5 px-3 font-semibold">Audience</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Recipients</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Credits</th>
-                        <th className="py-2.5 px-3 font-semibold">Message</th>
-                        <th className="py-2.5 px-3 font-semibold">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {smsLogs.map((log) => (
-                        <tr key={log.id} className="border-b border-slate-100">
-                          <td className="py-2.5 px-3 font-mono-num text-slate-700 whitespace-nowrap">
+                <>
+                  <div className="md:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                    {smsLogs.map((log) => (
+                      <div key={log.id} className="p-3.5 space-y-1.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="font-mono-num text-[11px] font-semibold text-slate-700">
                             {log.date}
-                          </td>
-                          <td className="py-2.5 px-3 capitalize text-slate-800">{log.channel}</td>
-                          <td className="py-2.5 px-3 text-slate-700">{log.audienceLabel}</td>
-                          <td className="py-2.5 px-3 font-mono-num text-right text-slate-900">
-                            {log.recipientCount}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono-num text-right font-semibold text-slate-900">
-                            {log.creditsUsed}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-600 max-w-xs truncate">
-                            {log.message}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className="inline-block px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
-                              {log.status}
-                            </span>
-                          </td>
+                          </span>
+                          <span className="inline-block px-2 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
+                            {log.status}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-slate-900">
+                          {log.audienceLabel} · <span className="capitalize text-slate-600">{log.channel}</span>
+                        </div>
+                        <p className="text-slate-600 line-clamp-2">{log.message}</p>
+                        <div className="flex items-center gap-3 text-[11px] font-mono-num text-slate-600">
+                          <span>Recipients: <strong className="text-slate-900">{log.recipientCount}</strong></span>
+                          <span>Credits: <strong className="text-slate-900">{log.creditsUsed}</strong></span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
+                          <th className="py-2.5 px-3 font-semibold">Date &amp; Time</th>
+                          <th className="py-2.5 px-3 font-semibold">Channel</th>
+                          <th className="py-2.5 px-3 font-semibold">Audience</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Recipients</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Credits</th>
+                          <th className="py-2.5 px-3 font-semibold">Message</th>
+                          <th className="py-2.5 px-3 font-semibold">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {smsLogs.map((log) => (
+                          <tr key={log.id} className="border-b border-slate-100">
+                            <td className="py-2.5 px-3 font-mono-num text-slate-700 whitespace-nowrap">
+                              {log.date}
+                            </td>
+                            <td className="py-2.5 px-3 capitalize text-slate-800">{log.channel}</td>
+                            <td className="py-2.5 px-3 text-slate-700">{log.audienceLabel}</td>
+                            <td className="py-2.5 px-3 font-mono-num text-right text-slate-900">
+                              {log.recipientCount}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono-num text-right font-semibold text-slate-900">
+                              {log.creditsUsed}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 max-w-xs truncate">
+                              {log.message}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="inline-block px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
+                                {log.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -998,7 +1023,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
             {canEdit && (
               <form
                 onSubmit={handleAddTemplate}
-                className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3 h-fit"
+                className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3 h-fit"
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <MessageSquare className="w-4 h-4 text-[#2563eb]" />
@@ -1044,7 +1069,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
             <div
               className={`${
                 canEdit ? 'lg:col-span-7' : 'lg:col-span-12'
-              } bg-white border border-slate-200 rounded-xl p-5 space-y-3`}
+              } bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3`}
             >
               <h2 className="text-sm font-bold text-slate-900">Saved SMS Templates</h2>
               {smsConfig.templates.length === 0 ? (
@@ -1056,9 +1081,9 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                   {smsConfig.templates.map((tpl) => (
                     <div
                       key={tpl.id}
-                      className="p-3.5 rounded-lg border border-slate-200 flex items-start justify-between gap-3"
+                      className="p-3.5 rounded-lg border border-slate-200 flex flex-col sm:flex-row items-start justify-between gap-3"
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-1 min-w-0">
                         <div className="text-xs font-bold text-slate-900">{tpl.title}</div>
                         <p className="text-xs text-slate-600 leading-relaxed">{tpl.body}</p>
                       </div>
@@ -1098,7 +1123,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
   // ==================== RENDER: ONLINE ADMISSION ====================
   return (
     <div className="space-y-6">
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-base font-bold text-slate-900">Online Admission Desk</h1>
@@ -1196,9 +1221,9 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 {pendingPublicAdmissions.map((sub) => (
                   <div
                     key={sub.id}
-                    className="bg-white border border-blue-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="bg-white border border-blue-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-bold text-slate-900">
                         {String(sub.payload.studentName || '')} ·{' '}
                         <span className="text-[#2563eb]">{String(sub.payload.className || '')}</span>{' '}
@@ -1211,7 +1236,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                       </div>
                     </div>
                     {canEdit && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           disabled={busy}
@@ -1237,26 +1262,26 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
           )}
 
           {/* Summary KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Total Applicants ({admYear})</div>
               <div className="text-xl font-bold font-mono-num text-slate-900 mt-1">
                 {admCounts.total}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Pending Review</div>
               <div className="text-xl font-bold font-mono-num text-amber-700 mt-1">
                 {admCounts.pending}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Enrolled Students</div>
               <div className="text-xl font-bold font-mono-num text-emerald-700 mt-1">
                 {admCounts.enrolled}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Application Fee</div>
               <div className="text-xl font-bold font-mono-num text-slate-900 mt-1">
                 ৳{admissionConfig.applicationFee}
@@ -1265,7 +1290,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
           </div>
 
           {/* Filter & Register */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -1312,110 +1337,180 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 No admission applications found for the current filter.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
-                      <th className="py-2.5 px-3 font-semibold">Tracking ID</th>
-                      <th className="py-2.5 px-3 font-semibold">Applicant</th>
-                      <th className="py-2.5 px-3 font-semibold">Applied Class</th>
-                      <th className="py-2.5 px-3 font-semibold">Guardian &amp; Phone</th>
-                      <th className="py-2.5 px-3 font-semibold">Status</th>
-                      <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredApps.map((app) => (
-                      <tr key={app.id} className="border-b border-slate-100">
-                        <td className="py-2.5 px-3 font-mono-num font-semibold text-slate-900">
-                          {app.trackingId}
-                          <div className="text-[11px] font-normal text-slate-400">
-                            {app.appliedDate}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3">
+              <>
+                <div className="md:hidden divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                  {filteredApps.map((app) => (
+                    <div key={app.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
                           <div className="font-semibold text-slate-900">{app.studentName}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {app.gender} · Prev: {app.previousSchool}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-700">
-                          <div>
-                            {app.department} · {app.className}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {app.shift} · {app.group}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="text-slate-800">{app.guardianName}</div>
                           <div className="text-[11px] font-mono-num text-slate-500">
-                            {app.guardianPhone}
+                            {app.trackingId} · {app.appliedDate}
                           </div>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`inline-block px-2 py-0.5 text-[11px] font-semibold capitalize rounded border ${
-                              app.status === 'enrolled'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : app.status === 'rejected'
-                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                  : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {app.status}
-                          </span>
-                          {app.enrolledStudentCode && (
-                            <div className="text-[11px] font-mono-num text-[#2563eb] mt-0.5">
-                              ID: {app.enrolledStudentCode}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                        </div>
+                        <span
+                          className={`inline-block px-2 py-0.5 text-[11px] font-semibold capitalize rounded border shrink-0 ${
+                            app.status === 'enrolled'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : app.status === 'rejected'
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {app.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-700">
+                        {app.department} · {app.className} ({app.shift} · {app.group})
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        {app.guardianName} · <span className="font-mono-num">{app.guardianPhone}</span>
+                      </div>
+                      {app.enrolledStudentCode && (
+                        <div className="text-[11px] font-mono-num text-[#2563eb]">
+                          ID: {app.enrolledStudentCode}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSlipModalApp(app)}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 border border-slate-300 rounded hover:bg-slate-50"
+                        >
+                          Slip
+                        </button>
+                        {canEdit && app.status !== 'enrolled' && app.status !== 'rejected' && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => setSlipModalApp(app)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 border border-slate-300 rounded hover:bg-slate-50"
+                              disabled={busy}
+                              onClick={() => void handleApproveEnroll(app.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded disabled:opacity-50"
                             >
-                              Slip
+                              <UserCheck className="w-3 h-3" />
+                              <span>Approve &amp; Enroll</span>
                             </button>
-                            {canEdit && app.status !== 'enrolled' && app.status !== 'rejected' && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleApproveEnroll(app.id)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded disabled:opacity-50"
-                                >
-                                  <UserCheck className="w-3 h-3" />
-                                  <span>Approve &amp; Enroll</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleRejectApplication(app.id)}
-                                  className="p-1 text-slate-400 hover:text-rose-600"
-                                  title="Reject Application"
-                                >
-                                  <XCircle className="w-4 h-4" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleRejectApplication(app.id)}
+                              className="p-1 text-slate-400 hover:text-rose-600"
+                              title="Reject Application"
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-y border-slate-200 text-slate-600">
+                        <th className="py-2.5 px-3 font-semibold">Tracking ID</th>
+                        <th className="py-2.5 px-3 font-semibold">Applicant</th>
+                        <th className="py-2.5 px-3 font-semibold">Applied Class</th>
+                        <th className="py-2.5 px-3 font-semibold">Guardian &amp; Phone</th>
+                        <th className="py-2.5 px-3 font-semibold">Status</th>
+                        <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {filteredApps.map((app) => (
+                        <tr key={app.id} className="border-b border-slate-100">
+                          <td className="py-2.5 px-3 font-mono-num font-semibold text-slate-900">
+                            {app.trackingId}
+                            <div className="text-[11px] font-normal text-slate-400">
+                              {app.appliedDate}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-slate-900">{app.studentName}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {app.gender} · Prev: {app.previousSchool}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            <div>
+                              {app.department} · {app.className}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {app.shift} · {app.group}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="text-slate-800">{app.guardianName}</div>
+                            <div className="text-[11px] font-mono-num text-slate-500">
+                              {app.guardianPhone}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-block px-2 py-0.5 text-[11px] font-semibold capitalize rounded border ${
+                                app.status === 'enrolled'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : app.status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {app.status}
+                            </span>
+                            {app.enrolledStudentCode && (
+                              <div className="text-[11px] font-mono-num text-[#2563eb] mt-0.5">
+                                ID: {app.enrolledStudentCode}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSlipModalApp(app)}
+                                className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 border border-slate-300 rounded hover:bg-slate-50"
+                              >
+                                Slip
+                              </button>
+                              {canEdit && app.status !== 'enrolled' && app.status !== 'rejected' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleApproveEnroll(app.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded disabled:opacity-50"
+                                  >
+                                    <UserCheck className="w-3 h-3" />
+                                    <span>Approve &amp; Enroll</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleRejectApplication(app.id)}
+                                    className="p-1 text-slate-400 hover:text-rose-600"
+                                    title="Reject Application"
+                                  >
+                                    <XCircle className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
       ) : admTab === 'apply' ? (
         <form
           onSubmit={handleSubmitApplication}
-          className="print:hidden bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+          className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5"
         >
           {!admissionConfig.admissionOpen && (
             <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
@@ -1630,7 +1725,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
         /* ADMISSION SETTINGS */
         <form
           onSubmit={handleSaveAdmSettings}
-          className="print:hidden bg-white border border-slate-200 rounded-xl p-6 max-w-3xl space-y-5"
+          className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-6 max-w-3xl space-y-5"
         >
           <h2 className="text-sm font-bold text-slate-900">Admission Portal Configuration</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1748,8 +1843,8 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
 
       {/* Printable Applicant Slip Modal */}
       {slipModalApp && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-4">
-          <div className="ip-anim-modal bg-white border border-slate-300 rounded-xl max-w-lg w-full p-6 space-y-4">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-3 sm:p-4 print:p-0">
+          <div className="ip-anim-modal bg-white border border-slate-300 rounded-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible p-4 sm:p-6 print:p-6 space-y-4">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">{institute.name}</h3>
@@ -1764,7 +1859,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3.5">
               <div>
                 <div className="text-[11px] text-slate-500">Tracking ID</div>
                 <div className="font-mono-num font-bold text-slate-900">

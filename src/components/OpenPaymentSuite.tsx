@@ -432,13 +432,13 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
   return (
     <div className="space-y-5">
       <div className={`space-y-5 ${printableTrx ? 'print:hidden' : ''}`}>
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3.5 shadow-sm print:hidden">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm print:hidden">
           <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
             {cur.icon}
           </div>
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">{cur.title}</h2>
-            <p className="text-sm text-slate-500 mt-0.5">{cur.subtitle}</p>
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-semibold text-slate-900">{cur.title}</h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{cur.subtitle}</p>
           </div>
         </div>
 
@@ -475,7 +475,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleCreateLink}
-            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'নতুন পেমেন্ট লিংক' : 'Create Payment Link'}
@@ -503,7 +503,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                 <option>Other</option>
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ডিফল্ট টাকা (৳)' : 'Default (৳)'}</label>
                 <input
@@ -554,10 +554,75 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
           </form>
 
           <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'সক্রিয় পেমেন্ট লিংকসমূহ' : 'Open Payment Links'} ({links.length})
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {links.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো ওপেন পেমেন্ট লিংক নেই।' : 'No payment links created yet.'}
+                </div>
+              ) : (
+                links.map((l) => (
+                  <div key={l.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-medium text-slate-900">{l.title}</span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-bold rounded ${
+                              l.active
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-slate-100 text-slate-500 border border-slate-200'
+                            }`}
+                          >
+                            {l.active ? 'ACTIVE' : 'PAUSED'}
+                          </span>
+                        </div>
+                        <div className="text-blue-600 font-mono break-all mt-0.5">/?pay={l.slug}</div>
+                      </div>
+                      <span className="tabular-nums font-semibold text-sm text-slate-900 shrink-0">
+                        {fmtTk(l.defaultAmount)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500">
+                      <span>
+                        {l.category} · {isBn ? 'মেয়াদ:' : 'Exp:'} <span className="tabular-nums">{l.expiresAt}</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(l)}
+                          className="h-8 px-2.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
+                        >
+                          <Copy className="w-3 h-3" />
+                          {copiedId === l.id ? (isBn ? 'কপি হয়েছে' : 'Copied') : (isBn ? 'কপি' : 'Copy')}
+                        </button>
+                        {canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleLink(l)}
+                              className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              {l.active ? (isBn ? 'বন্ধ' : 'Pause') : (isBn ? 'চালু' : 'Activate')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteLink(l)}
+                              className="p-2 rounded text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -639,7 +704,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleAddFeeConfig}
-            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-sm"
+            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm"
           >
             <h3 className="text-sm font-semibold text-slate-800">
               {isBn ? 'লিংকে ফি যুক্ত করুন' : 'Add Fee Item to Link'}
@@ -697,61 +762,103 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
           </form>
 
           <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 text-sm font-semibold text-slate-800">
               {isBn ? 'কনফিগারকৃত ফি তালিকা' : 'Configured Open Payment Fees'} ({feeItems.length})
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'লিংক' : 'Link'}</th>
-                  <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ফি আইটেম' : 'Fee Item'}</th>
-                  <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                  <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ধরন' : 'Rule'}</th>
-                  {canEdit && <th className="px-3 py-2.5"></th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {feeItems.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                      {isBn ? 'কোনো ফি আইটেম যুক্ত নেই।' : 'No fee items configured yet.'}
-                    </td>
-                  </tr>
-                ) : (
-                  feeItems.map((f) => (
-                    <tr key={f.id}>
-                      <td className="px-4 py-2 text-slate-600">{f.linkTitle}</td>
-                      <td className="px-3 py-2 font-medium text-slate-900">{f.feeName}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-semibold">{fmtTk(f.amount)}</td>
-                      <td className="px-3 py-2 text-center text-xs text-slate-600">
-                        {f.mandatory ? (isBn ? 'বাধ্যতামূলক' : 'Mandatory') : (isBn ? 'ঐচ্ছিক' : 'Optional')}
-                      </td>
+            <div className="md:hidden divide-y divide-slate-100">
+              {feeItems.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো ফি আইটেম যুক্ত নেই।' : 'No fee items configured yet.'}
+                </div>
+              ) : (
+                feeItems.map((f) => (
+                  <div key={f.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-900 truncate">{f.feeName}</div>
+                      <div className="text-xs text-slate-500 truncate">
+                        {f.linkTitle} · {f.mandatory ? (isBn ? 'বাধ্যতামূলক' : 'Mandatory') : (isBn ? 'ঐচ্ছিক' : 'Optional')}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="tabular-nums font-semibold text-sm text-slate-900">{fmtTk(f.amount)}</span>
                       {canEdit && (
-                        <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const nextFeeItems = feeItems.filter((x) => x.id !== f.id);
-                              await persistPatch(
-                                { openPaymentFees: nextFeeItems },
-                                isBn ? 'মুছে ফেলা হয়েছে।' : 'Fee item removed.'
-                              );
-                              const parentLink = links.find((l) => l.id === f.linkId);
-                              if (parentLink) {
-                                await syncOpenPayLinkToPublic(parentLink, nextFeeItems).catch(() => undefined);
-                              }
-                            }}
-                            className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextFeeItems = feeItems.filter((x) => x.id !== f.id);
+                            await persistPatch(
+                              { openPaymentFees: nextFeeItems },
+                              isBn ? 'মুছে ফেলা হয়েছে।' : 'Fee item removed.'
+                            );
+                            const parentLink = links.find((l) => l.id === f.linkId);
+                            if (parentLink) {
+                              await syncOpenPayLinkToPublic(parentLink, nextFeeItems).catch(() => undefined);
+                            }
+                          }}
+                          className="p-2 rounded text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold">{isBn ? 'লিংক' : 'Link'}</th>
+                    <th className="text-left px-3 py-2.5 font-semibold">{isBn ? 'ফি আইটেম' : 'Fee Item'}</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                    <th className="text-center px-3 py-2.5 font-semibold">{isBn ? 'ধরন' : 'Rule'}</th>
+                    {canEdit && <th className="px-3 py-2.5"></th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {feeItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                        {isBn ? 'কোনো ফি আইটেম যুক্ত নেই।' : 'No fee items configured yet.'}
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    feeItems.map((f) => (
+                      <tr key={f.id}>
+                        <td className="px-4 py-2 text-slate-600">{f.linkTitle}</td>
+                        <td className="px-3 py-2 font-medium text-slate-900">{f.feeName}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-semibold">{fmtTk(f.amount)}</td>
+                        <td className="px-3 py-2 text-center text-xs text-slate-600">
+                          {f.mandatory ? (isBn ? 'বাধ্যতামূলক' : 'Mandatory') : (isBn ? 'ঐচ্ছিক' : 'Optional')}
+                        </td>
+                        {canEdit && (
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextFeeItems = feeItems.filter((x) => x.id !== f.id);
+                                await persistPatch(
+                                  { openPaymentFees: nextFeeItems },
+                                  isBn ? 'মুছে ফেলা হয়েছে।' : 'Fee item removed.'
+                                );
+                                const parentLink = links.find((l) => l.id === f.linkId);
+                                if (parentLink) {
+                                  await syncOpenPayLinkToPublic(parentLink, nextFeeItems).catch(() => undefined);
+                                }
+                              }}
+                              className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -826,12 +933,12 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               onSubmit={handleRecordTrx}
               className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3 print:hidden"
             >
-              <div>
+              <div className="w-full sm:w-auto">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'লিংক' : 'Link'}</label>
                 <select
                   value={trxLinkId}
                   onChange={(e) => setTrxLinkId(e.target.value)}
-                  className="h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                  className="w-full sm:w-auto h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white"
                 >
                   <option value="general">{isBn ? 'সাধারণ' : 'General'}</option>
                   {links.map((l) => (
@@ -839,7 +946,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="min-w-[150px] flex-1">
+              <div className="w-full sm:min-w-[150px] sm:flex-1">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'প্রদানকারীর নাম' : 'Payer Name'}</label>
                 <input
                   value={trxPayer}
@@ -848,7 +955,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm"
                 />
               </div>
-              <div className="w-32">
+              <div className="w-[calc(50%-0.375rem)] sm:w-32">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ফোন' : 'Phone'}</label>
                 <input
                   value={trxPhone}
@@ -857,7 +964,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
                 />
               </div>
-              <div className="w-24">
+              <div className="w-[calc(50%-0.375rem)] sm:w-24">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'টাকা (৳)' : 'Amount'}</label>
                 <input
                   type="number"
@@ -867,7 +974,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   className="w-full h-9 px-2 rounded-lg border border-slate-300 text-sm tabular-nums"
                 />
               </div>
-              <div className="w-28">
+              <div className="w-[calc(50%-0.375rem)] sm:w-28">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'মাধ্যম' : 'Channel'}</label>
                 <select
                   value={trxChannel}
@@ -879,7 +986,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="w-32">
+              <div className="w-[calc(50%-0.375rem)] sm:w-32">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'রেফারেন্স' : 'Trx Ref'}</label>
                 <input
                   value={trxRef}
@@ -891,7 +998,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1"
+                className="w-full sm:w-auto h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center justify-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" /> {isBn ? 'রেকর্ড' : 'Record'}
               </button>
@@ -899,7 +1006,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
           )}
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
                   {isBn ? 'লেনদেন তালিকা' : 'Open Payment Transactions'} ({visibleTrx.length})
@@ -908,7 +1015,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                   {isBn ? 'মোট প্রাপ্ত:' : 'Total Paid:'} {fmtTk(totalPaidAmt)}
                 </p>
               </div>
-              <div className="flex items-center gap-2 print:hidden">
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
                 <select
                   value={trxFilter}
                   onChange={(e) => setTrxFilter(e.target.value)}
@@ -951,7 +1058,60 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden print:hidden divide-y divide-slate-100">
+              {visibleTrx.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  {isBn ? 'কোনো লেনদেন পাওয়া যায়নি।' : 'No open payment transactions recorded yet.'}
+                </div>
+              ) : (
+                visibleTrx.map((t) => (
+                  <div key={t.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-blue-700 tabular-nums">{t.trxId}</div>
+                        <div className="text-slate-500 tabular-nums">{t.date} · {t.linkTitle}</div>
+                      </div>
+                      <span className="tabular-nums font-semibold text-sm text-emerald-700 shrink-0">
+                        {fmtTk(t.amount)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900">{t.payerName}</div>
+                        <div className="text-slate-500 tabular-nums">
+                          {t.payerPhone ? `${t.payerPhone} · ` : ''}{t.channel} · {t.reference}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPrintableTrx(t)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Receipt className="w-3.5 h-3.5 text-blue-600" />
+                          <span>{isBn ? 'রসিদ' : 'Receipt'}</span>
+                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              persistPatch(
+                                { openPaymentTransactions: transactions.filter((x) => x.id !== t.id) },
+                                isBn ? 'লেনদেন মুছে ফেলা হয়েছে।' : 'Transaction removed.'
+                              )
+                            }
+                            className="p-2 rounded text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                   <tr>
@@ -1024,9 +1184,9 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
       </div>
 
       {printableTrx && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-4 overflow-y-auto">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:bg-white print:static flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div
-            className={`ip-anim-modal bg-white border border-slate-200 rounded-2xl w-full shadow-lg overflow-hidden print:border-0 print:shadow-none ${
+            className={`ip-anim-modal bg-white border border-slate-200 rounded-2xl w-full max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible shadow-lg print:border-0 print:shadow-none my-auto ${
               portalReceiptType === 'POS Thermal 58mm'
                 ? 'max-w-[240px]'
                 : portalReceiptType === 'POS Thermal 80mm'
@@ -1036,14 +1196,14 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                     : 'max-w-lg'
             }`}
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between print:hidden">
+            <div className="sticky top-0 z-10 bg-white px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between print:hidden">
               <div className="text-xs font-bold text-slate-900">
                 {isBn ? 'পেমেন্ট পোর্টাল রসিদ' : 'Open Payment Receipt'} ({portalReceiptType})
               </div>
               <button
                 type="button"
                 onClick={() => setPrintableTrx(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1.5 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1094,7 +1254,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               </div>
             ) : (
               <div
-                className={`p-5 ${
+                className={`p-4 sm:p-5 ${
                   portalReceiptType === 'A5 Double' ? 'grid grid-cols-1 md:grid-cols-2 gap-6 divide-y md:divide-y-0 md:divide-x divide-dashed divide-slate-300' : ''
                 }`}
               >
@@ -1106,11 +1266,11 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                           <div className="text-sm font-bold text-slate-900">{institute.name}</div>
                           <div className="text-[11px] text-slate-500">{institute.address}</div>
                         </div>
-                        <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-800 rounded border border-blue-200">
+                        <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-800 rounded border border-blue-200 shrink-0">
                           {copyTitle}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
                         <div>
                           <div className="text-[10px] text-slate-500">Transaction ID</div>
                           <div className="font-mono-num font-bold text-slate-900">{printableTrx.trxId}</div>

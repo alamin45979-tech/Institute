@@ -961,7 +961,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">
               {tx('Fee Mapping & Student Waivers', 'ফি ম্যাপিং ও শিক্ষার্থী ছাড়')}
@@ -974,7 +974,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setSetupTab('mappings')}
@@ -1018,7 +1018,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
             {canEdit && (
               <form
                 onSubmit={handleAddMapping}
-                className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4 self-start"
+                className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 self-start"
               >
                 <div className="flex items-center gap-2">
                   <Wallet className="w-4 h-4 text-[#2563eb]" />
@@ -1027,7 +1027,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                   </h2>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {tx('Academic Year', 'শিক্ষাবর্ষ')}
@@ -1142,47 +1142,76 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                   {tx('No fee mappings configured yet.', 'এখনও কোনো ফি ম্যাপিং সেট করা হয়নি।')}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">{tx('Year', 'সাল')}</th>
-                        <th className="py-2.5 px-3">{tx('Department', 'বিভাগ')}</th>
-                        <th className="py-2.5 px-3">{tx('Class', 'শ্রেণি')}</th>
-                        <th className="py-2.5 px-3">{tx('Fee Head', 'ফি খাত')}</th>
-                        <th className="py-2.5 px-3 text-right">{tx('Amount', 'পরিমাণ')}</th>
-                        {canEdit && <th className="py-2.5 px-4 text-right">{tx('Remove', 'মুছুন')}</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {feeConfig.feeMappings.map((m) => (
-                        <tr key={m.id} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-700">
-                            {m.academicYear}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-700">{m.department}</td>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">{m.className}</td>
-                          <td className="py-2.5 px-3 text-slate-800">{m.feeHeadName}</td>
-                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#2563eb]">
+                <>
+                  <div className="md:hidden divide-y divide-slate-100">
+                    {feeConfig.feeMappings.map((m) => (
+                      <div key={m.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{m.feeHeadName}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 font-mono-num">
+                            {m.academicYear} · {m.department} · {m.className}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono-num font-bold text-[#2563eb] text-sm">
                             ৳{m.amount.toLocaleString('en-US')}
-                          </td>
+                          </span>
                           {canEdit && (
-                            <td className="py-2.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMapping(m.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600"
-                                title={tx('Delete mapping', 'ম্যাপিং মুছুন')}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMapping(m.id)}
+                              className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                              title={tx('Delete mapping', 'ম্যাপিং মুছুন')}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">{tx('Year', 'সাল')}</th>
+                          <th className="py-2.5 px-3">{tx('Department', 'বিভাগ')}</th>
+                          <th className="py-2.5 px-3">{tx('Class', 'শ্রেণি')}</th>
+                          <th className="py-2.5 px-3">{tx('Fee Head', 'ফি খাত')}</th>
+                          <th className="py-2.5 px-3 text-right">{tx('Amount', 'পরিমাণ')}</th>
+                          {canEdit && <th className="py-2.5 px-4 text-right">{tx('Remove', 'মুছুন')}</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {feeConfig.feeMappings.map((m) => (
+                          <tr key={m.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-700">
+                              {m.academicYear}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700">{m.department}</td>
+                            <td className="py-2.5 px-3 font-medium text-slate-900">{m.className}</td>
+                            <td className="py-2.5 px-3 text-slate-800">{m.feeHeadName}</td>
+                            <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#2563eb]">
+                              ৳{m.amount.toLocaleString('en-US')}
+                            </td>
+                            {canEdit && (
+                              <td className="py-2.5 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMapping(m.id)}
+                                  className="p-1 text-slate-400 hover:text-rose-600"
+                                  title={tx('Delete mapping', 'ম্যাপিং মুছুন')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -1244,38 +1273,67 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                 canEdit ? 'lg:col-span-8' : 'lg:col-span-12'
               } bg-white border border-slate-200 rounded-xl overflow-hidden`}
             >
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                    <th className="py-3 px-4">{tx('Fee Head Name', 'ফি খাতের নাম')}</th>
-                    <th className="py-3 px-3">{tx('Frequency', 'ধরন')}</th>
-                    <th className="py-3 px-4 text-right">{tx('Status', 'অবস্থা')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {feeConfig.feeHeads.map((h) => (
-                    <tr key={h.id}>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{h.name}</td>
-                      <td className="py-3 px-3 text-slate-600">{h.frequency}</td>
-                      <td className="py-3 px-4 text-right">
-                        {canEdit ? (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleHeadActive(h.id)}
-                            className={`font-semibold hover:underline ${
-                              h.active ? 'text-emerald-700' : 'text-slate-400'
-                            }`}
-                          >
-                            {h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
-                          </button>
-                        ) : (
-                          <span>{h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}</span>
-                        )}
-                      </td>
+              <div className="md:hidden divide-y divide-slate-100">
+                {feeConfig.feeHeads.map((h) => (
+                  <div key={h.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">{h.name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{h.frequency}</div>
+                    </div>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleHeadActive(h.id)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
+                          h.active
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                      </button>
+                    ) : (
+                      <span className="text-xs font-semibold shrink-0">
+                        {h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <th className="py-3 px-4">{tx('Fee Head Name', 'ফি খাতের নাম')}</th>
+                      <th className="py-3 px-3">{tx('Frequency', 'ধরন')}</th>
+                      <th className="py-3 px-4 text-right">{tx('Status', 'অবস্থা')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {feeConfig.feeHeads.map((h) => (
+                      <tr key={h.id}>
+                        <td className="py-3 px-4 font-semibold text-slate-900">{h.name}</td>
+                        <td className="py-3 px-3 text-slate-600">{h.frequency}</td>
+                        <td className="py-3 px-4 text-right">
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleHeadActive(h.id)}
+                              className={`font-semibold hover:underline ${
+                                h.active ? 'text-emerald-700' : 'text-slate-400'
+                              }`}
+                            >
+                              {h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                            </button>
+                          ) : (
+                            <span>{h.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -1285,7 +1343,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
             {canEdit && (
               <form
                 onSubmit={handleAddWaiver}
-                className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 self-start"
+                className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5 self-start"
               >
                 <div className="flex items-center gap-2">
                   <BadgePercent className="w-4 h-4 text-[#2563eb]" />
@@ -1321,7 +1379,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {tx('Fee Head', 'ফি খাত')}
@@ -1353,7 +1411,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {tx('Discount Value', 'ছাড়ের মান')}
@@ -1411,49 +1469,82 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                   {tx('No student waivers assigned yet.', 'এখনও কোনো শিক্ষার্থীর ফি ছাড় দেওয়া হয়নি।')}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">{tx('Student', 'শিক্ষার্থী')}</th>
-                        <th className="py-2.5 px-3">{tx('Fee Head', 'ফি খাত')}</th>
-                        <th className="py-2.5 px-3">{tx('Discount', 'ছাড়')}</th>
-                        <th className="py-2.5 px-3">{tx('Reason', 'কারণ')}</th>
-                        {canEdit && <th className="py-2.5 px-4 text-right">{tx('Remove', 'মুছুন')}</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {feeConfig.waivers.map((w) => (
-                        <tr key={w.id}>
-                          <td className="py-2.5 px-4">
-                            <div className="font-semibold text-slate-900">{w.studentName}</div>
-                            <div className="text-[11px] text-slate-500 font-mono-num">
-                              {w.studentCode} · {w.department} · {w.className}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-800">{w.feeHeadName}</td>
-                          <td className="py-2.5 px-3 font-mono-num font-bold text-emerald-700">
+                <>
+                  <div className="md:hidden divide-y divide-slate-100">
+                    {feeConfig.waivers.map((w) => (
+                      <div key={w.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-slate-900">{w.studentName}</div>
+                          <div className="text-[11px] text-slate-500 font-mono-num">
+                            {w.studentCode} · {w.department} · {w.className}
+                          </div>
+                          <div className="text-[11px] text-slate-700 pt-0.5">
+                            {w.feeHeadName} · <span className="text-slate-500">{w.reason}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono-num font-bold text-emerald-700">
                             {w.discountType === 'percent'
                               ? `${w.discountValue.toLocaleString('en-US')}%`
                               : `৳${w.discountValue.toLocaleString('en-US')}`}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-600">{w.reason}</td>
+                          </span>
                           {canEdit && (
-                            <td className="py-2.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteWaiver(w.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWaiver(w.id)}
+                              className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">{tx('Student', 'শিক্ষার্থী')}</th>
+                          <th className="py-2.5 px-3">{tx('Fee Head', 'ফি খাত')}</th>
+                          <th className="py-2.5 px-3">{tx('Discount', 'ছাড়')}</th>
+                          <th className="py-2.5 px-3">{tx('Reason', 'কারণ')}</th>
+                          {canEdit && <th className="py-2.5 px-4 text-right">{tx('Remove', 'মুছুন')}</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {feeConfig.waivers.map((w) => (
+                          <tr key={w.id}>
+                            <td className="py-2.5 px-4">
+                              <div className="font-semibold text-slate-900">{w.studentName}</div>
+                              <div className="text-[11px] text-slate-500 font-mono-num">
+                                {w.studentCode} · {w.department} · {w.className}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-800">{w.feeHeadName}</td>
+                            <td className="py-2.5 px-3 font-mono-num font-bold text-emerald-700">
+                              {w.discountType === 'percent'
+                                ? `${w.discountValue.toLocaleString('en-US')}%`
+                                : `৳${w.discountValue.toLocaleString('en-US')}`}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">{w.reason}</td>
+                            {canEdit && (
+                              <td className="py-2.5 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteWaiver(w.id)}
+                                  className="p-1 text-slate-400 hover:text-rose-600"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -1490,7 +1581,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-base font-bold text-slate-900">
               {tx('Quick Fee Collection & Receipts', 'দ্রুত ফি আদায় ও রসিদ')}
@@ -1503,7 +1594,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setCollectTab('roster')}
@@ -1534,7 +1625,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
         </div>
 
         {/* Filter Bar */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               {tx('Year', 'সাল')}
@@ -1727,79 +1818,143 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2.5 px-4">{tx('Roll', 'রোল')}</th>
-                      <th className="py-2.5 px-3">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
-                      <th className="py-2.5 px-3">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="py-2.5 px-3 text-right">{tx('Net Payable', 'নীট প্রদেয়')}</th>
-                      <th className="py-2.5 px-3 text-right">{tx('Paid', 'পরিশোধিত')}</th>
-                      <th className="py-2.5 px-3 text-right">{tx('Due', 'বকেয়া')}</th>
-                      {canEdit && <th className="py-2.5 px-4 text-right">{tx('Action', 'কার্যক্রম')}</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {matchingStudents.map((stu) => {
-                      const info = studentFeeSummary.get(stu.id);
-                      const due = (info?.due || 0) + (info?.lateFine || 0) + (info?.priorUnpaid || 0);
-                      return (
-                        <tr key={stu.id} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-4 font-mono-num font-bold text-slate-900">
-                            {stu.roll}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono-num text-slate-600">
-                            {stu.studentCode}
-                          </td>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">{stu.name}</td>
-                          <td className="py-2.5 px-3 text-right font-mono-num">
-                            ৳{(info?.expectedNet || 0).toLocaleString('en-US')}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-num text-emerald-700 font-semibold">
-                            ৳{(info?.paid || 0).toLocaleString('en-US')}
-                          </td>
-                          <td
-                            className={`py-2.5 px-3 text-right font-mono-num font-bold ${
-                              due > 0 ? 'text-rose-700' : 'text-emerald-700'
-                            }`}
-                          >
-                            {due > 0 ? `৳${due.toLocaleString('en-US')}` : tx('Paid', 'পরিশোধিত')}
+              <>
+                <div className="md:hidden divide-y divide-slate-100">
+                  {matchingStudents.map((stu) => {
+                    const info = studentFeeSummary.get(stu.id);
+                    const due = (info?.due || 0) + (info?.lateFine || 0) + (info?.priorUnpaid || 0);
+                    return (
+                      <div key={stu.id} className="p-3.5 space-y-2.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">{stu.name}</div>
+                            <div className="text-[11px] text-slate-500 font-mono-num">
+                              {tx('Roll', 'রোল')} {stu.roll} · {stu.studentCode}
+                            </div>
+                          </div>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModal(stu)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg shrink-0 min-h-[38px]"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>{tx('Collect', 'আদায় করুন')}</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2 font-mono-num text-[11px]">
+                          <div>
+                            <div className="text-slate-500">{tx('Net', 'নীট')}</div>
+                            <div className="font-semibold text-slate-800">
+                              ৳{(info?.expectedNet || 0).toLocaleString('en-US')}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-slate-500">{tx('Paid', 'পরিশোধিত')}</div>
+                            <div className="font-semibold text-emerald-700">
+                              ৳{(info?.paid || 0).toLocaleString('en-US')}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-slate-500">{tx('Due', 'বকেয়া')}</div>
+                            <div className={`font-bold ${due > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                              {due > 0 ? `৳${due.toLocaleString('en-US')}` : tx('Paid', 'পরিশোধিত')}
+                            </div>
+                          </div>
+                        </div>
+                        {((info?.lateFine || 0) > 0 || (info?.priorUnpaid || 0) > 0) && (
+                          <div className="flex flex-wrap gap-2 text-[10px]">
                             {(info?.lateFine || 0) > 0 && (
-                              <div className="text-[10px] font-medium text-amber-700">
+                              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-medium">
                                 +{tx('Fine', 'জরিমানা')} ৳{info!.lateFine}
-                              </div>
+                              </span>
                             )}
                             {(info?.priorUnpaid || 0) > 0 && (
-                              <div className="text-[10px] font-medium text-rose-600">
+                              <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-medium">
                                 +{tx('Prev Due', 'পূর্ব বকেয়া')} ৳{info!.priorUnpaid}
-                              </div>
+                              </span>
                             )}
-                          </td>
-                          {canEdit && (
-                            <td className="py-2.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => openPaymentModal(stu)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-md"
-                              >
-                                <CreditCard className="w-3.5 h-3.5" />
-                                <span>{tx('Collect', 'আদায় করুন')}</span>
-                              </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-2.5 px-4">{tx('Roll', 'রোল')}</th>
+                        <th className="py-2.5 px-3">{tx('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                        <th className="py-2.5 px-3">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Net Payable', 'নীট প্রদেয়')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Paid', 'পরিশোধিত')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Due', 'বকেয়া')}</th>
+                        {canEdit && <th className="py-2.5 px-4 text-right">{tx('Action', 'কার্যক্রম')}</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {matchingStudents.map((stu) => {
+                        const info = studentFeeSummary.get(stu.id);
+                        const due = (info?.due || 0) + (info?.lateFine || 0) + (info?.priorUnpaid || 0);
+                        return (
+                          <tr key={stu.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-4 font-mono-num font-bold text-slate-900">
+                              {stu.roll}
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <td className="py-2.5 px-3 font-mono-num text-slate-600">
+                              {stu.studentCode}
+                            </td>
+                            <td className="py-2.5 px-3 font-medium text-slate-900">{stu.name}</td>
+                            <td className="py-2.5 px-3 text-right font-mono-num">
+                              ৳{(info?.expectedNet || 0).toLocaleString('en-US')}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono-num text-emerald-700 font-semibold">
+                              ৳{(info?.paid || 0).toLocaleString('en-US')}
+                            </td>
+                            <td
+                              className={`py-2.5 px-3 text-right font-mono-num font-bold ${
+                                due > 0 ? 'text-rose-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              {due > 0 ? `৳${due.toLocaleString('en-US')}` : tx('Paid', 'পরিশোধিত')}
+                              {(info?.lateFine || 0) > 0 && (
+                                <div className="text-[10px] font-medium text-amber-700">
+                                  +{tx('Fine', 'জরিমানা')} ৳{info!.lateFine}
+                                </div>
+                              )}
+                              {(info?.priorUnpaid || 0) > 0 && (
+                                <div className="text-[10px] font-medium text-rose-600">
+                                  +{tx('Prev Due', 'পূর্ব বকেয়া')} ৳{info!.priorUnpaid}
+                                </div>
+                              )}
+                            </td>
+                            {canEdit && (
+                              <td className="py-2.5 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => openPaymentModal(stu)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-md"
+                                >
+                                  <CreditCard className="w-3.5 h-3.5" />
+                                  <span>{tx('Collect', 'আদায় করুন')}</span>
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         ) : (
           /* Receipts Register */
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
                 {tx('Collected Fee Receipts', 'আদায়কৃত ফি রসিদ')} ({colDept} · {colClass})
               </h2>
@@ -1819,82 +1974,147 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                 {tx('No fee receipts recorded for this class yet.', 'এই শ্রেণির জন্য এখনও কোনো ফি রসিদ নেই।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2.5 px-4">{tx('Receipt No', 'রসিদ নং')}</th>
-                      <th className="py-2.5 px-3">{tx('Date / Month', 'তারিখ / মাস')}</th>
-                      <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
-                      <th className="py-2.5 px-3">{tx('Method', 'মাধ্যম')}</th>
-                      <th className="py-2.5 px-3 text-right">{tx('Paid', 'পরিশোধিত')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {ledger.receipts.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-4 font-mono-num font-bold text-slate-900">
-                          {r.receiptNo}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono-num text-slate-600">
-                          {r.date} · <span className="text-slate-800">{r.monthKey}</span>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-900">{r.studentName}</div>
+              <>
+                <div className="md:hidden divide-y divide-slate-100">
+                  {ledger.receipts.map((r) => (
+                    <div key={r.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono-num font-bold text-slate-900">{r.receiptNo}</div>
+                          <div className="text-[11px] text-slate-500 font-mono-num">
+                            {r.date} · {r.monthKey} · {r.paymentMethod}
+                          </div>
+                        </div>
+                        <span className="font-mono-num font-bold text-sm text-emerald-700 shrink-0">
+                          ৳{r.totalPaid.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{r.studentName}</div>
                           <div className="text-[11px] text-slate-500 font-mono-num">
                             {r.studentCode} · {tx('Roll', 'রোল')} {r.roll} ({r.section})
                           </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-700">{r.paymentMethod}</td>
-                        <td className="py-2.5 px-3 text-right font-mono-num font-bold text-emerald-700">
-                          ৳{r.totalPaid.toLocaleString('en-US')}
-                        </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                          <span className="inline-flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => setPrintableReceipt(r)}
-                              className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
-                            >
-                              <Receipt className="w-3.5 h-3.5" />
-                              <span>{tx('Receipt', 'রসিদ')}</span>
-                            </button>
-                            {canEdit &&
-                              (confirmVoidReceiptId === r.id ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleVoidReceipt(r.id)}
-                                    className="text-rose-700 font-semibold hover:underline"
-                                  >
-                                    {tx('Confirm Void', 'বাতিল নিশ্চিত করুন')}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmVoidReceiptId(null)}
-                                    className="text-slate-500"
-                                  >
-                                    {tx('Cancel', 'বাতিল')}
-                                  </button>
-                                </span>
-                              ) : (
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPrintableReceipt(r)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#2563eb] font-semibold"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>{tx('Receipt', 'রসিদ')}</span>
+                          </button>
+                          {canEdit &&
+                            (confirmVoidReceiptId === r.id ? (
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => setConfirmVoidReceiptId(r.id)}
-                                  className="text-slate-400 hover:text-rose-600"
-                                  title={tx('Void receipt', 'রসিদ বাতিল করুন')}
+                                  onClick={() => handleVoidReceipt(r.id)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white font-semibold"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {tx('Void', 'বাতিল')}
                                 </button>
-                              ))}
-                          </span>
-                        </td>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmVoidReceiptId(null)}
+                                  className="px-2 py-1.5 rounded-lg border border-slate-200 text-slate-600"
+                                >
+                                  {tx('No', 'না')}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmVoidReceiptId(r.id)}
+                                className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                                title={tx('Void receipt', 'রসিদ বাতিল করুন')}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-2.5 px-4">{tx('Receipt No', 'রসিদ নং')}</th>
+                        <th className="py-2.5 px-3">{tx('Date / Month', 'তারিখ / মাস')}</th>
+                        <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
+                        <th className="py-2.5 px-3">{tx('Method', 'মাধ্যম')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('Paid', 'পরিশোধিত')}</th>
+                        <th className="py-2.5 px-4 text-right">{tx('Actions', 'কার্যক্রম')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {ledger.receipts.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-4 font-mono-num font-bold text-slate-900">
+                            {r.receiptNo}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono-num text-slate-600">
+                            {r.date} · <span className="text-slate-800">{r.monthKey}</span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-slate-900">{r.studentName}</div>
+                            <div className="text-[11px] text-slate-500 font-mono-num">
+                              {r.studentCode} · {tx('Roll', 'রোল')} {r.roll} ({r.section})
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">{r.paymentMethod}</td>
+                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-emerald-700">
+                            ৳{r.totalPaid.toLocaleString('en-US')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                            <span className="inline-flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => setPrintableReceipt(r)}
+                                className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold"
+                              >
+                                <Receipt className="w-3.5 h-3.5" />
+                                <span>{tx('Receipt', 'রসিদ')}</span>
+                              </button>
+                              {canEdit &&
+                                (confirmVoidReceiptId === r.id ? (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleVoidReceipt(r.id)}
+                                      className="text-rose-700 font-semibold hover:underline"
+                                    >
+                                      {tx('Confirm Void', 'বাতিল নিশ্চিত করুন')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmVoidReceiptId(null)}
+                                      className="text-slate-500"
+                                    >
+                                      {tx('Cancel', 'বাতিল')}
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmVoidReceiptId(r.id)}
+                                    className="text-slate-400 hover:text-rose-600"
+                                    title={tx('Void receipt', 'রসিদ বাতিল করুন')}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                ))}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1902,17 +2122,17 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
 
       {/* Collect Payment Modal */}
       {payingStudent && (
-        <div className="ip-anim-backdrop print:hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="ip-anim-backdrop print:hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={handleConfirmPayment}
-            className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-lg w-full shadow-lg overflow-hidden my-auto"
+            className="ip-anim-modal bg-white border border-slate-200 rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto shadow-lg my-auto"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
+            <div className="sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="min-w-0 pr-2">
                 <h3 className="text-sm font-bold text-slate-900">
                   {tx('Collect Student Fees', 'শিক্ষার্থীর ফি আদায়')}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 truncate">
                   {payingStudent.name} · {tx('ID', 'আইডি')}:{' '}
                   <span className="font-mono-num">{payingStudent.studentCode}</span> ·{' '}
                   {tx('Roll', 'রোল')} <span className="font-mono-num">{payingStudent.roll}</span>
@@ -1921,15 +2141,87 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setPayingStudent(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1.5 text-slate-400 hover:text-slate-700 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs">
+            <div className="p-4 sm:p-6 space-y-4 text-xs">
               <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
+                <div className="sm:hidden divide-y divide-slate-100">
+                  {(studentFeeSummary.get(payingStudent.id)?.breakdown || []).map((b) => (
+                    <div key={b.feeHeadId} className="p-3 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900">{b.feeHeadName}</div>
+                        <div className="text-[11px] text-slate-500 font-mono-num">
+                          {tx('Net', 'নীট')}: ৳{b.net.toLocaleString('en-US')} ·{' '}
+                          <span className="text-rose-700">{tx('Due', 'বকেয়া')}: ৳{b.remaining.toLocaleString('en-US')}</span>
+                        </div>
+                        {b.waiver > 0 && (
+                          <div className="text-[10px] text-emerald-700 font-mono-num">
+                            {tx('Waiver', 'ছাড়')}: -৳{b.waiver.toLocaleString('en-US')}
+                          </div>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        value={payDrafts[b.feeHeadId] ?? ''}
+                        onChange={(e) =>
+                          setPayDrafts((prev) => ({ ...prev, [b.feeHeadId]: e.target.value }))
+                        }
+                        className="w-24 h-9 px-2.5 text-right font-mono-num border border-slate-300 rounded-md shrink-0"
+                      />
+                    </div>
+                  ))}
+                  {(computeLateFineForDate(
+                    payDate,
+                    studentFeeSummary.get(payingStudent.id)?.breakdown || [],
+                    studentFeeSummary.get(payingStudent.id)?.lateFeePaidMonth || 0
+                  ) > 0 ||
+                    Number(payDrafts['late-fee'] || 0) > 0) && (
+                    <div className="p-3 bg-amber-50/40 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-amber-900">{tx('Late Fee Fine', 'বিলম্ব জরিমানা')}</div>
+                        <div className="text-[10px] text-amber-700">
+                          {tx('Applied from fee due date setup', 'ফি নির্ধারিত শেষ তারিখ অতিক্রম করায় প্রযোজ্য')}
+                        </div>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        value={payDrafts['late-fee'] ?? '0'}
+                        onChange={(e) =>
+                          setPayDrafts((prev) => ({ ...prev, 'late-fee': e.target.value }))
+                        }
+                        className="w-24 h-9 px-2.5 text-right font-mono-num border border-amber-300 rounded-md bg-white shrink-0"
+                      />
+                    </div>
+                  )}
+                  {prevUnpaidMode === 'carry' &&
+                    ((studentFeeSummary.get(payingStudent.id)?.priorUnpaid || 0) > 0 ||
+                      Number(payDrafts['prev-unpaid'] || 0) > 0) && (
+                      <div className="p-3 bg-rose-50/40 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-rose-900">{tx('Previous Unpaid Dues', 'পূর্ববর্তী বকেয়া')}</div>
+                          <div className="text-[10px] text-rose-700">
+                            {tx('Carried forward from prior months/years', 'পূর্ববর্তী মাস বা শিক্ষাবর্ষের অপরিশোধিত ফি')}
+                          </div>
+                        </div>
+                        <input
+                          type="number"
+                          min={0}
+                          value={payDrafts['prev-unpaid'] ?? '0'}
+                          onChange={(e) =>
+                            setPayDrafts((prev) => ({ ...prev, 'prev-unpaid': e.target.value }))
+                          }
+                          className="w-24 h-9 px-2.5 text-right font-mono-num border border-rose-300 rounded-md bg-white shrink-0"
+                        />
+                      </div>
+                    )}
+                </div>
+                <table className="hidden sm:table w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                       <th className="py-2 px-3">{tx('Fee Head', 'ফি খাত')}</th>
@@ -2047,7 +2339,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                 </table>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     {tx('Payment Date', 'পরিশোধের তারিখ')}
@@ -2099,7 +2391,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-200">
                 <div className="font-bold text-slate-900">
                   {tx('Total Paying', 'মোট পরিশোধ')}:{' '}
                   <span className="font-mono-num text-sm text-[#2563eb]">
@@ -2135,9 +2427,9 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
 
       {/* Printable Money Receipt Modal */}
       {printableReceipt && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-4 print:p-0 overflow-y-auto">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-3 sm:p-4 print:p-0 overflow-y-auto">
           <div
-            className={`ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none w-full shadow-lg print:shadow-none overflow-hidden my-auto ${
+            className={`ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none w-full max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible shadow-lg print:shadow-none my-auto ${
               receiptFormat === 'POS Thermal 58mm'
                 ? 'max-w-[260px] font-mono'
                 : receiptFormat === 'POS Thermal 80mm'
@@ -2147,7 +2439,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                     : 'max-w-lg'
             }`}
           >
-            <div className="print:hidden px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="print:hidden sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="text-sm font-bold text-slate-900">
                 {tx('Student Fee Money Receipt', 'শিক্ষার্থীর ফি মানি রসিদ')} ·{' '}
                 <span className="text-xs font-medium text-[#2563eb]">{receiptFormat}</span>
@@ -2155,14 +2447,14 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setPrintableReceipt(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1.5 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div
-              className={`p-5 ${
+              className={`p-4 sm:p-5 ${
                 receiptFormat === 'A5 Double'
                   ? 'grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-6'
                   : ''
@@ -2197,7 +2489,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 text-slate-700">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-1.5 text-slate-700">
                       <div>
                         {tx('Student', 'শিক্ষার্থী')}:{' '}
                         <strong className="text-slate-900">{printableReceipt.studentName}</strong>

@@ -292,7 +292,7 @@ export const PortalUsersAndRoles: React.FC<PortalUsersAndRolesProps> = ({
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {tx('Portal Users & Role Permissions', 'পোর্টাল ইউজার ও অ্যাক্সেস নিয়ন্ত্রণ')}
@@ -305,7 +305,7 @@ export const PortalUsersAndRoles: React.FC<PortalUsersAndRolesProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start">
+        <div className="inline-flex flex-wrap rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start max-w-full">
           <button
             type="button"
             onClick={() => setSubTab('users')}
@@ -467,106 +467,196 @@ export const PortalUsersAndRoles: React.FC<PortalUsersAndRolesProps> = ({
               {loadingMembers ? (
                 <div className="p-6 text-xs text-slate-500">{tx('Loading portal members...', 'অ্যাকাউন্ট লোড হচ্ছে...')}</div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">{tx('User', 'ব্যবহারকারী')}</th>
-                        <th className="py-2.5 px-4">{tx('Username Used', 'ইউজারনেম')}</th>
-                        <th className="py-2.5 px-4">{tx('Role', 'ভূমিকা')}</th>
-                        <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
-                        {canManageUsers && <th className="py-2.5 px-4 text-right">{tx('Action', 'অ্যাকশন')}</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {members.map((m) => {
-                        const isSelf = m.uid === currentUid;
-                        return (
-                          <tr key={m.uid} className="hover:bg-slate-50/60">
-                            <td className="py-3 px-4">
-                              <div className="font-semibold text-slate-900">
-                                {m.displayName} {isSelf && <span className="text-[10px] text-[#2563eb]">({tx('You', 'আপনি')})</span>}
+                <>
+                  {/* Mobile cards */}
+                  <div className="md:hidden divide-y divide-slate-200">
+                    {members.map((m) => {
+                      const isSelf = m.uid === currentUid;
+                      return (
+                        <div key={m.uid} className="p-3.5 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 truncate">
+                                {m.displayName}{' '}
+                                {isSelf && (
+                                  <span className="text-[10px] text-[#2563eb]">({tx('You', 'আপনি')})</span>
+                                )}
                               </div>
-                              <div className="text-[11px] text-slate-500">{m.email}</div>
-                            </td>
-                            <td className="py-3 px-4 font-mono-num text-slate-700">{m.username}</td>
-                            <td className="py-3 px-4">
-                              <select
-                                value={m.role}
-                                disabled={!canManageUsers || saving || isSelf}
-                                onChange={(e) =>
-                                  handleUpdateMember(m.uid, { role: e.target.value as MemberRole })
-                                }
-                                className="px-2 py-1 border border-slate-300 rounded bg-white text-xs disabled:opacity-60"
-                              >
-                                <option value="admin">Admin</option>
-                                <option value="teacher">Teacher</option>
-                                <option value="accountant">Accountant</option>
-                                <option value="staff">Staff</option>
-                              </select>
-                            </td>
-                            <td className="py-3 px-4">
-                              <button
-                                type="button"
-                                disabled={!canManageUsers || saving || isSelf}
-                                onClick={() => handleUpdateMember(m.uid, { active: !m.active })}
-                                className={`font-semibold disabled:opacity-60 ${
-                                  m.active ? 'text-emerald-700' : 'text-rose-600'
-                                }`}
-                              >
-                                {m.active ? tx('Active', 'সক্রিয়') : tx('Disabled', 'নিষ্ক্রিয়')}
-                              </button>
-                            </td>
-                            {canManageUsers && (
-                              <td className="py-3 px-4 text-right">
-                                {isSelf ? (
-                                  <span className="text-[11px] text-slate-400">—</span>
-                                ) : confirmDeleteMemberUid === m.uid ? (
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      disabled={saving}
-                                      onClick={() => void handleDeleteMember(m.uid)}
-                                      className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
-                                    >
-                                      {tx('Remove', 'মুছুন')}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteMemberUid(null)}
-                                      className="px-2 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
-                                    >
-                                      {tx('Cancel', 'বাতিল')}
-                                    </button>
-                                  </div>
-                                ) : (
+                              <div className="text-[11px] text-slate-500 truncate">{m.email}</div>
+                              <div className="text-[11px] font-mono-num text-slate-600 mt-0.5">
+                                {m.username}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canManageUsers || saving || isSelf}
+                              onClick={() => handleUpdateMember(m.uid, { active: !m.active })}
+                              className={`text-[11px] font-semibold shrink-0 disabled:opacity-60 ${
+                                m.active ? 'text-emerald-700' : 'text-rose-600'
+                              }`}
+                            >
+                              {m.active ? tx('Active', 'সক্রিয়') : tx('Disabled', 'নিষ্ক্রিয়')}
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <select
+                              value={m.role}
+                              disabled={!canManageUsers || saving || isSelf}
+                              onChange={(e) =>
+                                handleUpdateMember(m.uid, { role: e.target.value as MemberRole })
+                              }
+                              className="px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs disabled:opacity-60"
+                            >
+                              <option value="admin">Admin</option>
+                              <option value="teacher">Teacher</option>
+                              <option value="accountant">Accountant</option>
+                              <option value="staff">Staff</option>
+                            </select>
+                            {canManageUsers && !isSelf && (
+                              confirmDeleteMemberUid === m.uid ? (
+                                <div className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmDeleteMemberUid(m.uid)}
-                                    className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-600 p-1 rounded"
-                                    title={tx('Remove session record', 'সেশন মুছুন')}
+                                    disabled={saving}
+                                    onClick={() => void handleDeleteMember(m.uid)}
+                                    className="px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    {tx('Remove', 'মুছুন')}
                                   </button>
-                                )}
-                              </td>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteMemberUid(null)}
+                                    className="px-2.5 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
+                                  >
+                                    {tx('Cancel', 'বাতিল')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteMemberUid(m.uid)}
+                                  className="inline-flex items-center gap-1 text-rose-600 border border-rose-200 px-2.5 py-1 rounded text-[11px]"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>{tx('Remove', 'মুছুন')}</span>
+                                </button>
+                              )
                             )}
-                          </tr>
-                        );
-                      })}
-                      {members.length === 0 && (
-                        <tr>
-                          <td colSpan={canManageUsers ? 5 : 4} className="py-6 text-center text-slate-500">
-                            {tx(
-                              'No linked portal users yet. Share an institute username and password to sign in.',
-                              'এখনো কোনো ইউজার সংযুক্ত হয়নি। লগইন করার জন্য ইউজারনেম ও পাসওয়ার্ড শেয়ার করুন।'
-                            )}
-                          </td>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {members.length === 0 && (
+                      <div className="py-6 px-4 text-center text-xs text-slate-500">
+                        {tx(
+                          'No linked portal users yet. Share an institute username and password to sign in.',
+                          'এখনো কোনো ইউজার সংযুক্ত হয়নি। লগইন করার জন্য ইউজারনেম ও পাসওয়ার্ড শেয়ার করুন।'
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                          <th className="py-2.5 px-4">{tx('User', 'ব্যবহারকারী')}</th>
+                          <th className="py-2.5 px-4">{tx('Username Used', 'ইউজারনেম')}</th>
+                          <th className="py-2.5 px-4">{tx('Role', 'ভূমিকা')}</th>
+                          <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
+                          {canManageUsers && <th className="py-2.5 px-4 text-right">{tx('Action', 'অ্যাকশন')}</th>}
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {members.map((m) => {
+                          const isSelf = m.uid === currentUid;
+                          return (
+                            <tr key={m.uid} className="hover:bg-slate-50/60">
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-slate-900">
+                                  {m.displayName} {isSelf && <span className="text-[10px] text-[#2563eb]">({tx('You', 'আপনি')})</span>}
+                                </div>
+                                <div className="text-[11px] text-slate-500">{m.email}</div>
+                              </td>
+                              <td className="py-3 px-4 font-mono-num text-slate-700">{m.username}</td>
+                              <td className="py-3 px-4">
+                                <select
+                                  value={m.role}
+                                  disabled={!canManageUsers || saving || isSelf}
+                                  onChange={(e) =>
+                                    handleUpdateMember(m.uid, { role: e.target.value as MemberRole })
+                                  }
+                                  className="px-2 py-1 border border-slate-300 rounded bg-white text-xs disabled:opacity-60"
+                                >
+                                  <option value="admin">Admin</option>
+                                  <option value="teacher">Teacher</option>
+                                  <option value="accountant">Accountant</option>
+                                  <option value="staff">Staff</option>
+                                </select>
+                              </td>
+                              <td className="py-3 px-4">
+                                <button
+                                  type="button"
+                                  disabled={!canManageUsers || saving || isSelf}
+                                  onClick={() => handleUpdateMember(m.uid, { active: !m.active })}
+                                  className={`font-semibold disabled:opacity-60 ${
+                                    m.active ? 'text-emerald-700' : 'text-rose-600'
+                                  }`}
+                                >
+                                  {m.active ? tx('Active', 'সক্রিয়') : tx('Disabled', 'নিষ্ক্রিয়')}
+                                </button>
+                              </td>
+                              {canManageUsers && (
+                                <td className="py-3 px-4 text-right">
+                                  {isSelf ? (
+                                    <span className="text-[11px] text-slate-400">—</span>
+                                  ) : confirmDeleteMemberUid === m.uid ? (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={saving}
+                                        onClick={() => void handleDeleteMember(m.uid)}
+                                        className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
+                                      >
+                                        {tx('Remove', 'মুছুন')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteMemberUid(null)}
+                                        className="px-2 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
+                                      >
+                                        {tx('Cancel', 'বাতিল')}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteMemberUid(m.uid)}
+                                      className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-600 p-1 rounded"
+                                      title={tx('Remove session record', 'সেশন মুছুন')}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                        {members.length === 0 && (
+                          <tr>
+                            <td colSpan={canManageUsers ? 5 : 4} className="py-6 text-center text-slate-500">
+                              {tx(
+                                'No linked portal users yet. Share an institute username and password to sign in.',
+                                'এখনো কোনো ইউজার সংযুক্ত হয়নি। লগইন করার জন্য ইউজারনেম ও পাসওয়ার্ড শেয়ার করুন।'
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
 
@@ -609,81 +699,147 @@ export const PortalUsersAndRoles: React.FC<PortalUsersAndRolesProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                          <th className="py-2.5 px-4">{tx('Username', 'ইউজারনেম')}</th>
-                          <th className="py-2.5 px-4">{tx('Role', 'ভূমিকা')}</th>
-                          <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
-                          <th className="py-2.5 px-4 text-right">{tx('Actions', 'অ্যাকশন')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {staffClaims.map((claim) => (
-                          <tr key={claim.claimId} className="hover:bg-slate-50/60">
-                            <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">
-                              {claim.username}
-                            </td>
-                            <td className="py-2.5 px-4 capitalize text-slate-700">{claim.role}</td>
-                            <td className="py-2.5 px-4">
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${
-                                  claim.active
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-slate-100 text-slate-500'
-                                }`}
-                              >
-                                {claim.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
-                              <div className="inline-flex items-center gap-2">
+                  <>
+                    <div className="md:hidden divide-y divide-slate-200">
+                      {staffClaims.map((claim) => (
+                        <div key={claim.claimId} className="p-3.5 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-mono-num font-semibold text-slate-900 truncate">
+                                {claim.username}
+                              </div>
+                              <div className="text-[11px] capitalize text-slate-500">{claim.role}</div>
+                            </div>
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                claim.active
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {claim.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCredRole(claim.role as 'teacher' | 'accountant' | 'staff');
+                                setCredUsername(claim.username);
+                                generatePass();
+                              }}
+                              className="px-2.5 py-1 rounded border border-blue-200 text-[#2563eb] hover:bg-blue-50 text-[11px] font-semibold"
+                            >
+                              {tx('New Pass', 'নতুন পাসওয়ার্ড')}
+                            </button>
+                            {confirmRevokeClaimId === claim.claimId ? (
+                              <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setCredRole(claim.role as 'teacher' | 'accountant' | 'staff');
-                                    setCredUsername(claim.username);
-                                    generatePass();
-                                  }}
-                                  className="px-2 py-1 rounded border border-blue-200 text-[#2563eb] hover:bg-blue-50 text-[11px] font-semibold"
+                                  disabled={saving}
+                                  onClick={() => void handleRevokeStaffClaim(claim.claimId)}
+                                  className="px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold"
                                 >
-                                  {tx('New Pass', 'নতুন পাসওয়ার্ড')}
+                                  {tx('Revoke', 'বাতিল করুন')}
                                 </button>
-                                {confirmRevokeClaimId === claim.claimId ? (
-                                  <div className="inline-flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      disabled={saving}
-                                      onClick={() => void handleRevokeStaffClaim(claim.claimId)}
-                                      className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold"
-                                    >
-                                      {tx('Revoke', 'বাতিল করুন')}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmRevokeClaimId(null)}
-                                      className="px-2 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
-                                    >
-                                      {tx('No', 'না')}
-                                    </button>
-                                  </div>
-                                ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRevokeClaimId(null)}
+                                  className="px-2.5 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
+                                >
+                                  {tx('No', 'না')}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRevokeClaimId(claim.claimId)}
+                                className="px-2.5 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold"
+                              >
+                                {tx('Revoke', 'বাতিল')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                            <th className="py-2.5 px-4">{tx('Username', 'ইউজারনেম')}</th>
+                            <th className="py-2.5 px-4">{tx('Role', 'ভূমিকা')}</th>
+                            <th className="py-2.5 px-4">{tx('Status', 'অবস্থা')}</th>
+                            <th className="py-2.5 px-4 text-right">{tx('Actions', 'অ্যাকশন')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {staffClaims.map((claim) => (
+                            <tr key={claim.claimId} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">
+                                {claim.username}
+                              </td>
+                              <td className="py-2.5 px-4 capitalize text-slate-700">{claim.role}</td>
+                              <td className="py-2.5 px-4">
+                                <span
+                                  className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                    claim.active
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {claim.active ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 text-right">
+                                <div className="inline-flex items-center gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmRevokeClaimId(claim.claimId)}
-                                    className="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold"
+                                    onClick={() => {
+                                      setCredRole(claim.role as 'teacher' | 'accountant' | 'staff');
+                                      setCredUsername(claim.username);
+                                      generatePass();
+                                    }}
+                                    className="px-2 py-1 rounded border border-blue-200 text-[#2563eb] hover:bg-blue-50 text-[11px] font-semibold"
                                   >
-                                    {tx('Revoke', 'বাতিল')}
+                                    {tx('New Pass', 'নতুন পাসওয়ার্ড')}
                                   </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                                  {confirmRevokeClaimId === claim.claimId ? (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={saving}
+                                        onClick={() => void handleRevokeStaffClaim(claim.claimId)}
+                                        className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold"
+                                      >
+                                        {tx('Revoke', 'বাতিল করুন')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmRevokeClaimId(null)}
+                                        className="px-2 py-1 rounded border border-slate-300 text-slate-600 text-[11px]"
+                                      >
+                                        {tx('No', 'না')}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmRevokeClaimId(claim.claimId)}
+                                      className="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold"
+                                    >
+                                      {tx('Revoke', 'বাতিল')}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -719,7 +875,52 @@ export const PortalUsersAndRoles: React.FC<PortalUsersAndRolesProps> = ({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile cards for Role Matrix */}
+          <div className="md:hidden divide-y divide-slate-200">
+            {PERMISSION_MODULES.map((mod) => (
+              <div key={mod.key} className="p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">{mod.label}</div>
+                    <div className="text-[11px] text-slate-500">{mod.desc}</div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
+                    Admin: Full
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {CONFIGURABLE_ROLES.map((r) => {
+                    const val = draftMatrix.matrix[r.key][mod.key];
+                    return (
+                      <div key={r.key} className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-slate-600">{r.label}</span>
+                        <select
+                          value={val}
+                          disabled={!canManageUsers}
+                          onChange={(e) =>
+                            setLevel(r.key, mod.key, e.target.value as PermissionLevel)
+                          }
+                          className={`px-2.5 py-1.5 border rounded-lg text-xs font-medium bg-white ${
+                            val === 'edit'
+                              ? 'border-emerald-300 text-emerald-800'
+                              : val === 'view'
+                                ? 'border-blue-300 text-blue-800'
+                                : 'border-slate-300 text-slate-500'
+                          }`}
+                        >
+                          <option value="none">No Access</option>
+                          <option value="view">View Only</option>
+                          <option value="edit">Full Edit</option>
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">

@@ -349,7 +349,7 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
 
   if (mode === 'ms-institute-profile') {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-3xl space-y-5">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 max-w-3xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#2563eb] flex items-center justify-center shrink-0">
@@ -631,7 +631,7 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Default Active Academic Year Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#2563eb] flex items-center justify-center shrink-0">
             <ListChecks className="w-5 h-5" />
@@ -721,7 +721,7 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
 
         {/* Right: Add Value + Subcategory Values Table */}
         <div className="lg:col-span-8 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 {tx(activeCategoryMeta.labelEn, activeCategoryMeta.labelBn)}
@@ -735,7 +735,7 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
             </div>
 
             {canEdit && (
-              <form onSubmit={handleAddValue} className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleAddValue} className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
                 <input
                   type="text"
                   required
@@ -745,12 +745,12 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
                     `New Value (${activeCategoryMeta.hintEn})`,
                     `নতুন মান লিখুন (${activeCategoryMeta.hintBn})`
                   )}
-                  className="flex-1 min-w-[200px] px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  className="w-full sm:flex-1 sm:min-w-[200px] px-3 py-2 text-xs border border-slate-300 rounded-lg"
                 />
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{tx('Save Value', 'যোগ করুন')}</span>
@@ -760,7 +760,7 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
                 {tx(
                   `${activeCategoryMeta.labelEn} Values (${currentCategoryValues.length})`,
@@ -768,7 +768,89 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
                 )}
               </h3>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {currentCategoryValues.map((val, idx) => {
+                const isEditing = editingIndex === idx;
+                const isActiveYear =
+                  selectedCategory === 'academicYears' && masterConfig.activeYear === val;
+                return (
+                  <div key={`m-${val}-${idx}`} className="p-3.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono-num text-slate-400">#{idx + 1}</span>
+                        {isActiveYear && (
+                          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
+                            {tx('Active Year', 'চালু বছর')}
+                          </span>
+                        )}
+                      </div>
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={editingValue}
+                          onChange={(e) => setEditingValue(e.target.value)}
+                          className="mt-1 w-full px-2.5 py-1.5 text-xs border border-[#2563eb] rounded-md"
+                        />
+                      ) : (
+                        <p className="text-xs font-semibold text-slate-900 truncate mt-0.5">{val}</p>
+                      )}
+                    </div>
+                    {canEdit && (
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleSaveRename(idx)}
+                              className="px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#2563eb] rounded"
+                            >
+                              {tx('Update', 'আপডেট')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIndex(null);
+                                setEditingValue('');
+                              }}
+                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded"
+                              aria-label={tx('Cancel', 'বাতিল')}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIndex(idx);
+                                setEditingValue(val);
+                              }}
+                              className="p-2 text-slate-600 hover:text-[#2563eb] hover:bg-blue-50 rounded"
+                              aria-label={tx('Edit item', 'পরিবর্তন করুন')}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleRemoveValue(val)}
+                              className="p-2 text-rose-600 hover:bg-rose-50 rounded"
+                              aria-label={tx('Remove item', 'মুছে ফেলুন')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
