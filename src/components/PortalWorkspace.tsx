@@ -431,6 +431,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     label: '',
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(
+    () => parseScreenFromLocation() === 'home'
+  );
   const [menuSearch, setMenuSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -848,6 +851,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const changed = activeScreenRef.current !== next;
       setActiveScreen(next);
       setSidebarOpen(false);
+      setDesktopSidebarOpen(next === 'home');
       setNotifOpen(false);
       setProfileOpen(false);
       setChangePasswordOpen(false);
@@ -901,6 +905,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const screenChanged = activeScreenRef.current !== resolved;
       setActiveScreen(resolved);
       if (screenChanged) {
+        setDesktopSidebarOpen(resolved === 'home');
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     };
@@ -1440,9 +1445,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         </div>
         <button
           type="button"
-          onClick={closeOverlaysWithHistory}
-          className="lg:hidden p-1 text-slate-400 hover:text-slate-700 rounded-md"
-          aria-label="Close menu"
+          onClick={() => {
+            setDesktopSidebarOpen(false);
+            closeOverlaysWithHistory();
+          }}
+          className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
+          aria-label={tx('Close menu', 'মেনু বন্ধ করুন')}
+          title={tx('Hide menu', 'মেনু লুকান')}
         >
           <X className="w-4 h-4" />
         </button>
@@ -1761,9 +1770,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block print:hidden w-[264px] shrink-0 sticky top-0 h-screen">
-        {sidebarBody}
+      {/* Desktop Sidebar (auto-collapses to left on inner pages) */}
+      <aside
+        aria-hidden={!desktopSidebarOpen}
+        className={`hidden lg:block print:hidden shrink-0 sticky top-0 h-screen overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          desktopSidebarOpen ? 'w-[264px]' : 'w-0 pointer-events-none'
+        }`}
+      >
+        <div
+          className={`w-[264px] h-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            desktopSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {sidebarBody}
+        </div>
       </aside>
 
       {/* Mobile Drawer */}
@@ -1798,9 +1818,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-white/95 hover:text-white hover:bg-white/15 rounded-lg transition-colors shrink-0"
-              aria-label={tx('Open menu', 'মেনু খুলুন')}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                  setDesktopSidebarOpen((prev) => !prev);
+                } else {
+                  setSidebarOpen(true);
+                }
+              }}
+              className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-white/95 hover:text-white hover:bg-white/15 rounded-lg transition-colors shrink-0"
+              aria-label={tx('Toggle menu', 'মেনু খুলুন/বন্ধ করুন')}
+              title={desktopSidebarOpen ? tx('Hide menu', 'মেনু লুকান') : tx('Open menu', 'মেনু খুলুন')}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -2030,8 +2057,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <button
                         type="button"
-                        onClick={() => setSidebarOpen(true)}
-                        className="hover:text-[#1d4ed8] transition-colors lg:cursor-default lg:hover:text-slate-500"
+                        onClick={() => {
+                          if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                            setDesktopSidebarOpen(true);
+                          } else {
+                            setSidebarOpen(true);
+                          }
+                        }}
+                        className="hover:text-[#1d4ed8] transition-colors"
                       >
                         {part}
                       </button>
