@@ -2155,6 +2155,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               currentUid={currentUid}
               canEdit={getModulePerm('students') === 'edit'}
               masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig ?? undefined}
               students={students}
               existingStudentsCount={students.length}
               initialTab={activeScreen === 'stu-excel' ? 'csv' : 'manual'}
