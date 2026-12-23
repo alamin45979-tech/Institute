@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import {
   bulkUpdateStudents,
   isValidSixDigitStudentCode,
@@ -119,10 +120,22 @@ interface PlacementCombo {
   section: string;
 }
 
-function csvCell(value: unknown): string {
-  const s = String(value ?? '');
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
+function normalizeGender(raw: string): StudentGender | null {
+  const v = raw.trim().toLowerCase();
+  if (v === 'male' || v === 'm' || v === 'পুরুষ' || v === 'ছাত্র') return 'Male';
+  if (v === 'female' || v === 'f' || v === 'মহিলা' || v === 'নারী' || v === 'ছাত্রী') return 'Female';
+  return null;
+}
+
+function normalizeReligion(raw: string): StudentReligion | null {
+  const v = raw.trim().toLowerCase();
+  if (v === 'islam' || v === 'ইসলাম') return 'Islam';
+  if (v === 'hinduism' || v === 'hindu' || v === 'হিন্দু') return 'Hinduism';
+  if (v === 'christianity' || v === 'christian' || v === 'খ্রিস্টান' || v === 'খ্রিষ্টান') {
+    return 'Christianity';
+  }
+  if (v === 'buddhism' || v === 'buddhist' || v === 'বৌদ্ধ') return 'Buddhism';
+  return null;
 }
 
 function parseCsvLines(text: string): string[][] {
@@ -497,7 +510,7 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
   const [uploadingPhotoId, setUploadingPhotoId] = useState<string | null>(null);
   const [dragPhotoId, setDragPhotoId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState<boolean>(false);
-  const [showPdfPreview, setShowPdfPreview] = useState<boolean>(false);
+  const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
   const [stagedCsvFileName, setStagedCsvFileName] = useState<string>('');
   const [stagedCsvUpdates, setStagedCsvUpdates] = useState<
     Array<{ id: string; patch: Partial<StudentRecord> }>
@@ -601,10 +614,18 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
             s.name,
             s.nameBn || '',
             s.roll,
+            s.gender,
+            s.religion,
+            s.bloodGroup || '',
+            s.dateOfBirth || '',
             s.fatherName || '',
+            s.fatherNameBn || '',
             s.motherName || '',
+            s.motherNameBn || '',
             s.guardianPhone,
             s.session,
+            s.studentType || '',
+            s.residentialType || '',
           ]
             .join(' ')
             .toLowerCase();
@@ -683,6 +704,19 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
       }
       return next;
     });
+    if (!checked) {
+      setDrafts((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const s of pageStudents) {
+          if (s.id in next) {
+            delete next[s.id];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
   };
 
   const toggleSelectRow = (id: string, checked: boolean) => {
@@ -692,6 +726,14 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
       else next.delete(id);
       return next;
     });
+    if (!checked) {
+      setDrafts((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   };
 
   const selectedDirtyCount = useMemo(() => {
@@ -721,15 +763,28 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
 
       const patch: Partial<StudentRecord> = { ...rawPatch };
 
+      // Trim text fields cleanly before validating/saving
+      if (patch.studentCode !== undefined) patch.studentCode = patch.studentCode.trim();
+      if (patch.roll !== undefined) patch.roll = patch.roll.trim();
+      if (patch.name !== undefined) patch.name = patch.name.trim();
+      if (patch.nameBn !== undefined) patch.nameBn = patch.nameBn.trim();
+      if (patch.fatherName !== undefined) patch.fatherName = patch.fatherName.trim();
+      if (patch.fatherNameBn !== undefined) patch.fatherNameBn = patch.fatherNameBn.trim();
+      if (patch.motherName !== undefined) patch.motherName = patch.motherName.trim();
+      if (patch.motherNameBn !== undefined) patch.motherNameBn = patch.motherNameBn.trim();
+      if (patch.guardianPhone !== undefined) patch.guardianPhone = patch.guardianPhone.trim();
+
+      const merged = { ...student, ...patch };
+      const cleanCode = (merged.studentCode || '').trim();
+
+      if (!isValidSixDigitStudentCode(cleanCode)) {
+        setFeedback({
+          type: 'error',
+          text: `Invalid Student ID "${cleanCode}" for ${student.name}. Student ID must be exactly 6 digits.`,
+        });
+        return;
+      }
       if (patch.studentCode !== undefined) {
-        const cleanCode = patch.studentCode.trim();
-        if (!isValidSixDigitStudentCode(cleanCode)) {
-          setFeedback({
-            type: 'error',
-            text: `Invalid Student ID "${cleanCode}" for ${student.name}. Student ID must be exactly 6 digits.`,
-          });
-          return;
-        }
         if (seenCodes.has(cleanCode)) {
           setFeedback({
             type: 'error',
@@ -738,40 +793,33 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           return;
         }
         seenCodes.add(cleanCode);
-        patch.studentCode = cleanCode;
       }
 
-      if (patch.name !== undefined && !patch.name.trim()) {
-        setFeedback({
-          type: 'error',
-          text: 'Student Name cannot be empty.',
-        });
-        return;
+      // Enforce all mandatory fields on merged student record
+      const missingFields: string[] = [];
+      if (!(merged.roll || '').trim()) missingFields.push('Class Roll');
+      if (!(merged.name || '').trim()) missingFields.push('Student Name');
+      if (!(merged.fatherName || '').trim()) missingFields.push('Father Name');
+      if (!(merged.motherName || '').trim()) missingFields.push('Mother Name');
+      if (merged.gender !== 'Male' && merged.gender !== 'Female') missingFields.push('Gender');
+      if (!['Islam', 'Hinduism', 'Christianity', 'Buddhism'].includes(merged.religion)) {
+        missingFields.push('Religion');
       }
+      if (!(merged.guardianPhone || '').trim()) missingFields.push('Guardian Mobile');
 
-      if (patch.gender !== undefined && patch.gender !== 'Male' && patch.gender !== 'Female') {
+      if (missingFields.length > 0) {
         setFeedback({
           type: 'error',
-          text: `Invalid Gender for ${student.name}. Please choose Male or Female.`,
-        });
-        return;
-      }
-
-      if (
-        patch.religion !== undefined &&
-        !['Islam', 'Hinduism', 'Christianity', 'Buddhism'].includes(patch.religion)
-      ) {
-        setFeedback({
-          type: 'error',
-          text: `Invalid Religion for ${student.name}.`,
+          text: `${student.name || 'Student'} (${cleanCode}): required field(s) missing — ${missingFields.join(', ')}.`,
         });
         return;
       }
 
       if (patch.fatherName !== undefined || patch.motherName !== undefined) {
-        const nextFather = (patch.fatherName ?? student.fatherName ?? '').trim();
-        const nextMother = (patch.motherName ?? student.motherName ?? '').trim();
-        patch.guardianName = nextFather || nextMother || student.guardianName;
+        patch.guardianName =
+          (merged.fatherName || '').trim() ||
+          (merged.motherName || '').trim() ||
+          student.guardianName;
       }
 
       updates.push({ id, patch });
@@ -839,123 +887,356 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
     const rows = filteredStudents.map((s) =>
       exportCols.map((c) => getFieldValue(s, c.key) || '')
     );
-    const lines = [
-      headers.map(csvCell).join(','),
-      ...rows.map((r) => r.map(csvCell).join(',')),
-    ];
-    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `basic-info-${appliedFilter.year || 'all'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const sheetData = [headers, ...rows];
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    ws['!cols'] = exportCols.map((col, idx) => {
+      let maxLen = col.label.length;
+      for (const r of rows) {
+        const len = String(r[idx] ?? '').length;
+        if (len > maxLen) maxLen = len;
+      }
+      return { wch: Math.min(42, Math.max(12, maxLen + 3)) };
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Basic Info');
+    XLSX.writeFile(wb, `basic-info-${appliedFilter.year || 'all'}.xlsx`);
+    setFeedback({
+      type: 'success',
+      text: `Exported ${filteredStudents.length} student(s) to Excel (.xlsx).`,
+    });
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!filteredStudents.length || generatingPdf) return;
+    setGeneratingPdf(true);
+    setFeedback(null);
+    const exportCols = visibleColumns.length ? visibleColumns : COLUMNS;
+    const rowsPerPdfPage = 18;
+    const chunks: StudentRecord[][] = [];
+    for (let i = 0; i < filteredStudents.length; i += rowsPerPdfPage) {
+      chunks.push(filteredStudents.slice(i, i + rowsPerPdfPage));
+    }
+
+    const host = document.createElement('div');
+    host.style.position = 'fixed';
+    host.style.left = '-10000px';
+    host.style.top = '0';
+    host.style.width = '1122px';
+    host.style.background = '#ffffff';
+    host.style.zIndex = '-1';
+    host.style.fontFamily = "'Noto Sans Bengali', 'Hind Siliguri', 'Segoe UI', Arial, sans-serif";
+    document.body.appendChild(host);
+
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
+
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const comboLabel = appliedFilter.comboKey
+        ? appliedFilter.comboKey.split('|||').join(' - ')
+        : '';
+
+      for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
+        const chunk = chunks[pIdx];
+        host.textContent = '';
+
+        const wrapper = document.createElement('div');
+        wrapper.style.width = '1122px';
+        wrapper.style.padding = '20px 24px';
+        wrapper.style.boxSizing = 'border-box';
+        wrapper.style.background = '#ffffff';
+        wrapper.style.color = '#03312f';
+
+        // Header block (XSS-safe textContent)
+        const title = document.createElement('div');
+        title.textContent = institute.name;
+        title.style.fontSize = '20px';
+        title.style.fontWeight = '700';
+        title.style.textAlign = 'center';
+        title.style.color = '#03312f';
+        wrapper.appendChild(title);
+
+        const sub = document.createElement('div');
+        const parts = [`Student Basic Info Report`, `Year: ${appliedFilter.year || 'All'}`];
+        if (appliedFilter.dept) parts.push(`Department: ${appliedFilter.dept}`);
+        if (comboLabel) parts.push(`Class: ${comboLabel}`);
+        parts.push(`Total: ${filteredStudents.length}`);
+        sub.textContent = parts.join('  •  ');
+        sub.style.fontSize = '11px';
+        sub.style.textAlign = 'center';
+        sub.style.color = '#044642';
+        sub.style.marginTop = '4px';
+        sub.style.marginBottom = '12px';
+        wrapper.appendChild(sub);
+
+        // Data table
+        const table = document.createElement('table');
+        table.style.width = '100%';
+        table.style.borderCollapse = 'collapse';
+        table.style.fontSize = exportCols.length > 12 ? '9.5px' : '11px';
+
+        const thead = document.createElement('thead');
+        const htr = document.createElement('tr');
+        htr.style.background = '#075a54';
+        htr.style.color = '#ffffff';
+
+        const hashTh = document.createElement('th');
+        hashTh.textContent = '#';
+        hashTh.style.border = '1px solid #075a54';
+        hashTh.style.padding = '6px 5px';
+        hashTh.style.textAlign = 'center';
+        hashTh.style.fontWeight = '700';
+        hashTh.style.width = '30px';
+        htr.appendChild(hashTh);
+
+        for (const col of exportCols) {
+          const th = document.createElement('th');
+          th.textContent = col.label;
+          th.style.border = '1px solid #075a54';
+          th.style.padding = '6px 6px';
+          th.style.textAlign = 'left';
+          th.style.fontWeight = '700';
+          th.style.wordBreak = 'break-word';
+          htr.appendChild(th);
+        }
+        thead.appendChild(htr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        chunk.forEach((s, rIdx) => {
+          const tr = document.createElement('tr');
+          tr.style.background = rIdx % 2 === 1 ? '#eef8f5' : '#ffffff';
+
+          const idxTd = document.createElement('td');
+          idxTd.textContent = String(pIdx * rowsPerPdfPage + rIdx + 1);
+          idxTd.style.border = '1px solid #c5ebe2';
+          idxTd.style.padding = '5px 4px';
+          idxTd.style.textAlign = 'center';
+          tr.appendChild(idxTd);
+
+          for (const col of exportCols) {
+            const td = document.createElement('td');
+            td.textContent = getFieldValue(s, col.key) || 'N/A';
+            td.style.border = '1px solid #c5ebe2';
+            td.style.padding = '5px 6px';
+            td.style.color = '#044642';
+            td.style.wordBreak = 'break-word';
+            td.style.lineHeight = '1.35';
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrapper.appendChild(table);
+
+        // Footer
+        const foot = document.createElement('div');
+        foot.textContent = `Page ${pIdx + 1} of ${chunks.length}`;
+        foot.style.marginTop = '10px';
+        foot.style.textAlign = 'right';
+        foot.style.fontSize = '10px';
+        foot.style.color = '#075a54';
+        wrapper.appendChild(foot);
+
+        host.appendChild(wrapper);
+
+        const canvas = await html2canvas(wrapper, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+        });
+        const imgData = canvas.toDataURL('image/png');
+        const availW = pageW - margin * 2;
+        const availH = pageH - margin * 2;
+        const ratio = Math.min(availW / canvas.width, availH / canvas.height);
+        const renderW = canvas.width * ratio;
+        const renderH = canvas.height * ratio;
+        const offsetX = (pageW - renderW) / 2;
+
+        if (pIdx > 0) pdf.addPage();
+        pdf.addImage(imgData, 'PNG', offsetX, margin, renderW, renderH);
+      }
+
+      pdf.save(`basic-info-${appliedFilter.year || 'all'}.pdf`);
+      setFeedback({
+        type: 'success',
+        text: `Downloaded PDF (${filteredStudents.length} student(s), ${chunks.length} page(s)).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to generate PDF file.',
+      });
+    } finally {
+      host.remove();
+      setGeneratingPdf(false);
+    }
+  };
+
+  const processImportedRows = (fileName: string, parsed: string[][]) => {
+    if (parsed.length < 2) {
+      setFeedback({
+        type: 'error',
+        text: 'File must contain a header row and at least one student row.',
+      });
+      return;
+    }
+    const headers = parsed[0].map((h) =>
+      String(h ?? '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+    );
+    const byCode = new Map<string, StudentRecord>();
+    students.forEach((s) => byCode.set((s.studentCode || '').trim(), s));
+
+    const colMap: Record<string, ColumnKey> = {
+      studentid: 'studentCode',
+      studentcode: 'studentCode',
+      id: 'studentCode',
+      stipendid: 'stipendId',
+      registrationno: 'registrationNo',
+      regno: 'registrationNo',
+      studentname: 'name',
+      name: 'name',
+      session: 'session',
+      studentnamebangla: 'nameBn',
+      namebn: 'nameBn',
+      classroll: 'roll',
+      roll: 'roll',
+      gender: 'gender',
+      religion: 'religion',
+      bloodgroup: 'bloodGroup',
+      dateofbirth: 'dateOfBirth',
+      dob: 'dateOfBirth',
+      fathername: 'fatherName',
+      fathersname: 'fatherName',
+      fathernamebangla: 'fatherNameBn',
+      mothername: 'motherName',
+      mothersname: 'motherName',
+      mothernamebangla: 'motherNameBn',
+      guardianmobile: 'guardianPhone',
+      mobile: 'guardianPhone',
+      phone: 'guardianPhone',
+      studenttype: 'studentType',
+      residentialtype: 'residentialType',
+    };
+
+    const codeColIdx = headers.findIndex(
+      (h) => h === 'studentid' || h === 'studentcode' || h === 'id'
+    );
+    if (codeColIdx < 0) {
+      setFeedback({
+        type: 'error',
+        text: 'File must include a "Student ID" column to match students.',
+      });
+      return;
+    }
+
+    const staged: Array<{ id: string; patch: Partial<StudentRecord> }> = [];
+    let skippedInvalid = 0;
+
+    for (let i = 1; i < parsed.length; i += 1) {
+      const row = parsed[i];
+      if (!row || row.every((cell) => !String(cell ?? '').trim())) continue;
+      const code = String(row[codeColIdx] ?? '').trim();
+      const target = byCode.get(code);
+      if (!target) {
+        skippedInvalid += 1;
+        continue;
+      }
+      const patch: Partial<StudentRecord> = {};
+      headers.forEach((h, cIdx) => {
+        const key = colMap[h];
+        if (!key || key === 'studentCode') return;
+        const rawVal = String(row[cIdx] ?? '').trim();
+        if (!rawVal || rawVal.toUpperCase() === 'N/A') return;
+        if (key === 'gender') {
+          const g = normalizeGender(rawVal);
+          if (g) patch.gender = g;
+        } else if (key === 'religion') {
+          const r = normalizeReligion(rawVal);
+          if (r) patch.religion = r;
+        } else {
+          (patch as Record<string, string>)[key] = rawVal;
+        }
+      });
+      if (patch.fatherName || patch.motherName) {
+        patch.guardianName = patch.fatherName || patch.motherName || target.guardianName;
+      }
+      if (Object.keys(patch).length > 0) {
+        staged.push({ id: target.id, patch });
+      }
+    }
+
+    if (staged.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'No matching students found in file. Check that Student ID values match existing students.',
+      });
+      setStagedCsvFileName('');
+      setStagedCsvUpdates([]);
+      return;
+    }
+    setStagedCsvFileName(fileName);
+    setStagedCsvUpdates(staged);
+    setFeedback({
+      type: 'success',
+      text:
+        skippedInvalid > 0
+          ? `Staged ${staged.length} student update(s) from "${fileName}" (${skippedInvalid} unmatched row(s) skipped). Click "Upload Excel" to save.`
+          : `Staged ${staged.length} student update(s) from "${fileName}". Click "Upload Excel" to save.`,
+    });
   };
 
   const handleAddExcelFile = (file: File) => {
+    const ext = file.name.toLowerCase().split('.').pop() || '';
+    const isWorkbook = ext === 'xlsx' || ext === 'xls';
     const reader = new FileReader();
     reader.onerror = () => {
-      setFeedback({ type: 'error', text: 'Failed to read selected CSV/Excel file.' });
+      setFeedback({ type: 'error', text: 'Failed to read selected Excel/CSV file.' });
     };
     reader.onload = () => {
       try {
-        const parsed = parseCsvLines(String(reader.result || ''));
-        if (parsed.length < 2) {
-          setFeedback({ type: 'error', text: 'CSV file must contain a header row and at least one student row.' });
-          return;
-        }
-        const headers = parsed[0].map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
-        const byCode = new Map<string, StudentRecord>();
-        students.forEach((s) => byCode.set((s.studentCode || '').trim(), s));
-
-        const colMap: Record<string, ColumnKey> = {
-          studentid: 'studentCode',
-          studentcode: 'studentCode',
-          id: 'studentCode',
-          stipendid: 'stipendId',
-          registrationno: 'registrationNo',
-          regno: 'registrationNo',
-          studentname: 'name',
-          name: 'name',
-          session: 'session',
-          studentnamebangla: 'nameBn',
-          namebn: 'nameBn',
-          classroll: 'roll',
-          roll: 'roll',
-          gender: 'gender',
-          religion: 'religion',
-          bloodgroup: 'bloodGroup',
-          dateofbirth: 'dateOfBirth',
-          dob: 'dateOfBirth',
-          fathername: 'fatherName',
-          fathersname: 'fatherName',
-          fathernamebangla: 'fatherNameBn',
-          mothername: 'motherName',
-          mothersname: 'motherName',
-          mothernamebangla: 'motherNameBn',
-          guardianmobile: 'guardianPhone',
-          mobile: 'guardianPhone',
-          phone: 'guardianPhone',
-          studenttype: 'studentType',
-          residentialtype: 'residentialType',
-        };
-
-        const codeColIdx = headers.findIndex((h) => h === 'studentid' || h === 'studentcode' || h === 'id');
-        if (codeColIdx < 0) {
-          setFeedback({ type: 'error', text: 'CSV file must include a "Student ID" column to match students.' });
-          return;
-        }
-
-        const staged: Array<{ id: string; patch: Partial<StudentRecord> }> = [];
-        for (let i = 1; i < parsed.length; i += 1) {
-          const row = parsed[i];
-          const code = (row[codeColIdx] || '').trim();
-          const target = byCode.get(code);
-          if (!target) continue;
-          const patch: Partial<StudentRecord> = {};
-          headers.forEach((h, cIdx) => {
-            const key = colMap[h];
-            if (!key || key === 'studentCode') return;
-            const rawVal = (row[cIdx] ?? '').trim();
-            if (!rawVal) return;
-            if (key === 'gender') {
-              if (rawVal === 'Male' || rawVal === 'Female') patch.gender = rawVal as StudentGender;
-            } else if (key === 'religion') {
-              if (['Islam', 'Hinduism', 'Christianity', 'Buddhism'].includes(rawVal)) {
-                patch.religion = rawVal as StudentReligion;
-              }
-            } else {
-              (patch as Record<string, string>)[key] = rawVal;
-            }
-          });
-          if (patch.fatherName || patch.motherName) {
-            patch.guardianName = patch.fatherName || patch.motherName || target.guardianName;
+        if (isWorkbook) {
+          const data = new Uint8Array(reader.result as ArrayBuffer);
+          const wb = XLSX.read(data, { type: 'array' });
+          const firstSheet = wb.SheetNames[0];
+          if (!firstSheet) {
+            setFeedback({ type: 'error', text: 'Excel workbook contains no sheets.' });
+            return;
           }
-          if (Object.keys(patch).length > 0) {
-            staged.push({ id: target.id, patch });
-          }
-        }
-
-        if (staged.length === 0) {
-          setFeedback({
-            type: 'error',
-            text: 'No matching students found in CSV. Check that Student ID values match existing students.',
+          const ws = wb.Sheets[firstSheet];
+          const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+            header: 1,
+            raw: false,
+            defval: '',
           });
-          setStagedCsvFileName('');
-          setStagedCsvUpdates([]);
-          return;
+          const parsed = aoa.map((r) =>
+            (Array.isArray(r) ? r : []).map((cell) => String(cell ?? '').trim())
+          );
+          processImportedRows(file.name, parsed);
+        } else {
+          const parsed = parseCsvLines(String(reader.result || ''));
+          processImportedRows(file.name, parsed);
         }
-        setStagedCsvFileName(file.name);
-        setStagedCsvUpdates(staged);
-        setFeedback({
-          type: 'success',
-          text: `Staged ${staged.length} student update(s) from "${file.name}". Click "Upload Excel" to save.`,
-        });
       } catch {
-        setFeedback({ type: 'error', text: 'Could not parse CSV file. Please check file formatting.' });
+        setFeedback({
+          type: 'error',
+          text: 'Could not read Excel/CSV file. Please verify the file is valid and not password-protected.',
+        });
       }
     };
-    reader.readAsText(file, 'utf-8');
+    if (isWorkbook) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file, 'utf-8');
+    }
   };
 
   const handleUploadExcel = async () => {
@@ -999,11 +1280,11 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
 
   return (
     <div className="relative bg-[#eef8f5] min-h-[calc(100vh-140px)] rounded-[12px] px-[12px] pt-[8px] pb-[48px] print:bg-white print:p-0">
-      {/* Hidden CSV Input */}
+      {/* Hidden Excel / CSV Input */}
       <input
         ref={excelInputRef}
         type="file"
-        accept=".csv,.txt"
+        accept=".xlsx,.xls,.csv,.txt"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -1229,38 +1510,44 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
 
           <motion.button
             type="button"
-            whileTap={filteredStudents.length ? { scale: 0.97 } : undefined}
-            disabled={!filteredStudents.length}
-            onClick={() => setShowPdfPreview(true)}
+            whileTap={filteredStudents.length && !generatingPdf ? { scale: 0.97 } : undefined}
+            disabled={!filteredStudents.length || generatingPdf}
+            onClick={() => void handleDownloadPdf()}
             className={`flex-[1_1_46%] min-h-[43px] rounded-[8px] px-[14px] py-[7px] flex items-center justify-center gap-[8px] text-white text-[14px] font-semibold transition ${
-              !filteredStudents.length ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:brightness-105'
+              !filteredStudents.length || generatingPdf
+                ? 'opacity-60 cursor-not-allowed'
+                : 'cursor-pointer hover:brightness-105'
             }`}
             style={{ background: 'linear-gradient(135deg, #1889a7, #0e687f)' }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                stroke="white"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M14 2V8H20"
-                stroke="white"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M8 14H16M8 18H13"
-                stroke="white"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Download PDF</span>
+            {generatingPdf ? (
+              <span className="w-[15px] h-[15px] border-2 border-white/40 border-t-white rounded-full animate-spin" />
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                  stroke="white"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M14 2V8H20"
+                  stroke="white"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M8 14H16M8 18H13"
+                  stroke="white"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+            <span>{generatingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
           </motion.button>
 
           <motion.button
@@ -1794,85 +2081,6 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           </div>
         </div>
       </motion.div>
-
-      {/* In-Page Printable PDF Preview Modal (no window.open) */}
-      <AnimatePresence>
-        {showPdfPreview && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 print:static print:bg-white print:p-0 print:block"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0, y: 10 }}
-              className="bg-white rounded-[14px] border border-[#b9ddd5] shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden print:max-w-none print:max-h-none print:border-0 print:shadow-none"
-            >
-              <div className="print:hidden px-5 py-3.5 border-b border-[#c5ebe2] bg-[#eef8f5] flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#03312f]">Basic Info — PDF / Print Preview</h3>
-                  <p className="text-[12px] text-[#044642]">
-                    {filteredStudents.length} student(s) • {visibleColumns.length || COLUMNS.length} column(s)
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="px-4 py-2 rounded-[8px] bg-[#0f8f7f] hover:bg-[#0b7369] text-white text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Print / Save PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowPdfPreview(false)}
-                    className="p-2 rounded-[8px] border border-[#b9ddd5] bg-white text-[#075a54] hover:bg-[#e5f8f4] cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 overflow-auto flex-1">
-                <div className="text-center mb-4">
-                  <h2 className="text-lg font-bold text-[#03312f]">{institute.name}</h2>
-                  <p className="text-xs text-[#044642]">
-                    Student Basic Info Report • Year: {appliedFilter.year || 'All'}
-                    {appliedFilter.dept ? ` • Department: ${appliedFilter.dept}` : ''}
-                  </p>
-                </div>
-                <table className="w-full border-collapse text-[11px]">
-                  <thead>
-                    <tr className="bg-[#075a54] text-white">
-                      <th className="border border-[#075a54] px-2 py-1.5 text-center">#</th>
-                      {(visibleColumns.length ? visibleColumns : COLUMNS).map((col) => (
-                        <th key={col.key} className="border border-[#075a54] px-2 py-1.5 text-left">
-                          {col.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredStudents.map((s, idx) => (
-                      <tr key={s.id} className={idx % 2 === 1 ? 'bg-[#eef8f5]' : 'bg-white'}>
-                        <td className="border border-[#c5ebe2] px-2 py-1.5 text-center">{idx + 1}</td>
-                        {(visibleColumns.length ? visibleColumns : COLUMNS).map((col) => (
-                          <td key={col.key} className="border border-[#c5ebe2] px-2 py-1.5">
-                            {getFieldValue(s, col.key) || 'N/A'}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

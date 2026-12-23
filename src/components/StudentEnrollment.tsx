@@ -84,6 +84,33 @@ function normalizeCategory(val: string): StudentCategory {
   return 'General';
 }
 
+function isJuniorCommonGroupClass(className: string): boolean {
+  const n = className
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0980-\u09ff]+/g, ' ')
+    .trim();
+  if (!n) return false;
+  return (
+    /\b(six|seven|eight|6|7|8|vi|vii|viii)\b/i.test(n) ||
+    /(?:^|\s)(ষষ্ঠ|সপ্তম|অষ্টম|৬|৭|৮)(?:\s|$)/.test(n)
+  );
+}
+
+function getCommonGroupLabel(groups: string[]): string {
+  const found = groups.find((g) => {
+    const low = g.trim().toLowerCase();
+    return (
+      low === 'common' ||
+      low === 'common group' ||
+      low === 'general' ||
+      low === 'কমন' ||
+      low === 'সাধারণ'
+    );
+  });
+  return found || 'Common';
+}
+
 function createEmptyRow(index: number): DraftStudentRow {
   return {
     tempId: `draft_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
@@ -328,13 +355,20 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   const [category, setCategory] = useState('');
   const [idMode, setIdMode] = useState<'' | 'custom' | 'auto'>('custom');
 
+  const commonGroupLabel = useMemo(
+    () => getCommonGroupLabel(masterConfig.groups || []),
+    [masterConfig.groups]
+  );
+
   // CSV fallback defaults (used only when initialTab === 'csv')
   const csvSession = session || masterConfig.sessions[0] || 'N/A';
   const csvDepartment = department || masterConfig.departments[0] || 'School';
   const csvClassName = masterConfig.classes[0] || 'Six';
   const csvShift = masterConfig.shifts[0] || 'Day';
   const csvSection = masterConfig.sections[0] || 'A';
-  const csvGroup = group || masterConfig.groups[0] || 'Common';
+  const csvGroup = isJuniorCommonGroupClass(csvClassName)
+    ? commonGroupLabel
+    : group || masterConfig.groups[0] || commonGroupLabel;
   const csvCategory: StudentCategory = category ? normalizeCategory(category) : 'General';
 
   const [rows, setRows] = useState<DraftStudentRow[]>([createEmptyRow(0)]);
@@ -385,7 +419,11 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     if (fallbackMappings.length > 0) {
       for (const m of fallbackMappings) {
         const secs = m.sections && m.sections.length > 0 ? m.sections : masterConfig.sections;
-        const grps = m.groups && m.groups.length > 0 ? m.groups : masterConfig.groups;
+        const grps = isJuniorCommonGroupClass(m.className)
+          ? [commonGroupLabel]
+          : m.groups && m.groups.length > 0
+          ? m.groups
+          : masterConfig.groups;
         for (const sec of secs) {
           const key = `${m.className}|||${m.shift}|||${sec}`;
           if (seen.has(key)) continue;
@@ -407,6 +445,11 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     const shifts = masterConfig.shifts.length ? masterConfig.shifts : ['Day'];
     const sections = masterConfig.sections.length ? masterConfig.sections : ['A'];
     for (const c of classes) {
+      const grps = isJuniorCommonGroupClass(c)
+        ? [commonGroupLabel]
+        : masterConfig.groups.length
+        ? masterConfig.groups
+        : [commonGroupLabel];
       for (const sh of shifts) {
         for (const sec of sections) {
           const key = `${c}|||${sh}|||${sec}`;
@@ -418,13 +461,13 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             className: c,
             shift: sh,
             section: sec,
-            groups: masterConfig.groups.length ? masterConfig.groups : ['Common'],
+            groups: grps,
           });
         }
       }
     }
     return combos;
-  }, [academicYear, department, mappingsConfig, masterConfig, session]);
+  }, [academicYear, commonGroupLabel, department, mappingsConfig, masterConfig, session]);
 
   const selectedCombo = useMemo(
     () => classShiftSectionCombos.find((c) => c.key === comboKey) || null,
@@ -433,12 +476,15 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
 
   const availableGroups = useMemo(() => {
     if (!selectedCombo) return [];
+    if (isJuniorCommonGroupClass(selectedCombo.className)) {
+      return [{ value: commonGroupLabel, label: commonGroupLabel }];
+    }
     const list =
       selectedCombo.groups && selectedCombo.groups.length > 0
         ? selectedCombo.groups
         : masterConfig.groups;
     return Array.from(new Set(list)).map((g) => ({ value: g, label: g }));
-  }, [masterConfig.groups, selectedCombo]);
+  }, [commonGroupLabel, masterConfig.groups, selectedCombo]);
 
   const availableCategories = useMemo(() => {
     const raw =
