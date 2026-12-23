@@ -20,6 +20,12 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import {
+  hasDigitsInName,
+  sanitizeDigitsOnly,
+  sanitizeNameOnly,
+  transliterateEnToBn,
+} from '../lib/inputValidation';
 import { getExamResult, makeResultId } from '../services/examService';
 import {
   bulkUpdateStudents,
@@ -366,6 +372,51 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
       }
     }
 
+    for (const [id, patch] of entries) {
+      if ('roll' in patch && typeof patch.roll === 'string') {
+        const cleanRoll = patch.roll.trim();
+        if (cleanRoll && !/^\d+$/.test(cleanRoll)) {
+          const st = students.find((s) => s.id === id);
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Class Roll for ${st?.name || 'student'} must contain digits only.`,
+              `${st?.name || 'শিক্ষার্থী'}-এর রোলে শুধু সংখ্যা ব্যবহার করা যাবে।`
+            ),
+          });
+          return;
+        }
+      }
+      if (
+        ('fatherName' in patch && hasDigitsInName(String(patch.fatherName || ''))) ||
+        ('motherName' in patch && hasDigitsInName(String(patch.motherName || '')))
+      ) {
+        const st = students.find((s) => s.id === id);
+        setFeedback({
+          type: 'error',
+          text: tx(
+            `Parent name for ${st?.name || 'student'} cannot contain numbers.`,
+            `${st?.name || 'শিক্ষার্থী'}-এর পিতা/মাতার নামে কোনো সংখ্যা ব্যবহার করা যাবে না।`
+          ),
+        });
+        return;
+      }
+      if ('birthRegNo' in patch && typeof patch.birthRegNo === 'string') {
+        const cleanNid = patch.birthRegNo.trim();
+        if (cleanNid && !/^\d{17}$/.test(cleanNid)) {
+          const st = students.find((s) => s.id === id);
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `NID / Birth Reg. No. for ${st?.name || 'student'} must be exactly 17 digits.`,
+              `${st?.name || 'শিক্ষার্থী'}-এর এনআইডি / জন্ম নিবন্ধন নম্বর অবশ্যই ১৭ ডিজিটের হতে হবে।`
+            ),
+          });
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -374,6 +425,14 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         const nextPatch: Partial<StudentRecord> = { ...patch };
         if ('studentCode' in nextPatch && typeof nextPatch.studentCode === 'string') {
           nextPatch.studentCode = nextPatch.studentCode.trim();
+        }
+        if ('fatherName' in nextPatch && typeof nextPatch.fatherName === 'string') {
+          nextPatch.fatherName = nextPatch.fatherName.trim();
+          nextPatch.fatherNameBn = transliterateEnToBn(nextPatch.fatherName);
+        }
+        if ('motherName' in nextPatch && typeof nextPatch.motherName === 'string') {
+          nextPatch.motherName = nextPatch.motherName.trim();
+          nextPatch.motherNameBn = transliterateEnToBn(nextPatch.motherName);
         }
         if (('fatherName' in nextPatch || 'motherName' in nextPatch) && !('guardianName' in nextPatch)) {
           const prev = byId.get(id);
@@ -1453,9 +1512,12 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Roll', 'রোল')}</label>
                         <input
                           type="text"
+                          inputMode="numeric"
                           disabled={!canEdit}
                           value={getFieldValue(s, 'roll')}
-                          onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
+                          onChange={(e) =>
+                            setDraftField(s.id, 'roll', sanitizeDigitsOnly(e.target.value))
+                          }
                           className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
                         />
                       </div>
@@ -1596,15 +1658,51 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Father Name', 'পিতার নাম')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'fatherName') || ''} onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'fatherName') || ''}
+                          onChange={(e) => setDraftField(s.id, 'fatherName', sanitizeNameOnly(e.target.value))}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                        {String(getFieldValue(s, 'fatherName') || '').trim() && (
+                          <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
+                            বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'fatherName') || ''))}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mother Name', 'মাতার নাম')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'motherName') || ''} onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'motherName') || ''}
+                          onChange={(e) => setDraftField(s.id, 'motherName', sanitizeNameOnly(e.target.value))}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                        {String(getFieldValue(s, 'motherName') || '').trim() && (
+                          <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
+                            বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'motherName') || ''))}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Birth Reg No', 'জন্ম নিবন্ধন নং')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'birthRegNo') || ''} onChange={(e) => setDraftField(s.id, 'birthRegNo', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={17}
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'birthRegNo') || ''}
+                          onChange={(e) =>
+                            setDraftField(
+                              s.id,
+                              'birthRegNo',
+                              e.target.value.replace(/\D/g, '').slice(0, 17)
+                            )
+                          }
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
+                        />
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Present Address', 'বর্তমান ঠিকানা')}</label>
@@ -1733,9 +1831,12 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                           <td className="px-2 py-1.5">
                             <input
                               type="text"
+                              inputMode="numeric"
                               disabled={!canEdit}
                               value={getFieldValue(s, 'roll')}
-                              onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
+                              onChange={(e) =>
+                                setDraftField(s.id, 'roll', sanitizeDigitsOnly(e.target.value))
+                              }
                               className="w-16 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>
@@ -1926,25 +2027,43 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                               type="text"
                               disabled={!canEdit}
                               value={getFieldValue(s, 'fatherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)}
+                              onChange={(e) => setDraftField(s.id, 'fatherName', sanitizeNameOnly(e.target.value))}
                               className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
                             />
+                            {String(getFieldValue(s, 'fatherName') || '').trim() && (
+                              <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
+                                বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'fatherName') || ''))}
+                              </div>
+                            )}
                           </td>
                           <td className="px-2 py-1.5">
                             <input
                               type="text"
                               disabled={!canEdit}
                               value={getFieldValue(s, 'motherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)}
+                              onChange={(e) => setDraftField(s.id, 'motherName', sanitizeNameOnly(e.target.value))}
                               className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
                             />
+                            {String(getFieldValue(s, 'motherName') || '').trim() && (
+                              <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
+                                বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'motherName') || ''))}
+                              </div>
+                            )}
                           </td>
                           <td className="px-2 py-1.5">
                             <input
                               type="text"
+                              inputMode="numeric"
+                              maxLength={17}
                               disabled={!canEdit}
                               value={getFieldValue(s, 'birthRegNo') || ''}
-                              onChange={(e) => setDraftField(s.id, 'birthRegNo', e.target.value)}
+                              onChange={(e) =>
+                                setDraftField(
+                                  s.id,
+                                  'birthRegNo',
+                                  e.target.value.replace(/\D/g, '').slice(0, 17)
+                                )
+                              }
                               className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>

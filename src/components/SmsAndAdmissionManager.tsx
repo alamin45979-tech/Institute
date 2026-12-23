@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
+import {
   CheckCircle2,
   Download,
   FilePlus2,
@@ -425,6 +431,20 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
     if (!canEdit) return;
     if (!appName.trim() || !appGuardianName.trim() || !appGuardianPhone.trim()) {
       setFeedback({ type: 'err', text: 'Applicant name, guardian name, and phone are required.' });
+      return;
+    }
+    if (hasDigitsInName(appName) || hasDigitsInName(appGuardianName)) {
+      setFeedback({
+        type: 'err',
+        text: 'Applicant and guardian names cannot contain numbers.',
+      });
+      return;
+    }
+    if (!isValidPhone11(appGuardianPhone)) {
+      setFeedback({
+        type: 'err',
+        text: 'Guardian phone number must be exactly 11 digits.',
+      });
       return;
     }
 
@@ -1591,7 +1611,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 type="text"
                 required
                 value={appName}
-                onChange={(e) => setAppName(e.target.value)}
+                onChange={(e) => setAppName(sanitizeNameOnly(e.target.value))}
                 placeholder="Applicant full name"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
@@ -1644,7 +1664,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 type="text"
                 required
                 value={appGuardianName}
-                onChange={(e) => setAppGuardianName(e.target.value)}
+                onChange={(e) => setAppGuardianName(sanitizeNameOnly(e.target.value))}
                 placeholder="Father / Guardian name"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
@@ -1655,9 +1675,11 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={11}
                 required
                 value={appGuardianPhone}
-                onChange={(e) => setAppGuardianPhone(e.target.value)}
+                onChange={(e) => setAppGuardianPhone(sanitizePhoneInput(e.target.value))}
                 placeholder="017XXXXXXXX"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono-num"
               />

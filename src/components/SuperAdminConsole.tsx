@@ -27,6 +27,12 @@ import { ALL_PORTAL_MODULES, DEFAULT_ENABLED_MODULES } from '../lib/defaults';
 import { LanguageToggle, useLanguage } from '../lib/i18n';
 import { compressImageFileToDataUrl } from '../lib/imageUtils';
 import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
+import {
   createInstituteWithCredentials,
   deleteInstituteRecord,
   listAdminCredentialVault,
@@ -255,6 +261,24 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (createForm.phone.trim() && !isValidPhone11(createForm.phone)) {
+      setErrorMsg(
+        tx(
+          'Phone number must be exactly 11 digits.',
+          'মোবাইল নম্বর অবশ্যই ঠিক ১১ ডিজিটের হতে হবে।'
+        )
+      );
+      return;
+    }
+    if (hasDigitsInName(createForm.principalName)) {
+      setErrorMsg(
+        tx(
+          'Principal / Head name cannot contain numbers.',
+          'প্রিন্সিপাল / প্রধানের নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'
+        )
+      );
+      return;
+    }
     setBusyId('create');
     try {
       const created = await createInstituteWithCredentials(superAdminUid, createForm);
@@ -341,6 +365,24 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
   const handleSaveManage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manageTarget) return;
+    if (manageForm.phone.trim() && !isValidPhone11(manageForm.phone)) {
+      setErrorMsg(
+        tx(
+          'Phone number must be exactly 11 digits.',
+          'মোবাইল নম্বর অবশ্যই ঠিক ১১ ডিজিটের হতে হবে।'
+        )
+      );
+      return;
+    }
+    if (hasDigitsInName(manageForm.principalName)) {
+      setErrorMsg(
+        tx(
+          'Principal / Head name cannot contain numbers.',
+          'প্রিন্সিপাল / প্রধানের নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'
+        )
+      );
+      return;
+    }
     setBusyId(manageTarget.id);
     setErrorMsg(null);
     try {
@@ -493,6 +535,15 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
 
   const handleSaveLandingSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (landingForm.phone.trim() && !isValidPhone11(landingForm.phone)) {
+      setLandingError(
+        tx(
+          'Phone number must be exactly 11 digits.',
+          'মোবাইল নম্বর অবশ্যই ঠিক ১১ ডিজিটের হতে হবে।'
+        )
+      );
+      return;
+    }
     setSavingLanding(true);
     setLandingError(null);
     setLandingSuccess(false);
@@ -1216,9 +1267,11 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={11}
                     value={createForm.phone}
-                    onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                    placeholder="+880 1..."
+                    onChange={(e) => setCreateForm({ ...createForm, phone: sanitizePhoneInput(e.target.value) })}
+                    placeholder="01XXXXXXXXX"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -1227,7 +1280,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                   <input
                     type="text"
                     value={createForm.principalName}
-                    onChange={(e) => setCreateForm({ ...createForm, principalName: e.target.value })}
+                    onChange={(e) => setCreateForm({ ...createForm, principalName: sanitizeNameOnly(e.target.value) })}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -1459,8 +1512,11 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={11}
                       value={manageForm.phone}
-                      onChange={(e) => setManageForm({ ...manageForm, phone: e.target.value })}
+                      onChange={(e) => setManageForm({ ...manageForm, phone: sanitizePhoneInput(e.target.value) })}
+                      placeholder="01XXXXXXXXX"
                       className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg bg-white"
                     />
                   </div>
@@ -1472,7 +1528,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                       type="text"
                       value={manageForm.principalName}
                       onChange={(e) =>
-                        setManageForm({ ...manageForm, principalName: e.target.value })
+                        setManageForm({ ...manageForm, principalName: sanitizeNameOnly(e.target.value) })
                       }
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     />
@@ -1839,10 +1895,11 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                     </label>
                     <input
                       type="text"
-                      maxLength={40}
+                      inputMode="numeric"
+                      maxLength={11}
                       value={landingForm.phone}
-                      onChange={(e) => setLandingForm((prev) => ({ ...prev, phone: e.target.value }))}
-                      placeholder="+880 1700-000000"
+                      onChange={(e) => setLandingForm((prev) => ({ ...prev, phone: sanitizePhoneInput(e.target.value) }))}
+                      placeholder="01XXXXXXXXX"
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     />
                   </div>

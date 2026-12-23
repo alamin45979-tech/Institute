@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isValidPhone11, sanitizePhoneInput } from '../lib/inputValidation';
 import {
   CheckCircle2,
   Download,
@@ -219,6 +220,34 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
 
   const handleSaveDrafts = async () => {
     if (!canEdit || !dirtyCount) return;
+    for (const s of staff) {
+      const patch = drafts[s.id];
+      if (!patch) continue;
+      if ('phone' in patch && String(patch.phone || '').trim() && !isValidPhone11(String(patch.phone || ''))) {
+        setFeedback({
+          type: 'error',
+          text: tx(
+            `Phone number for ${s.name} must be exactly 11 digits.`,
+            `${s.name}-এর মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।`
+          ),
+        });
+        return;
+      }
+      if (
+        'mobileBankingNo' in patch &&
+        String(patch.mobileBankingNo || '').trim() &&
+        !isValidPhone11(String(patch.mobileBankingNo || ''))
+      ) {
+        setFeedback({
+          type: 'error',
+          text: tx(
+            `Mobile Banking number for ${s.name} must be exactly 11 digits.`,
+            `${s.name}-এর মোবাইল ব্যাংকিং নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।`
+          ),
+        });
+        return;
+      }
+    }
     setSaving(true);
     setFeedback(null);
     try {
@@ -1062,9 +1091,13 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Phone', 'মোবাইল')}</label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={11}
                       disabled={!canEdit}
                       value={getVal(s, 'phone')}
-                      onChange={(e) => setDraftField(s.id, 'phone', e.target.value)}
+                      onChange={(e) =>
+                        setDraftField(s.id, 'phone', sanitizePhoneInput(e.target.value))
+                      }
                       className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono-num bg-white"
                     />
                   </div>
@@ -1202,9 +1235,13 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     <td className="px-2 py-1.5">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={11}
                         disabled={!canEdit}
                         value={getVal(s, 'phone')}
-                        onChange={(e) => setDraftField(s.id, 'phone', e.target.value)}
+                        onChange={(e) =>
+                          setDraftField(s.id, 'phone', sanitizePhoneInput(e.target.value))
+                        }
                         className="w-full px-2 py-1 border border-slate-200 rounded font-mono-num"
                       />
                     </td>
@@ -1509,9 +1546,13 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mobile Banking', 'মোবাইল ব্যাংকিং')}</label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={11}
                       disabled={!canEdit}
                       value={getVal(s, 'mobileBankingNo') || ''}
-                      onChange={(e) => setDraftField(s.id, 'mobileBankingNo', e.target.value)}
+                      onChange={(e) =>
+                        setDraftField(s.id, 'mobileBankingNo', sanitizePhoneInput(e.target.value))
+                      }
                       placeholder="01XXXXXXXXX"
                       className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono-num bg-white"
                     />
@@ -1572,9 +1613,13 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     <td className="px-2 py-1.5">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={11}
                         disabled={!canEdit}
                         value={getVal(s, 'mobileBankingNo') || ''}
-                        onChange={(e) => setDraftField(s.id, 'mobileBankingNo', e.target.value)}
+                        onChange={(e) =>
+                          setDraftField(s.id, 'mobileBankingNo', sanitizePhoneInput(e.target.value))
+                        }
                         placeholder="01XXXXXXXXX"
                         className="w-full px-2 py-1 border border-slate-200 rounded font-mono-num"
                       />

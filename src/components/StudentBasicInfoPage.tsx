@@ -6,6 +6,14 @@ import {
   bulkUpdateStudents,
   isValidSixDigitStudentCode,
 } from '../services/studentService';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeDigitsOnly,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+  transliterateEnToBn,
+} from '../lib/inputValidation';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -683,13 +691,24 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
   };
 
   const updateDraftField = (studentId: string, key: ColumnKey, value: string) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [studentId]: {
+    setDrafts((prev) => {
+      const nextRow: Partial<StudentRecord> = {
         ...(prev[studentId] || {}),
         [key]: value,
-      },
-    }));
+      };
+      // Automatically transliterate English Student/Father/Mother Name -> Bangla
+      if (key === 'name') {
+        nextRow.nameBn = transliterateEnToBn(value);
+      } else if (key === 'fatherName') {
+        nextRow.fatherNameBn = transliterateEnToBn(value);
+      } else if (key === 'motherName') {
+        nextRow.motherNameBn = transliterateEnToBn(value);
+      }
+      return {
+        ...prev,
+        [studentId]: nextRow,
+      };
+    });
   };
 
   const allOnPageSelected =
@@ -813,6 +832,49 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           text: `${student.name || 'Student'} (${cleanCode}): required field(s) missing — ${missingFields.join(', ')}.`,
         });
         return;
+      }
+
+      const cleanPhone = (merged.guardianPhone || '').trim();
+      if (!isValidPhone11(cleanPhone)) {
+        setFeedback({
+          type: 'error',
+          text: `${student.name || 'Student'} (${cleanCode}): Guardian Mobile must be exactly 11 digits.`,
+        });
+        return;
+      }
+
+      if (!/^\d+$/.test((merged.roll || '').trim())) {
+        setFeedback({
+          type: 'error',
+          text: `${student.name || 'Student'} (${cleanCode}): Class Roll must contain digits only.`,
+        });
+        return;
+      }
+
+      if (
+        hasDigitsInName(merged.name || '') ||
+        hasDigitsInName(merged.fatherName || '') ||
+        hasDigitsInName(merged.motherName || '') ||
+        hasDigitsInName(merged.nameBn || '') ||
+        hasDigitsInName(merged.fatherNameBn || '') ||
+        hasDigitsInName(merged.motherNameBn || '')
+      ) {
+        setFeedback({
+          type: 'error',
+          text: `${student.name || 'Student'} (${cleanCode}): Name fields cannot contain numbers.`,
+        });
+        return;
+      }
+
+      // Ensure Bangla names stay automatically populated from English names if missing
+      if (!patch.nameBn && !(merged.nameBn || '').trim() && (merged.name || '').trim()) {
+        patch.nameBn = transliterateEnToBn(merged.name);
+      }
+      if (!patch.fatherNameBn && !(merged.fatherNameBn || '').trim() && (merged.fatherName || '').trim()) {
+        patch.fatherNameBn = transliterateEnToBn(merged.fatherName || '');
+      }
+      if (!patch.motherNameBn && !(merged.motherNameBn || '').trim() && (merged.motherName || '').trim()) {
+        patch.motherNameBn = transliterateEnToBn(merged.motherName || '');
       }
 
       if (patch.fatherName !== undefined || patch.motherName !== undefined) {
@@ -1162,10 +1224,35 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
         } else if (key === 'religion') {
           const r = normalizeReligion(rawVal);
           if (r) patch.religion = r;
+        } else if (key === 'guardianPhone') {
+          const digits = sanitizePhoneInput(rawVal);
+          if (isValidPhone11(digits)) patch.guardianPhone = digits;
+        } else if (key === 'roll') {
+          const digits = sanitizeDigitsOnly(rawVal);
+          if (digits) patch.roll = digits;
+        } else if (
+          key === 'name' ||
+          key === 'fatherName' ||
+          key === 'motherName' ||
+          key === 'nameBn' ||
+          key === 'fatherNameBn' ||
+          key === 'motherNameBn'
+        ) {
+          const cleanName = sanitizeNameOnly(rawVal).trim();
+          if (cleanName) {
+            (patch as Record<string, string>)[key] = cleanName;
+          }
         } else {
           (patch as Record<string, string>)[key] = rawVal;
         }
       });
+      if (patch.name && !patch.nameBn) patch.nameBn = transliterateEnToBn(patch.name);
+      if (patch.fatherName && !patch.fatherNameBn) {
+        patch.fatherNameBn = transliterateEnToBn(patch.fatherName);
+      }
+      if (patch.motherName && !patch.motherNameBn) {
+        patch.motherNameBn = transliterateEnToBn(patch.motherName);
+      }
       if (patch.fatherName || patch.motherName) {
         patch.guardianName = patch.fatherName || patch.motherName || target.guardianName;
       }
@@ -1931,14 +2018,37 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                                 ) : (
                                   <input
                                     type={col.inputType === 'date' ? 'date' : 'text'}
-                                    maxLength={col.key === 'studentCode' ? 6 : undefined}
-                                    inputMode={col.key === 'studentCode' ? 'numeric' : undefined}
+                                    maxLength={
+                                      col.key === 'studentCode'
+                                        ? 6
+                                        : col.key === 'guardianPhone'
+                                        ? 11
+                                        : undefined
+                                    }
+                                    inputMode={
+                                      col.key === 'studentCode' ||
+                                      col.key === 'guardianPhone' ||
+                                      col.key === 'roll'
+                                        ? 'numeric'
+                                        : undefined
+                                    }
                                     value={val}
                                     onChange={(e) => {
                                       const raw = e.target.value;
                                       const nextVal =
                                         col.key === 'studentCode'
-                                          ? raw.replace(/\D/g, '').slice(0, 6)
+                                          ? sanitizeDigitsOnly(raw, 6)
+                                          : col.key === 'guardianPhone'
+                                          ? sanitizePhoneInput(raw)
+                                          : col.key === 'roll'
+                                          ? sanitizeDigitsOnly(raw)
+                                          : col.key === 'name' ||
+                                            col.key === 'fatherName' ||
+                                            col.key === 'motherName' ||
+                                            col.key === 'nameBn' ||
+                                            col.key === 'fatherNameBn' ||
+                                            col.key === 'motherNameBn'
+                                          ? sanitizeNameOnly(raw)
                                           : raw;
                                       updateDraftField(student.id, col.key, nextVal);
                                     }}

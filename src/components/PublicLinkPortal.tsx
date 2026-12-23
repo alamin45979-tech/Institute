@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { LanguageToggle, useLanguage } from '../lib/i18n';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
 import { getPublicLinkBySlug, submitPublicForm } from '../services/publicLinkService';
 import type {
   PublicLinkDoc,
@@ -152,6 +157,19 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
       );
       return;
     }
+    if (hasDigitsInName(payerName)) {
+      setSubmitError(tx('Name cannot contain numbers.', 'নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'));
+      return;
+    }
+    if (!isValidPhone11(payerPhone)) {
+      setSubmitError(
+        tx(
+          'Mobile number must be exactly 11 digits.',
+          'মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
+        )
+      );
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
@@ -201,6 +219,24 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
         tx(
           'Please complete all required student and guardian fields.',
           'শিক্ষার্থী ও অভিভাবকের প্রয়োজনীয় সব তথ্য পূরণ করুন।'
+        )
+      );
+      return;
+    }
+    if (hasDigitsInName(stuName) || hasDigitsInName(guardianName)) {
+      setSubmitError(
+        tx(
+          'Student and guardian names cannot contain numbers.',
+          'শিক্ষার্থী ও অভিভাবকের নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'
+        )
+      );
+      return;
+    }
+    if (!isValidPhone11(guardianPhone)) {
+      setSubmitError(
+        tx(
+          'Guardian mobile number must be exactly 11 digits.',
+          'অভিভাবকের মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
         )
       );
       return;
@@ -525,10 +561,12 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                       {tx('Mobile Number', 'মোবাইল নম্বর')} *
                     </label>
                     <input
-                      type="tel"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
                       required
                       value={payerPhone}
-                      onChange={(e) => setPayerPhone(e.target.value)}
+                      onChange={(e) => setPayerPhone(sanitizePhoneInput(e.target.value))}
                       placeholder="01XXXXXXXXX"
                       className="w-full h-10 px-3 border border-slate-300 rounded-lg font-mono-num"
                     />
@@ -795,10 +833,12 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                       {tx('Guardian Mobile', 'অভিভাবকের মোবাইল নম্বর')} *
                     </label>
                     <input
-                      type="tel"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
                       required
                       value={guardianPhone}
-                      onChange={(e) => setGuardianPhone(e.target.value)}
+                      onChange={(e) => setGuardianPhone(sanitizePhoneInput(e.target.value))}
                       placeholder="01XXXXXXXXX"
                       className="w-full h-10 px-3 border border-slate-300 rounded-lg font-mono-num"
                     />

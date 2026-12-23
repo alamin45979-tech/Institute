@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  isValidPhone11,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
+import {
   BookOpen,
   CalendarClock,
   CalendarRange,
@@ -1498,6 +1503,15 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
     const handleAddContact = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!canEdit || !pbName.trim() || !pbPhone.trim()) return;
+      if (!isValidPhone11(pbPhone)) {
+        setFeedback({
+          type: 'err',
+          text: bn
+            ? 'মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
+            : 'Phone number must be exactly 11 digits.',
+        });
+        return;
+      }
       const item: SmsPhoneBookEntry = {
         id: `pb_${Date.now().toString(36)}`,
         name: pbName.trim(),
@@ -1585,7 +1599,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 type="text"
                 required
                 value={pbName}
-                onChange={(e) => setPbName(e.target.value)}
+                onChange={(e) => setPbName(sanitizeNameOnly(e.target.value))}
                 placeholder="e.g., Md. Abdul Karim"
                 className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
               />
@@ -1596,9 +1610,11 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={11}
                 required
                 value={pbPhone}
-                onChange={(e) => setPbPhone(e.target.value)}
+                onChange={(e) => setPbPhone(sanitizePhoneInput(e.target.value))}
                 placeholder="01XXXXXXXXX"
                 className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg tabular-nums"
               />

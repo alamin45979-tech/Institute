@@ -13,6 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
 import { saveFeeConfigMeta } from '../services/financeService';
 import {
   deletePublicLink,
@@ -318,6 +324,22 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
   const handleRecordTrx = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trxPayer.trim()) return;
+    if (hasDigitsInName(trxPayer)) {
+      setFeedback({
+        type: 'error',
+        text: isBn ? 'নামে কোনো সংখ্যা ব্যবহার করা যাবে না।' : 'Payer name cannot contain numbers.',
+      });
+      return;
+    }
+    if (trxPhone.trim() && !isValidPhone11(trxPhone)) {
+      setFeedback({
+        type: 'error',
+        text: isBn
+          ? 'মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
+          : 'Phone number must be exactly 11 digits.',
+      });
+      return;
+    }
     const link = links.find((l) => l.id === trxLinkId);
     const item: OpenPaymentTransactionItem = {
       id: `opt_${Date.now().toString(36)}`,
@@ -950,7 +972,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'প্রদানকারীর নাম' : 'Payer Name'}</label>
                 <input
                   value={trxPayer}
-                  onChange={(e) => setTrxPayer(e.target.value)}
+                  onChange={(e) => setTrxPayer(sanitizeNameOnly(e.target.value))}
                   placeholder="Full name"
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm"
                 />
@@ -958,8 +980,11 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               <div className="w-[calc(50%-0.375rem)] sm:w-32">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ফোন' : 'Phone'}</label>
                 <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={11}
                   value={trxPhone}
-                  onChange={(e) => setTrxPhone(e.target.value)}
+                  onChange={(e) => setTrxPhone(sanitizePhoneInput(e.target.value))}
                   placeholder="01XXXXXXXXX"
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm tabular-nums"
                 />

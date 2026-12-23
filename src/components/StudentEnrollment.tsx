@@ -7,6 +7,14 @@ import {
   isValidSixDigitStudentCode,
 } from '../services/studentService';
 import { dispatchSmsCampaign } from '../services/utilitiesService';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeDigitsOnly,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+  transliterateEnToBn,
+} from '../lib/inputValidation';
 import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
@@ -94,6 +102,21 @@ function isJuniorCommonGroupClass(className: string): boolean {
   return (
     /\b(six|seven|eight|6|7|8|vi|vii|viii)\b/i.test(n) ||
     /(?:^|\s)(ষষ্ঠ|সপ্তম|অষ্টম|৬|৭|৮)(?:\s|$)/.test(n)
+  );
+}
+
+const SENIOR_STREAM_GROUPS = ['Science', 'Business Studies', 'Humanities'];
+
+function isSeniorStreamClass(className: string): boolean {
+  const n = className
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0980-\u09ff]+/g, ' ')
+    .trim();
+  if (!n) return false;
+  return (
+    /\b(nine|ten|9|10|ix|x)\b/i.test(n) ||
+    /(?:^|\s)(নবম|দশম|৯|১০)(?:\s|$)/.test(n)
   );
 }
 
@@ -421,6 +444,8 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
         const secs = m.sections && m.sections.length > 0 ? m.sections : masterConfig.sections;
         const grps = isJuniorCommonGroupClass(m.className)
           ? [commonGroupLabel]
+          : isSeniorStreamClass(m.className)
+          ? SENIOR_STREAM_GROUPS
           : m.groups && m.groups.length > 0
           ? m.groups
           : masterConfig.groups;
@@ -447,6 +472,8 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     for (const c of classes) {
       const grps = isJuniorCommonGroupClass(c)
         ? [commonGroupLabel]
+        : isSeniorStreamClass(c)
+        ? SENIOR_STREAM_GROUPS
         : masterConfig.groups.length
         ? masterConfig.groups
         : [commonGroupLabel];
@@ -478,6 +505,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     if (!selectedCombo) return [];
     if (isJuniorCommonGroupClass(selectedCombo.className)) {
       return [{ value: commonGroupLabel, label: commonGroupLabel }];
+    }
+    if (isSeniorStreamClass(selectedCombo.className)) {
+      return SENIOR_STREAM_GROUPS.map((g) => ({ value: g, label: g }));
     }
     const list =
       selectedCombo.groups && selectedCombo.groups.length > 0
@@ -605,6 +635,53 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     return null;
   };
 
+  const validateContactAndIdentity = (drafts: DraftStudentRow[]): string | null => {
+    for (let i = 0; i < drafts.length; i += 1) {
+      const row = drafts[i];
+      const label = row.name.trim() || `Row #${i + 1}`;
+      if (hasDigitsInName(row.name)) {
+        return tx(
+          `Student Name for "${label}" cannot contain numbers.`,
+          `"${label}"-এর শিক্ষার্থীর নামে কোনো সংখ্যা ব্যবহার করা যাবে না।`
+        );
+      }
+      if (hasDigitsInName(row.fatherName)) {
+        return tx(
+          `Father's Name for "${label}" cannot contain numbers.`,
+          `"${label}"-এর পিতার নামে কোনো সংখ্যা ব্যবহার করা যাবে না।`
+        );
+      }
+      if (hasDigitsInName(row.motherName)) {
+        return tx(
+          `Mother's Name for "${label}" cannot contain numbers.`,
+          `"${label}"-এর মাতার নামে কোনো সংখ্যা ব্যবহার করা যাবে না।`
+        );
+      }
+      const roll = (row.roll || '').trim();
+      if (!/^\d+$/.test(roll)) {
+        return tx(
+          `Class Roll for "${label}" must contain digits only.`,
+          `"${label}"-এর রোলে শুধু সংখ্যা ব্যবহার করা যাবে।`
+        );
+      }
+      const nid = (row.birthRegNo || '').trim();
+      if (nid && !/^\d{17}$/.test(nid)) {
+        return tx(
+          `NID / Birth Reg. No. for "${label}" must be exactly 17 digits.`,
+          `"${label}"-এর এনআইডি / জন্ম নিবন্ধন নম্বর অবশ্যই ১৭ ডিজিটের হতে হবে।`
+        );
+      }
+      const phone = (row.guardianPhone || '').trim();
+      if (!isValidPhone11(phone)) {
+        return tx(
+          `Mobile Number for "${label}" must be exactly 11 digits.`,
+          `"${label}"-এর মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।`
+        );
+      }
+    }
+    return null;
+  };
+
   const buildRecordsFromDrafts = (
     drafts: DraftStudentRow[],
     placement: {
@@ -643,13 +720,17 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           ? d.religion
           : 'Islam';
 
+      const cleanName = d.name.trim();
       return {
         id: `stu_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         studentCode: finalCode,
         roll: d.roll.trim(),
-        name: d.name.trim(),
+        name: cleanName,
+        nameBn: transliterateEnToBn(cleanName),
         fatherName: father,
+        fatherNameBn: transliterateEnToBn(father),
         motherName: mother,
+        motherNameBn: transliterateEnToBn(mother),
         dateOfBirth: d.dateOfBirth || '',
         gender,
         religion,
@@ -717,6 +798,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     const codeError = validateCustomStudentCodes(rows, idMode === 'custom');
     if (codeError) {
       setFeedback({ type: 'error', text: codeError });
+      return;
+    }
+
+    const identityError = validateContactAndIdentity(rows);
+    if (identityError) {
+      setFeedback({ type: 'error', text: identityError });
       return;
     }
 
@@ -887,6 +974,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     const codeError = validateCustomStudentCodes(csvRows, true);
     if (codeError) {
       setFeedback({ type: 'error', text: codeError });
+      return;
+    }
+
+    const identityError = validateContactAndIdentity(csvRows);
+    if (identityError) {
+      setFeedback({ type: 'error', text: identityError });
       return;
     }
 
@@ -1413,22 +1506,31 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 </div>
 
                 {/* 2. Student Name */}
-                <div
-                  className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center my-1 border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
-                  style={{
-                    boxShadow:
-                      '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    required
-                    disabled={!canEdit}
-                    placeholder="Student Name *"
-                    value={row.name}
-                    onChange={(e) => updateRow(row.tempId, { name: e.target.value })}
-                    className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
-                  />
+                <div className="my-1">
+                  <div
+                    className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
+                    style={{
+                      boxShadow:
+                        '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      required
+                      disabled={!canEdit}
+                      placeholder="Student Name *"
+                      value={row.name}
+                      onChange={(e) =>
+                        updateRow(row.tempId, { name: sanitizeNameOnly(e.target.value) })
+                      }
+                      className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
+                    />
+                  </div>
+                  {row.name.trim() && (
+                    <div className="mt-0.5 px-1 text-[11px] text-[#0f8f7f] truncate">
+                      বাংলা: {transliterateEnToBn(row.name)}
+                    </div>
+                  )}
                 </div>
 
                 {/* 3. Class Roll */}
@@ -1446,7 +1548,9 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                     disabled={!canEdit}
                     placeholder="Class Roll *"
                     value={row.roll}
-                    onChange={(e) => updateRow(row.tempId, { roll: e.target.value })}
+                    onChange={(e) =>
+                      updateRow(row.tempId, { roll: sanitizeDigitsOnly(e.target.value) })
+                    }
                     className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
                   />
                 </div>
@@ -1465,41 +1569,59 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 />
 
                 {/* 5. Father's Name */}
-                <div
-                  className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center my-1 border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
-                  style={{
-                    boxShadow:
-                      '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    required
-                    disabled={!canEdit}
-                    placeholder="Father's Name *"
-                    value={row.fatherName}
-                    onChange={(e) => updateRow(row.tempId, { fatherName: e.target.value })}
-                    className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
-                  />
+                <div className="my-1">
+                  <div
+                    className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
+                    style={{
+                      boxShadow:
+                        '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      required
+                      disabled={!canEdit}
+                      placeholder="Father's Name *"
+                      value={row.fatherName}
+                      onChange={(e) =>
+                        updateRow(row.tempId, { fatherName: sanitizeNameOnly(e.target.value) })
+                      }
+                      className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
+                    />
+                  </div>
+                  {row.fatherName.trim() && (
+                    <div className="mt-0.5 px-1 text-[11px] text-[#0f8f7f] truncate">
+                      বাংলা: {transliterateEnToBn(row.fatherName)}
+                    </div>
+                  )}
                 </div>
 
                 {/* 6. Mother's Name */}
-                <div
-                  className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center my-1 border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
-                  style={{
-                    boxShadow:
-                      '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    required
-                    disabled={!canEdit}
-                    placeholder="Mother's Name *"
-                    value={row.motherName}
-                    onChange={(e) => updateRow(row.tempId, { motherName: e.target.value })}
-                    className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
-                  />
+                <div className="my-1">
+                  <div
+                    className="w-full h-[43px] rounded-[8px] px-[10.5px] flex items-center border border-[#b9ddd5] bg-white overflow-hidden focus-within:border-[#5dcbbb] focus-within:ring-2 focus-within:ring-[#5dcbbb]/20 transition-colors"
+                    style={{
+                      boxShadow:
+                        '0px 1px 2px rgba(18, 18, 23, 0.05), 0px 1px 2px rgba(18, 18, 23, 0.03)',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      required
+                      disabled={!canEdit}
+                      placeholder="Mother's Name *"
+                      value={row.motherName}
+                      onChange={(e) =>
+                        updateRow(row.tempId, { motherName: sanitizeNameOnly(e.target.value) })
+                      }
+                      className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
+                    />
+                  </div>
+                  {row.motherName.trim() && (
+                    <div className="mt-0.5 px-1 text-[11px] text-[#0f8f7f] truncate">
+                      বাংলা: {transliterateEnToBn(row.motherName)}
+                    </div>
+                  )}
                 </div>
 
                 {/* 7. Religion */}
@@ -1528,10 +1650,15 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                   <input
                     type="text"
                     inputMode="numeric"
+                    maxLength={17}
                     disabled={!canEdit}
                     placeholder="NID / Birth Reg. No. (optional)"
                     value={row.birthRegNo}
-                    onChange={(e) => updateRow(row.tempId, { birthRegNo: e.target.value })}
+                    onChange={(e) =>
+                      updateRow(row.tempId, {
+                        birthRegNo: e.target.value.replace(/\D/g, '').slice(0, 17),
+                      })
+                    }
                     className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
                   />
                 </div>
@@ -1547,11 +1674,16 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                   <input
                     type="text"
                     inputMode="numeric"
+                    maxLength={11}
                     required
                     disabled={!canEdit}
                     placeholder="Guardian Mobile *"
                     value={row.guardianPhone}
-                    onChange={(e) => updateRow(row.tempId, { guardianPhone: e.target.value })}
+                    onChange={(e) =>
+                      updateRow(row.tempId, {
+                        guardianPhone: e.target.value.replace(/\D/g, '').slice(0, 11),
+                      })
+                    }
                     className="flex-1 w-full h-full bg-transparent text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none min-w-0"
                   />
                 </div>

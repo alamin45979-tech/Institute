@@ -14,6 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+} from '../lib/inputValidation';
 import { compressImageFileToDataUrl } from '../lib/imageUtils';
 import { saveHrAssignments, saveHrDirectory } from '../services/hrService';
 import { syncInstitutePrincipalFromHr } from '../services/portalService';
@@ -245,6 +251,23 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
     if (!canEdit) return;
     if (!formState.name.trim() || !formState.employeeCode.trim()) {
       setFeedback({ type: 'error', text: 'Employee ID and Full Name are required.' });
+      return;
+    }
+    if (hasDigitsInName(formState.name)) {
+      setFeedback({
+        type: 'error',
+        text: tx('Full Name cannot contain numbers.', 'নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'),
+      });
+      return;
+    }
+    if (formState.phone.trim() && !isValidPhone11(formState.phone)) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Phone Number must be exactly 11 digits.',
+          'মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
+        ),
+      });
       return;
     }
 
@@ -1360,7 +1383,9 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                     type="text"
                     required
                     value={formState.name}
-                    onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                    onChange={(e) =>
+                      setFormState({ ...formState, name: sanitizeNameOnly(e.target.value) })
+                    }
                     placeholder="e.g., Maulana Abdur Rahim / Prof. Kamal Uddin"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
@@ -1426,8 +1451,12 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                   <label className="block font-semibold text-slate-700 mb-1">Phone Number</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={11}
                     value={formState.phone}
-                    onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
+                    onChange={(e) =>
+                      setFormState({ ...formState, phone: sanitizePhoneInput(e.target.value) })
+                    }
                     placeholder="01XXXXXXXXX"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono-num"
                   />

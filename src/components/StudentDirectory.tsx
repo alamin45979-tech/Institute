@@ -15,6 +15,14 @@ import {
   updateOrMoveStudent,
 } from '../services/studentService';
 import { useLanguage } from '../lib/i18n';
+import {
+  hasDigitsInName,
+  isValidPhone11,
+  sanitizeDigitsOnly,
+  sanitizeNameOnly,
+  sanitizePhoneInput,
+  transliterateEnToBn,
+} from '../lib/inputValidation';
 import type {
   AcademicMasterPayload,
   Institute,
@@ -216,15 +224,59 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
       }
     }
 
+    const cleanPhone = editForm.guardianPhone.trim();
+    if (!isValidPhone11(cleanPhone)) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Mobile Number must be exactly 11 digits.',
+          'মোবাইল নাম্বার অবশ্যই ১১ ডিজিটের হতে হবে।'
+        ),
+      });
+      return;
+    }
+
+    if (editForm.roll.trim() && !/^\d+$/.test(editForm.roll.trim())) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Class Roll must contain digits only.',
+          'রোলে শুধু সংখ্যা ব্যবহার করা যাবে।'
+        ),
+      });
+      return;
+    }
+
+    if (
+      hasDigitsInName(editForm.name) ||
+      hasDigitsInName(editForm.fatherName || '') ||
+      hasDigitsInName(editForm.motherName || '')
+    ) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'Student, Father, and Mother names cannot contain numbers.',
+          'শিক্ষার্থী, পিতা বা মাতার নামে কোনো সংখ্যা ব্যবহার করা যাবে না।'
+        ),
+      });
+      return;
+    }
+
+    const normalizedName = editForm.name.trim();
     const normalizedFather = (editForm.fatherName || '').trim();
     const normalizedMother = (editForm.motherName || '').trim();
     const normalizedEditForm: StudentRecord = {
       ...editForm,
       studentCode: cleanCode,
+      roll: editForm.roll.trim(),
+      name: normalizedName,
+      nameBn: transliterateEnToBn(normalizedName),
       fatherName: normalizedFather,
+      fatherNameBn: transliterateEnToBn(normalizedFather),
       motherName: normalizedMother,
+      motherNameBn: transliterateEnToBn(normalizedMother),
       guardianName: normalizedFather || normalizedMother || editForm.guardianName,
-      guardianPhone: editForm.guardianPhone.trim(),
+      guardianPhone: cleanPhone,
       presentAddress: (editForm.presentAddress || '').trim(),
     };
 
@@ -985,8 +1037,11 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     value={editForm.roll}
-                    onChange={(e) => setEditForm({ ...editForm, roll: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, roll: sanitizeDigitsOnly(e.target.value) })
+                    }
                     placeholder={tx('Enter roll', 'রোল লিখুন')}
                     className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
                   />
@@ -999,9 +1054,21 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     type="text"
                     required
                     value={editForm.name}
-                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                    onChange={(e) => {
+                      const clean = sanitizeNameOnly(e.target.value);
+                      setEditForm({
+                        ...editForm,
+                        name: clean,
+                        nameBn: transliterateEnToBn(clean),
+                      });
+                    }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                   />
+                  {editForm.name.trim() && (
+                    <div className="mt-1 text-[11px] text-emerald-700">
+                      বাংলা: {transliterateEnToBn(editForm.name)}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1010,9 +1077,21 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   <input
                     type="text"
                     value={editForm.fatherName || ''}
-                    onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value })}
+                    onChange={(e) => {
+                      const clean = sanitizeNameOnly(e.target.value);
+                      setEditForm({
+                        ...editForm,
+                        fatherName: clean,
+                        fatherNameBn: transliterateEnToBn(clean),
+                      });
+                    }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                   />
+                  {(editForm.fatherName || '').trim() && (
+                    <div className="mt-1 text-[11px] text-emerald-700">
+                      বাংলা: {transliterateEnToBn(editForm.fatherName || '')}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1021,9 +1100,21 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   <input
                     type="text"
                     value={editForm.motherName || ''}
-                    onChange={(e) => setEditForm({ ...editForm, motherName: e.target.value })}
+                    onChange={(e) => {
+                      const clean = sanitizeNameOnly(e.target.value);
+                      setEditForm({
+                        ...editForm,
+                        motherName: clean,
+                        motherNameBn: transliterateEnToBn(clean),
+                      });
+                    }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                   />
+                  {(editForm.motherName || '').trim() && (
+                    <div className="mt-1 text-[11px] text-emerald-700">
+                      বাংলা: {transliterateEnToBn(editForm.motherName || '')}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1082,9 +1173,15 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                   </label>
                   <input
                     type="text"
-                    inputMode="tel"
+                    inputMode="numeric"
+                    maxLength={11}
                     value={editForm.guardianPhone}
-                    onChange={(e) => setEditForm({ ...editForm, guardianPhone: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        guardianPhone: sanitizePhoneInput(e.target.value),
+                      })
+                    }
                     className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
                   />
                 </div>
