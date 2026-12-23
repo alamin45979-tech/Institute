@@ -457,6 +457,64 @@ export async function bulkUpdateStudents(
   return { allStudents: nextAll, nextStats };
 }
 
+export async function deleteStudentsBatch(
+  institute: Institute,
+  uid: string,
+  studentIds: string[]
+): Promise<{ allStudents: StudentRecord[]; nextStats: InstituteStats; deletedCount: number }> {
+  const deleteSet = new Set(studentIds.filter(Boolean));
+  if (deleteSet.size === 0) {
+    const { students } = await loadAllStudents(institute.id);
+    return { allStudents: students, nextStats: institute.stats, deletedCount: 0 };
+  }
+
+  const { students: existingAll, index } = await loadAllStudents(institute.id);
+  const touchedRegIds = new Set<string>();
+  const regMetaMap = new Map<string, { academicYear: string; department: string; className: string }>();
+
+  let deletedCount = 0;
+  const nextAll: StudentRecord[] = [];
+  for (const s of existingAll) {
+    if (deleteSet.has(s.id)) {
+      deletedCount += 1;
+      const regId = makeRegistryId(s.academicYear, s.department, s.className);
+      touchedRegIds.add(regId);
+      regMetaMap.set(regId, {
+        academicYear: s.academicYear,
+        department: s.department,
+        className: s.className,
+      });
+    } else {
+      nextAll.push(s);
+    }
+  }
+
+  if (deletedCount === 0) {
+    return { allStudents: existingAll, nextStats: institute.stats, deletedCount: 0 };
+  }
+
+  let nextMetas = [...index.registries];
+  for (const regId of touchedRegIds) {
+    const meta = regMetaMap.get(regId)!;
+    const list = nextAll.filter(
+      (s) => makeRegistryId(s.academicYear, s.department, s.className) === regId
+    );
+    const savedMeta = await saveRegistryDoc(institute.id, uid, meta, list);
+    const pos = nextMetas.findIndex((m) => m.registryId === regId);
+    if (list.length === 0) {
+      if (pos >= 0) nextMetas = nextMetas.filter((m) => m.registryId !== regId);
+    } else if (pos >= 0) {
+      nextMetas[pos] = savedMeta;
+    } else {
+      nextMetas.push(savedMeta);
+    }
+  }
+
+  await saveAcademicConfig(institute.id, 'studentIndex', uid, { ...index, registries: nextMetas });
+  const nextStats = await syncInstituteStats(institute.id, nextAll, institute.stats);
+  return { allStudents: nextAll, nextStats, deletedCount };
+}
+
 export async function promoteStudentsWithHistory(
   institute: Institute,
   uid: string,

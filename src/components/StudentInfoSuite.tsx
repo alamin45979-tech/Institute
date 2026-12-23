@@ -12,15 +12,18 @@ import {
   Save,
   Search,
   Sparkles,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
   UserX,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { getExamResult, makeResultId } from '../services/examService';
 import {
   bulkUpdateStudents,
+  deleteStudentsBatch,
   getStudentIndexMeta,
   isValidSixDigitStudentCode,
   promoteStudentsWithHistory,
@@ -130,6 +133,8 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
 
   // Status bulk note
   const [bulkStatusNote, setBulkStatusNote] = useState('');
+  const [deleteConfirmIds, setDeleteConfirmIds] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Promotion target state
   const [tYear, setTYear] = useState<string>(defaultYear);
@@ -439,6 +444,49 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
       });
       return next;
     });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!canEdit || !deleteConfirmIds || deleteConfirmIds.length === 0) return;
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      const { allStudents, nextStats, deletedCount } = await deleteStudentsBatch(
+        institute,
+        currentUid,
+        deleteConfirmIds
+      );
+      onStudentsUpdated(allStudents, nextStats);
+      const removedSet = new Set(deleteConfirmIds);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        removedSet.forEach((id) => next.delete(id));
+        return next;
+      });
+      setDrafts((prev) => {
+        const next = { ...prev };
+        removedSet.forEach((id) => delete next[id]);
+        return next;
+      });
+      setDeleteConfirmIds(null);
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Permanently deleted ${deletedCount.toLocaleString('en-US')} student(s).`,
+          `${deletedCount.toLocaleString('en-US')} জন শিক্ষার্থীর তথ্য স্থায়ীভাবে ডিলিট করা হয়েছে।`
+        ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to delete student(s).', 'শিক্ষার্থীর তথ্য ডিলিট করা যায়নি।'),
+      });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const toggleSelectAll = (list: StudentRecord[]) => {
@@ -1347,12 +1395,21 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
             </button>
             <button
               type="button"
-              disabled={!selectedIds.size}
+              disabled={!selectedIds.size || deleting}
               onClick={() => handleBulkToggleStatus('inactive')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 rounded-lg"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-40 rounded-lg cursor-pointer"
             >
               <UserX className="w-3.5 h-3.5" />
               <span>{tx('Set Inactive', 'নিষ্ক্রিয় করুন')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!selectedIds.size || deleting}
+              onClick={() => setDeleteConfirmIds(Array.from(selectedIds))}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 rounded-lg cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{tx('Delete', 'ডিলিট করুন')}</span>
             </button>
           </div>
         </div>
@@ -1709,19 +1766,33 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                               </div>
                             </div>
                           </label>
-                          <select
-                            disabled={!canEdit}
-                            value={st}
-                            onChange={(e) => setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')}
-                            className={`px-2.5 py-1 border rounded-lg font-semibold ${
-                              st === 'active'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                : 'bg-rose-50 border-rose-200 text-rose-700'
-                            }`}
-                          >
-                            <option value="active">{tx('Active', 'সক্রিয়')}</option>
-                            <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
-                          </select>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <select
+                              disabled={!canEdit}
+                              value={st}
+                              onChange={(e) => setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')}
+                              className={`px-2 py-1 border rounded-lg font-semibold ${
+                                st === 'active'
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : 'bg-rose-50 border-rose-200 text-rose-700'
+                              }`}
+                            >
+                              <option value="active">{tx('Active', 'সক্রিয়')}</option>
+                              <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
+                            </select>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={() => setDeleteConfirmIds([s.id])}
+                                title={tx('Delete student', 'ডিলিট করুন')}
+                                aria-label={tx('Delete student', 'ডিলিট করুন')}
+                                className="inline-flex items-center justify-center p-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg disabled:opacity-40 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <input
                           type="text"
@@ -2213,21 +2284,35 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                             {s.className} ({s.section})
                           </td>
                           <td className="px-3 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={st}
-                              onChange={(e) =>
-                                setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')
-                              }
-                              className={`px-2 py-1 border rounded font-semibold focus:outline-none ${
-                                st === 'active'
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                  : 'bg-rose-50 border-rose-200 text-rose-700'
-                              }`}
-                            >
-                              <option value="active">{tx('Active', 'সক্রিয়')}</option>
-                              <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
-                            </select>
+                            <div className="inline-flex items-center gap-1.5">
+                              <select
+                                disabled={!canEdit}
+                                value={st}
+                                onChange={(e) =>
+                                  setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')
+                                }
+                                className={`px-2 py-1 border rounded font-semibold focus:outline-none ${
+                                  st === 'active'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                                }`}
+                              >
+                                <option value="active">{tx('Active', 'সক্রিয়')}</option>
+                                <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
+                              </select>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  disabled={deleting}
+                                  onClick={() => setDeleteConfirmIds([s.id])}
+                                  title={tx('Delete student', 'ডিলিট করুন')}
+                                  className="inline-flex items-center gap-1 px-2 py-1 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>{tx('Delete', 'ডিলিট')}</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-1.5">
                             <input
@@ -3123,6 +3208,91 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
             </div>
           </div>
         ))}
+
+      {/* Permanent Delete Confirmation Modal */}
+      {deleteConfirmIds && deleteConfirmIds.length > 0 && (() => {
+        const previewStudents = students.filter((st) => deleteConfirmIds.includes(st.id));
+        const count = deleteConfirmIds.length;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                    <Trash2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {tx('Confirm Permanent Delete', 'স্থায়ীভাবে ডিলিট নিশ্চিত করুন')}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {tx(
+                        'This action cannot be undone.',
+                        'ডিলিট করলে এই তথ্য আর ফিরিয়ে আনা যাবে না।'
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteConfirmIds(null)}
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-rose-50/60 border border-rose-200 rounded-lg p-3 text-xs text-slate-700 space-y-1 max-h-40 overflow-y-auto">
+                <div className="font-semibold text-rose-800">
+                  {tx(
+                    `Selected ${count.toLocaleString('en-US')} student(s):`,
+                    `মোট ${count.toLocaleString('en-US')} জন শিক্ষার্থী ডিলিট করা হবে:`
+                  )}
+                </div>
+                {previewStudents.slice(0, 6).map((st) => (
+                  <div key={st.id} className="font-mono-num text-[11px] text-slate-700">
+                    • {st.name} ({tx('ID', 'আইডি')}: {st.studentCode}
+                    {st.roll ? `, ${tx('Roll', 'রোল')}: ${st.roll}` : ''})
+                  </div>
+                ))}
+                {previewStudents.length > 6 && (
+                  <div className="text-[11px] text-slate-500">
+                    {tx(
+                      `+ ${previewStudents.length - 6} more`,
+                      `+ আরও ${previewStudents.length - 6} জন`
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteConfirmIds(null)}
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                >
+                  {tx('Cancel', 'বাতিল')}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleConfirmDelete()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {deleting
+                      ? tx('Deleting...', 'ডিলিট হচ্ছে...')
+                      : tx('Delete Permanently', 'স্থায়ীভাবে ডিলিট করুন')}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
