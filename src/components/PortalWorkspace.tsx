@@ -2192,6 +2192,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               currentUid={currentUid}
               canEdit={getModulePerm('students') === 'edit'}
               masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig ?? undefined}
               examSetup={examSetup ?? undefined}
               students={students}
               onStudentsUpdated={handleStudentsUpdated}

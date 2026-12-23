@@ -340,6 +340,13 @@ export interface StudentRecord {
   dateOfBirth: string;
   admissionDate: string;
   status: 'active' | 'inactive';
+  photoUrl?: string;
+  stipendId?: string;
+  registrationNo?: string;
+  fatherNameBn?: string;
+  motherNameBn?: string;
+  studentType?: string;
+  residentialType?: string;
 }
 
 export interface StudentRegistryDoc {

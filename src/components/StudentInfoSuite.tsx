@@ -29,8 +29,10 @@ import {
   promoteStudentsWithHistory,
   revertPromotionBatch,
 } from '../services/studentService';
+import { StudentBasicInfoPage } from './StudentBasicInfoPage';
 import type {
   AcademicMasterPayload,
+  ClassMappingsPayload,
   ExamSetupPayload,
   ExamStudentTabulationRow,
   Institute,
@@ -62,6 +64,7 @@ interface StudentInfoSuiteProps {
   currentUid: string;
   canEdit: boolean;
   masterConfig: AcademicMasterPayload;
+  mappingsConfig?: ClassMappingsPayload;
   examSetup?: ExamSetupPayload;
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
@@ -102,6 +105,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   currentUid,
   canEdit,
   masterConfig,
+  mappingsConfig,
   examSetup,
   students,
   onStudentsUpdated,
@@ -1219,6 +1223,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     }
   };
 
+  if (mode === 'stu-update-basic') {
+    return (
+      <StudentBasicInfoPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header Banner */}
@@ -1422,129 +1440,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         ) : (
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="md:hidden divide-y divide-slate-200">
-              {mode === 'stu-update-basic' &&
-                filteredStudents.map((s) => (
-                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Student ID (6 Digits)', 'শিক্ষার্থীর আইডি (৬ সংখ্যা)')}</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'studentCode')}
-                          onChange={(e) =>
-                            setDraftField(
-                              s.id,
-                              'studentCode',
-                              e.target.value.replace(/\D/g, '').slice(0, 6)
-                            )
-                          }
-                          placeholder="260001"
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Roll', 'রোল')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'roll')}
-                          onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Student Name', 'শিক্ষার্থীর নাম')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'name')}
-                          onChange={(e) => setDraftField(s.id, 'name', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx("Father's Name", 'পিতার নাম')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'fatherName') || ''}
-                          onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx("Mother's Name", 'মাতার নাম')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'motherName') || ''}
-                          onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Date of Birth', 'জন্ম তারিখ')}</label>
-                        <input
-                          type="date"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'dateOfBirth') || ''}
-                          onChange={(e) => setDraftField(s.id, 'dateOfBirth', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Gender', 'জেন্ডার')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'gender') === 'Female' ? 'Female' : 'Male'}
-                          onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Religion', 'ধর্ম')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={
-                            RELIGIONS.includes(getFieldValue(s, 'religion'))
-                              ? getFieldValue(s, 'religion')
-                              : 'Islam'
-                          }
-                          onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {RELIGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mobile Number', 'মোবাইল নাম্বার')}</label>
-                        <input
-                          type="text"
-                          inputMode="tel"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'guardianPhone')}
-                          onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono-num bg-white"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Address', 'অ্যাড্রেস')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'presentAddress') || ''}
-                          onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
 
               {mode === 'stu-update-academic' &&
                 filteredStudents.map((s) => (
@@ -1809,143 +1704,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
               )}
             </div>
             <div className="hidden md:block overflow-x-auto">
-              {mode === 'stu-update-basic' && (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 min-w-[110px]">{tx('ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5 w-20">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5 min-w-[155px]">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx("Father's Name", 'পিতার নাম')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx("Mother's Name", 'মাতার নাম')}</th>
-                      <th className="px-3 py-2.5">{tx('DOB', 'জন্ম তারিখ')}</th>
-                      <th className="px-3 py-2.5">{tx('Gender', 'জেন্ডার')}</th>
-                      <th className="px-3 py-2.5">{tx('Religion', 'ধর্ম')}</th>
-                      <th className="px-3 py-2.5 min-w-[125px]">{tx('Mobile', 'মোবাইল')}</th>
-                      <th className="px-3 py-2.5 min-w-[160px]">{tx('Address', 'অ্যাড্রেস')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s) => {
-                      const isDirty = Boolean(drafts[s.id]);
-                      return (
-                        <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'studentCode')}
-                              onChange={(e) =>
-                                setDraftField(
-                                  s.id,
-                                  'studentCode',
-                                  e.target.value.replace(/\D/g, '').slice(0, 6)
-                                )
-                              }
-                              placeholder="260001"
-                              className="w-24 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'roll')}
-                              onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
-                              className="w-16 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'name')}
-                              onChange={(e) => setDraftField(s.id, 'name', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'fatherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'motherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="date"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'dateOfBirth') || ''}
-                              onChange={(e) => setDraftField(s.id, 'dateOfBirth', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'gender') === 'Female' ? 'Female' : 'Male'}
-                              onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {GENDERS.map((g) => (
-                                <option key={g} value={g}>{g}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={
-                                RELIGIONS.includes(getFieldValue(s, 'religion'))
-                                  ? getFieldValue(s, 'religion')
-                                  : 'Islam'
-                              }
-                              onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {RELIGIONS.map((r) => (
-                                <option key={r} value={r}>{r}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              inputMode="tel"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'guardianPhone')}
-                              onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'presentAddress') || ''}
-                              onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
 
               {mode === 'stu-update-academic' && (
                 <table className="w-full text-xs text-left border-collapse">
