@@ -34,6 +34,47 @@ export function makeRegistryId(academicYear: string, department: string, classNa
   return raw.slice(0, 120);
 }
 
+export function isValidSixDigitStudentCode(code: string): boolean {
+  return /^\d{6}$/.test(code.trim());
+}
+
+export function generateNextSixDigitStudentCode(
+  academicYear: string,
+  existingCodes: Iterable<string>,
+  startSeq?: number
+): string {
+  const yr = academicYear.replace(/[^0-9]/g, '').slice(-2).padStart(2, '0') || '26';
+  const used = new Set<string>();
+  let maxSeq = 0;
+
+  for (const raw of existingCodes) {
+    const code = (raw || '').trim();
+    if (!code) continue;
+    used.add(code);
+    if (/^\d{6}$/.test(code) && code.startsWith(yr)) {
+      const seq = Number.parseInt(code.slice(2), 10);
+      if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+
+  let seq = Math.max(1, startSeq ?? maxSeq + 1);
+  let candidate = `${yr}${String(seq).padStart(4, '0')}`;
+  while (seq <= 9999 && used.has(candidate)) {
+    seq += 1;
+    candidate = `${yr}${String(seq).padStart(4, '0')}`;
+  }
+
+  if (seq <= 9999 && !used.has(candidate) && candidate.length === 6) {
+    return candidate;
+  }
+
+  let fallback = 100001;
+  while (fallback <= 999999 && used.has(String(fallback))) {
+    fallback += 1;
+  }
+  return String(fallback);
+}
+
 export function makeSheetId(
   date: string,
   mode: 'daily' | 'exam',

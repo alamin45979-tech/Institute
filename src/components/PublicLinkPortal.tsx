@@ -736,13 +736,12 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                       {tx('Gender', 'লিঙ্গ')} *
                     </label>
                     <select
-                      value={stuGender}
+                      value={stuGender === 'Female' ? 'Female' : 'Male'}
                       onChange={(e) => setStuGender(e.target.value as StudentGender)}
                       className="w-full h-10 px-3 border border-slate-300 rounded-lg bg-white"
                     >
-                      <option value="Male">{tx('Male', 'ছাত্র')}</option>
-                      <option value="Female">{tx('Female', 'ছাত্রী')}</option>
-                      <option value="Other">{tx('Other', 'অন্যান্য')}</option>
+                      <option value="Male">{tx('Male', 'মেল (ছেলে)')}</option>
+                      <option value="Female">{tx('Female', 'ফিমেল (মেয়ে)')}</option>
                     </select>
                   </div>
                   <div>
@@ -750,15 +749,20 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                       {tx('Religion', 'ধর্ম')}
                     </label>
                     <select
-                      value={stuReligion}
+                      value={
+                        stuReligion === 'Hinduism' ||
+                        stuReligion === 'Christianity' ||
+                        stuReligion === 'Buddhism'
+                          ? stuReligion
+                          : 'Islam'
+                      }
                       onChange={(e) => setStuReligion(e.target.value as StudentReligion)}
                       className="w-full h-10 px-3 border border-slate-300 rounded-lg bg-white"
                     >
-                      <option value="Islam">Islam</option>
-                      <option value="Hinduism">Hinduism</option>
-                      <option value="Christianity">Christianity</option>
-                      <option value="Buddhism">Buddhism</option>
-                      <option value="Other">Other</option>
+                      <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
+                      <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
+                      <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
+                      <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
                     </select>
                   </div>
                   <div>

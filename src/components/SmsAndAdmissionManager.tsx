@@ -555,9 +555,9 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
         shift: String(sub.payload.shift || masterConfig.shifts[0] || 'Day'),
         group: String(sub.payload.group || masterConfig.groups[0] || 'Common'),
         studentName: String(sub.payload.studentName || 'Applicant'),
-        gender: (genderVal === 'Female' || genderVal === 'Other' ? genderVal : 'Male') as StudentGender,
+        gender: (genderVal === 'Female' ? 'Female' : 'Male') as StudentGender,
         religion: (
-          ['Islam', 'Hinduism', 'Christianity', 'Buddhism', 'Other'].includes(religionVal)
+          ['Islam', 'Hinduism', 'Christianity', 'Buddhism'].includes(religionVal)
             ? religionVal
             : 'Islam'
         ) as StudentReligion,
@@ -1599,19 +1599,24 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Gender</label>
               <select
-                value={appGender}
+                value={appGender === 'Female' ? 'Female' : 'Male'}
                 onChange={(e) => setAppGender(e.target.value as StudentGender)}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
               >
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
-                <option value="Other">Other</option>
               </select>
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Religion</label>
               <select
-                value={appReligion}
+                value={
+                  appReligion === 'Hinduism' ||
+                  appReligion === 'Christianity' ||
+                  appReligion === 'Buddhism'
+                    ? appReligion
+                    : 'Islam'
+                }
                 onChange={(e) => setAppReligion(e.target.value as StudentReligion)}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
               >
@@ -1619,7 +1624,6 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 <option value="Hinduism">Hinduism</option>
                 <option value="Christianity">Christianity</option>
                 <option value="Buddhism">Buddhism</option>
-                <option value="Other">Other</option>
               </select>
             </div>
 

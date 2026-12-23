@@ -22,6 +22,7 @@ import { getExamResult, makeResultId } from '../services/examService';
 import {
   bulkUpdateStudents,
   getStudentIndexMeta,
+  isValidSixDigitStudentCode,
   promoteStudentsWithHistory,
   revertPromotionBatch,
 } from '../services/studentService';
@@ -64,10 +65,9 @@ interface StudentInfoSuiteProps {
   onGoEnroll: () => void;
 }
 
-const GENDERS: StudentGender[] = ['Male', 'Female', 'Other'];
-const RELIGIONS: StudentReligion[] = ['Islam', 'Hinduism', 'Christianity', 'Buddhism', 'Other'];
+const GENDERS: StudentGender[] = ['Male', 'Female'];
+const RELIGIONS: StudentReligion[] = ['Islam', 'Hinduism', 'Christianity', 'Buddhism'];
 const CATEGORIES: StudentCategory[] = ['General', 'Scholarship', 'Special', 'Residential'];
-const BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 function csvCell(value: unknown): string {
   const s = String(value ?? '');
@@ -124,7 +124,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Student ID generator pattern
-  const [idPattern, setIdPattern] = useState<'code-seq' | 'yr-dept-roll'>('code-seq');
+  const [idPattern, setIdPattern] = useState<'six-digit' | 'custom-seq' | 'code-seq' | 'yr-dept-roll'>('six-digit');
   const [idPrefix, setIdPrefix] = useState(institute.code || 'STU');
   const [idStartSeq, setIdStartSeq] = useState('1');
 
@@ -311,10 +311,69 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
       }
     }
 
+    if (entries.some(([, patch]) => 'studentCode' in patch)) {
+      const merged = students.map((s) => (drafts[s.id] ? { ...s, ...drafts[s.id] } : s));
+      const seenCodes = new Set<string>();
+      for (const st of merged) {
+        const cleanCode = (st.studentCode || '').trim();
+        const isEdited = Boolean(drafts[st.id] && 'studentCode' in drafts[st.id]);
+        if (isEdited) {
+          if (!cleanCode) {
+            setFeedback({
+              type: 'error',
+              text: tx(
+                `Student ID cannot be empty (${st.name}).`,
+                `শিক্ষার্থীর আইডি ফাঁকা রাখা যাবে না (${st.name})।`
+              ),
+            });
+            return;
+          }
+          if (
+            (idPattern === 'six-digit' || idPattern === 'custom-seq') &&
+            !isValidSixDigitStudentCode(cleanCode)
+          ) {
+            setFeedback({
+              type: 'error',
+              text: tx(
+                `Student ID "${cleanCode}" for ${st.name} must be exactly 6 digits (e.g. 260001).`,
+                `${st.name}-এর আইডি "${cleanCode}" অবশ্যই ৬ সংখ্যার হতে হবে (যেমন: 260001)।`
+              ),
+            });
+            return;
+          }
+        }
+        if (!cleanCode) continue;
+        if (seenCodes.has(cleanCode)) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Duplicate Student ID "${cleanCode}" found (${st.name}). Every student must have a unique ID.`,
+              `ডুপ্লিকেট শিক্ষার্থী আইডি "${cleanCode}" পাওয়া গেছে (${st.name})। প্রতিটি শিক্ষার্থীর আইডি আলাদা হতে হবে।`
+            ),
+          });
+          return;
+        }
+        seenCodes.add(cleanCode);
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
-      const updates = entries.map(([id, patch]) => ({ id, patch }));
+      const byId = new Map(students.map((s) => [s.id, s]));
+      const updates = entries.map(([id, patch]) => {
+        const nextPatch: Partial<StudentRecord> = { ...patch };
+        if ('studentCode' in nextPatch && typeof nextPatch.studentCode === 'string') {
+          nextPatch.studentCode = nextPatch.studentCode.trim();
+        }
+        if (('fatherName' in nextPatch || 'motherName' in nextPatch) && !('guardianName' in nextPatch)) {
+          const prev = byId.get(id);
+          const f = (nextPatch.fatherName ?? prev?.fatherName ?? '').trim();
+          const m = (nextPatch.motherName ?? prev?.motherName ?? '').trim();
+          if (f || m) nextPatch.guardianName = f || m;
+        }
+        return { id, patch: nextPatch };
+      });
       const { allStudents, nextStats } = await bulkUpdateStudents(institute, currentUid, updates);
       onStudentsUpdated(allStudents, nextStats);
       setDrafts({});
@@ -341,12 +400,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     const cleanPrefix = (idPrefix.trim() || institute.code || 'STU').toUpperCase();
     const nextDrafts: Record<string, Partial<StudentRecord>> = { ...drafts };
     filteredStudents.forEach((s, idx) => {
-      const yr = (s.academicYear || defaultYear).replace(/[^0-9]/g, '').slice(-2) || '26';
+      const yr = (s.academicYear || defaultYear).replace(/[^0-9]/g, '').slice(-2).padStart(2, '0') || '26';
       const deptCode = s.department.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'GEN';
-      const generated =
-        idPattern === 'code-seq'
-          ? `${cleanPrefix}-${yr}${String(startNum + idx).padStart(4, '0')}`
-          : `${yr}-${deptCode}-${String(s.roll || idx + 1).padStart(3, '0')}`;
+      let generated: string;
+      if (idPattern === 'six-digit') {
+        const seq = Math.min(9999, startNum + idx);
+        generated = `${yr}${String(seq).padStart(4, '0')}`;
+      } else if (idPattern === 'custom-seq') {
+        const num = Math.min(999999, startNum + idx);
+        generated = String(num).padStart(6, '0');
+      } else if (idPattern === 'code-seq') {
+        generated = `${cleanPrefix}-${yr}${String(startNum + idx).padStart(4, '0')}`;
+      } else {
+        generated = `${yr}-${deptCode}-${String(s.roll || idx + 1).padStart(3, '0')}`;
+      }
       nextDrafts[s.id] = { ...(nextDrafts[s.id] || {}), studentCode: generated };
     });
     setDrafts(nextDrafts);
@@ -1082,19 +1149,22 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     } else if (mode === 'stu-rep-list') {
       downloadCsv(
         `student-list-${fYear}.csv`,
-        ['Roll', 'Student ID', 'Name', 'Gender', 'Religion', 'Class', 'Section', 'Shift', 'Group', 'Guardian', 'Phone', 'Status'],
+        ['Student ID', 'Roll', 'Name', "Father's Name", "Mother's Name", 'DOB', 'Gender', 'Religion', 'Mobile', 'Address', 'Class', 'Section', 'Shift', 'Group', 'Status'],
         filteredStudents.map((s) => [
-          s.roll,
           s.studentCode,
+          s.roll,
           s.name,
+          s.fatherName || '',
+          s.motherName || '',
+          s.dateOfBirth || '',
           s.gender,
           s.religion,
+          s.guardianPhone,
+          s.presentAddress || '',
           s.className,
           s.section,
           s.shift,
           s.group,
-          s.guardianName,
-          s.guardianPhone,
           s.status,
         ])
       );
@@ -1194,39 +1264,52 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
             </label>
             <select
               value={idPattern}
-              onChange={(e) => setIdPattern(e.target.value as 'code-seq' | 'yr-dept-roll')}
+              onChange={(e) => {
+                const next = e.target.value as 'six-digit' | 'custom-seq' | 'code-seq' | 'yr-dept-roll';
+                setIdPattern(next);
+                if (next === 'custom-seq' && (Number.parseInt(idStartSeq, 10) || 1) < 100000) {
+                  setIdStartSeq('100001');
+                } else if (next === 'six-digit' && (Number.parseInt(idStartSeq, 10) || 1) > 9999) {
+                  setIdStartSeq('1');
+                }
+              }}
               className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:border-[#2563eb] focus:outline-none"
             >
-              <option value="code-seq">{tx('PREFIX-YY0001 (Sequential)', 'PREFIX-YY0001 (ক্রমিক)')}</option>
+              <option value="six-digit">{tx('YY0001 (6-Digit Numeric)', 'YY0001 (৬ সংখ্যার আইডি)')}</option>
+              <option value="custom-seq">{tx('Custom 6-Digit Sequence', 'কাস্টম ৬ সংখ্যার ক্রমিক')}</option>
+              <option value="code-seq">{tx('PREFIX-YY0001 (Legacy)', 'PREFIX-YY0001 (পূর্বের ফরম্যাট)')}</option>
               <option value="yr-dept-roll">{tx('YY-DEPT-ROLL', 'YY-DEPT-ROLL')}</option>
             </select>
           </div>
           {idPattern === 'code-seq' && (
-            <>
-              <div>
-                <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
-                  {tx('Prefix', 'প্রিফিক্স')}
-                </label>
-                <input
-                  type="text"
-                  value={idPrefix}
-                  onChange={(e) => setIdPrefix(e.target.value)}
-                  className="w-28 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:border-[#2563eb] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
-                  {tx('Start From', 'শুরুর নম্বর')}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={idStartSeq}
-                  onChange={(e) => setIdStartSeq(e.target.value)}
-                  className="w-24 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg tabular-nums focus:border-[#2563eb] focus:outline-none"
-                />
-              </div>
-            </>
+            <div>
+              <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
+                {tx('Prefix', 'প্রিফিক্স')}
+              </label>
+              <input
+                type="text"
+                value={idPrefix}
+                onChange={(e) => setIdPrefix(e.target.value)}
+                className="w-28 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:border-[#2563eb] focus:outline-none"
+              />
+            </div>
+          )}
+          {(idPattern === 'six-digit' || idPattern === 'custom-seq' || idPattern === 'code-seq') && (
+            <div>
+              <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
+                {idPattern === 'custom-seq'
+                  ? tx('Start 6-Digit ID', 'শুরুর ৬ সংখ্যার আইডি')
+                  : tx('Start From', 'শুরুর নম্বর')}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={idPattern === 'custom-seq' ? 999999 : 9999}
+                value={idStartSeq}
+                onChange={(e) => setIdStartSeq(e.target.value)}
+                className="w-28 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg tabular-nums focus:border-[#2563eb] focus:outline-none"
+              />
+            </div>
           )}
           <button
             type="button"
@@ -1285,12 +1368,37 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
               {mode === 'stu-update-basic' &&
                 filteredStudents.map((s) => (
                   <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                    <div className="flex items-center justify-between gap-2 font-semibold text-slate-800">
-                      <span>{tx('Roll', 'রোল')} {s.roll}</span>
-                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
-                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Student ID (6 Digits)', 'শিক্ষার্থীর আইডি (৬ সংখ্যা)')}</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'studentCode')}
+                          onChange={(e) =>
+                            setDraftField(
+                              s.id,
+                              'studentCode',
+                              e.target.value.replace(/\D/g, '').slice(0, 6)
+                            )
+                          }
+                          placeholder="260001"
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Roll', 'রোল')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'roll')}
+                          onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
+                        />
+                      </div>
+                      <div className="col-span-2">
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Student Name', 'শিক্ষার্থীর নাম')}</label>
                         <input
                           type="text"
@@ -1301,21 +1409,40 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Name (Bangla)', 'নাম (বাংলা)')}</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx("Father's Name", 'পিতার নাম')}</label>
                         <input
                           type="text"
                           disabled={!canEdit}
-                          value={getFieldValue(s, 'nameBn') || ''}
-                          onChange={(e) => setDraftField(s.id, 'nameBn', e.target.value)}
-                          placeholder="বাংলা নাম"
+                          value={getFieldValue(s, 'fatherName') || ''}
+                          onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)}
                           className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Gender', 'লিঙ্গ')}</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx("Mother's Name", 'মাতার নাম')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'motherName') || ''}
+                          onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Date of Birth', 'জন্ম তারিখ')}</label>
+                        <input
+                          type="date"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'dateOfBirth') || ''}
+                          onChange={(e) => setDraftField(s.id, 'dateOfBirth', e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Gender', 'জেন্ডার')}</label>
                         <select
                           disabled={!canEdit}
-                          value={getFieldValue(s, 'gender')}
+                          value={getFieldValue(s, 'gender') === 'Female' ? 'Female' : 'Male'}
                           onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
                           className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
                         >
@@ -1326,7 +1453,11 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                         <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Religion', 'ধর্ম')}</label>
                         <select
                           disabled={!canEdit}
-                          value={getFieldValue(s, 'religion')}
+                          value={
+                            RELIGIONS.includes(getFieldValue(s, 'religion'))
+                              ? getFieldValue(s, 'religion')
+                              : 'Islam'
+                          }
                           onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
                           className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
                         >
@@ -1334,44 +1465,24 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Blood', 'রক্ত')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'bloodGroup') || ''}
-                          onChange={(e) => setDraftField(s.id, 'bloodGroup', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {BLOOD_GROUPS.map((bg) => <option key={bg || 'none'} value={bg}>{bg || '-'}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('DOB', 'জন্ম তারিখ')}</label>
-                        <input
-                          type="date"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'dateOfBirth') || ''}
-                          onChange={(e) => setDraftField(s.id, 'dateOfBirth', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Guardian', 'অভিভাবক')}</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mobile Number', 'মোবাইল নাম্বার')}</label>
                         <input
                           type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'guardianName')}
-                          onChange={(e) => setDraftField(s.id, 'guardianName', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Phone', 'মোবাইল')}</label>
-                        <input
-                          type="text"
+                          inputMode="tel"
                           disabled={!canEdit}
                           value={getFieldValue(s, 'guardianPhone')}
                           onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
                           className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono-num bg-white"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Address', 'অ্যাড্রেস')}</label>
+                        <input
+                          type="text"
+                          disabled={!canEdit}
+                          value={getFieldValue(s, 'presentAddress') || ''}
+                          onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
                         />
                       </div>
                     </div>
@@ -1502,9 +1613,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                     </div>
                     <input
                       type="text"
+                      inputMode={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 'numeric' : 'text'}
+                      maxLength={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 6 : 24}
                       disabled={!canEdit}
                       value={getFieldValue(s, 'studentCode')}
-                      onChange={(e) => setDraftField(s.id, 'studentCode', e.target.value)}
+                      onChange={(e) =>
+                        setDraftField(
+                          s.id,
+                          'studentCode',
+                          idPattern === 'six-digit' || idPattern === 'custom-seq'
+                            ? e.target.value.replace(/\D/g, '').slice(0, 6)
+                            : e.target.value
+                        )
+                      }
+                      placeholder="260001"
                       className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono-num"
                     />
                   </div>
@@ -1620,16 +1742,16 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                     <tr>
-                      <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5 min-w-[160px]">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="px-3 py-2.5 min-w-[150px]">{tx('Name (Bangla)', 'নাম (বাংলা)')}</th>
-                      <th className="px-3 py-2.5">{tx('Gender', 'লিঙ্গ')}</th>
-                      <th className="px-3 py-2.5">{tx('Religion', 'ধর্ম')}</th>
-                      <th className="px-3 py-2.5">{tx('Blood', 'রক্ত')}</th>
+                      <th className="px-3 py-2.5 min-w-[110px]">{tx('ID', 'আইডি')}</th>
+                      <th className="px-3 py-2.5 w-20">{tx('Roll', 'রোল')}</th>
+                      <th className="px-3 py-2.5 min-w-[155px]">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                      <th className="px-3 py-2.5 min-w-[140px]">{tx("Father's Name", 'পিতার নাম')}</th>
+                      <th className="px-3 py-2.5 min-w-[140px]">{tx("Mother's Name", 'মাতার নাম')}</th>
                       <th className="px-3 py-2.5">{tx('DOB', 'জন্ম তারিখ')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Guardian', 'অভিভাবক')}</th>
-                      <th className="px-3 py-2.5 min-w-[125px]">{tx('Phone', 'মোবাইল')}</th>
+                      <th className="px-3 py-2.5">{tx('Gender', 'জেন্ডার')}</th>
+                      <th className="px-3 py-2.5">{tx('Religion', 'ধর্ম')}</th>
+                      <th className="px-3 py-2.5 min-w-[125px]">{tx('Mobile', 'মোবাইল')}</th>
+                      <th className="px-3 py-2.5 min-w-[160px]">{tx('Address', 'অ্যাড্রেস')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1637,8 +1759,33 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                       const isDirty = Boolean(drafts[s.id]);
                       return (
                         <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-3 py-2 font-mono-num text-slate-500 whitespace-nowrap">{s.studentCode}</td>
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              disabled={!canEdit}
+                              value={getFieldValue(s, 'studentCode')}
+                              onChange={(e) =>
+                                setDraftField(
+                                  s.id,
+                                  'studentCode',
+                                  e.target.value.replace(/\D/g, '').slice(0, 6)
+                                )
+                              }
+                              placeholder="260001"
+                              className="w-24 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="text"
+                              disabled={!canEdit}
+                              value={getFieldValue(s, 'roll')}
+                              onChange={(e) => setDraftField(s.id, 'roll', e.target.value)}
+                              className="w-16 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
+                            />
+                          </td>
                           <td className="px-2 py-1.5">
                             <input
                               type="text"
@@ -1652,47 +1799,19 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                             <input
                               type="text"
                               disabled={!canEdit}
-                              value={getFieldValue(s, 'nameBn') || ''}
-                              onChange={(e) => setDraftField(s.id, 'nameBn', e.target.value)}
-                              placeholder="বাংলা নাম"
+                              value={getFieldValue(s, 'fatherName') || ''}
+                              onChange={(e) => setDraftField(s.id, 'fatherName', e.target.value)}
                               className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
-                            <select
+                            <input
+                              type="text"
                               disabled={!canEdit}
-                              value={getFieldValue(s, 'gender')}
-                              onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {GENDERS.map((g) => (
-                                <option key={g} value={g}>{g}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'religion')}
-                              onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {RELIGIONS.map((r) => (
-                                <option key={r} value={r}>{r}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'bloodGroup') || ''}
-                              onChange={(e) => setDraftField(s.id, 'bloodGroup', e.target.value)}
-                              className="px-1.5 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {BLOOD_GROUPS.map((bg) => (
-                                <option key={bg || 'none'} value={bg}>{bg || '-'}</option>
-                              ))}
-                            </select>
+                              value={getFieldValue(s, 'motherName') || ''}
+                              onChange={(e) => setDraftField(s.id, 'motherName', e.target.value)}
+                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
+                            />
                           </td>
                           <td className="px-2 py-1.5">
                             <input
@@ -1704,21 +1823,50 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                             />
                           </td>
                           <td className="px-2 py-1.5">
+                            <select
+                              disabled={!canEdit}
+                              value={getFieldValue(s, 'gender') === 'Female' ? 'Female' : 'Male'}
+                              onChange={(e) => setDraftField(s.id, 'gender', e.target.value as StudentGender)}
+                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
+                            >
+                              {GENDERS.map((g) => (
+                                <option key={g} value={g}>{g}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <select
+                              disabled={!canEdit}
+                              value={
+                                RELIGIONS.includes(getFieldValue(s, 'religion'))
+                                  ? getFieldValue(s, 'religion')
+                                  : 'Islam'
+                              }
+                              onChange={(e) => setDraftField(s.id, 'religion', e.target.value as StudentReligion)}
+                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
+                            >
+                              {RELIGIONS.map((r) => (
+                                <option key={r} value={r}>{r}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5">
                             <input
                               type="text"
+                              inputMode="tel"
                               disabled={!canEdit}
-                              value={getFieldValue(s, 'guardianName')}
-                              onChange={(e) => setDraftField(s.id, 'guardianName', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
+                              value={getFieldValue(s, 'guardianPhone')}
+                              onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
+                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
                             <input
                               type="text"
                               disabled={!canEdit}
-                              value={getFieldValue(s, 'guardianPhone')}
-                              onChange={(e) => setDraftField(s.id, 'guardianPhone', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
+                              value={getFieldValue(s, 'presentAddress') || ''}
+                              onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)}
+                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>
                         </tr>
@@ -1894,9 +2042,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                           <td className="px-3 py-1.5">
                             <input
                               type="text"
+                              inputMode={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 'numeric' : 'text'}
+                              maxLength={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 6 : 24}
                               disabled={!canEdit}
                               value={getFieldValue(s, 'studentCode')}
-                              onChange={(e) => setDraftField(s.id, 'studentCode', e.target.value)}
+                              onChange={(e) =>
+                                setDraftField(
+                                  s.id,
+                                  'studentCode',
+                                  idPattern === 'six-digit' || idPattern === 'custom-seq'
+                                    ? e.target.value.replace(/\D/g, '').slice(0, 6)
+                                    : e.target.value
+                                )
+                              }
+                              placeholder="260001"
                               className="w-full max-w-[220px] px-2.5 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
                             />
                           </td>
@@ -2748,16 +2907,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                         <div>
                           <div className="font-semibold text-slate-900">{s.name}</div>
                           <div className="text-[11px] text-slate-500 font-mono-num">
-                            {tx('Roll', 'রোল')} {s.roll} · {s.studentCode} · {s.className} ({s.section})
+                            {s.studentCode} · {tx('Roll', 'রোল')} {s.roll} · {s.className} ({s.section})
                           </div>
                         </div>
                         <span className={`text-[11px] font-semibold ${s.status === 'active' ? 'text-emerald-700' : 'text-rose-700'}`}>
                           {s.status === 'active' ? tx('Active', 'সক্রিয়') : tx('Inactive', 'নিষ্ক্রিয়')}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3">
+                      <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                        {s.fatherName && <span>{tx('Father', 'পিতা')}: {s.fatherName}</span>}
+                        {s.motherName && <span>{tx('Mother', 'মাতা')}: {s.motherName}</span>}
+                        {s.dateOfBirth && <span className="font-mono-num">{s.dateOfBirth}</span>}
                         <span>{s.gender} · {s.religion}</span>
                         {s.guardianPhone && <span className="font-mono-num">{s.guardianPhone}</span>}
+                        {s.presentAddress && <span>{s.presentAddress}</span>}
                       </div>
                     </div>
                   ))}
@@ -2911,14 +3074,17 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                     <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
                       <tr>
                         <th className="px-3 py-2.5 w-10">#</th>
-                        <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
                         <th className="px-3 py-2.5">{tx('Student ID', 'আইডি')}</th>
+                        <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
                         <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
-                        <th className="px-3 py-2.5">{tx('Gender', 'লিঙ্গ')}</th>
+                        <th className="px-3 py-2.5">{tx("Father's Name", 'পিতার নাম')}</th>
+                        <th className="px-3 py-2.5">{tx("Mother's Name", 'মাতার নাম')}</th>
+                        <th className="px-3 py-2.5">{tx('DOB', 'জন্ম তারিখ')}</th>
+                        <th className="px-3 py-2.5">{tx('Gender', 'জেন্ডার')}</th>
                         <th className="px-3 py-2.5">{tx('Religion', 'ধর্ম')}</th>
+                        <th className="px-3 py-2.5">{tx('Mobile', 'মোবাইল')}</th>
+                        <th className="px-3 py-2.5">{tx('Address', 'অ্যাড্রেস')}</th>
                         <th className="px-3 py-2.5">{tx('Class / Sec', 'শ্রেণি / শাখা')}</th>
-                        <th className="px-3 py-2.5">{tx('Guardian', 'অভিভাবক')}</th>
-                        <th className="px-3 py-2.5">{tx('Phone', 'মোবাইল')}</th>
                         <th className="px-3 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
                       </tr>
                     </thead>
@@ -2926,19 +3092,19 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                       {filteredStudents.map((s, idx) => (
                         <tr key={s.id} className="hover:bg-slate-50/60">
                           <td className="px-3 py-2 text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-700 whitespace-nowrap">{s.studentCode}</td>
                           <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-3 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-3 py-2">
-                            <div className="font-semibold text-slate-900">{s.name}</div>
-                            {s.nameBn && <div className="text-[11px] text-slate-500">{s.nameBn}</div>}
-                          </td>
+                          <td className="px-3 py-2 font-semibold text-slate-900 whitespace-nowrap">{s.name}</td>
+                          <td className="px-3 py-2 text-slate-600">{s.fatherName || s.guardianName || '-'}</td>
+                          <td className="px-3 py-2 text-slate-600">{s.motherName || '-'}</td>
+                          <td className="px-3 py-2 font-mono-num text-slate-600 whitespace-nowrap">{s.dateOfBirth || '-'}</td>
                           <td className="px-3 py-2 text-slate-600">{s.gender}</td>
                           <td className="px-3 py-2 text-slate-600">{s.religion}</td>
-                          <td className="px-3 py-2 text-slate-600">
+                          <td className="px-3 py-2 font-mono-num text-slate-600 whitespace-nowrap">{s.guardianPhone || '-'}</td>
+                          <td className="px-3 py-2 text-slate-600">{s.presentAddress || '-'}</td>
+                          <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
                             {s.className} ({s.section}) · {s.shift}
                           </td>
-                          <td className="px-3 py-2 text-slate-700">{s.guardianName || '-'}</td>
-                          <td className="px-3 py-2 font-mono-num text-slate-600">{s.guardianPhone || '-'}</td>
                           <td className="px-3 py-2">
                             <span
                               className={`text-[11px] font-semibold ${

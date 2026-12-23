@@ -9,7 +9,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { promoteStudentsBatch, updateOrMoveStudent } from '../services/studentService';
+import {
+  isValidSixDigitStudentCode,
+  promoteStudentsBatch,
+  updateOrMoveStudent,
+} from '../services/studentService';
 import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
@@ -132,11 +136,11 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
 
   const handleExportCsv = () => {
     const header =
-      'StudentID,Roll,Name,Year,Department,Class,Shift,Section,Group,Gender,Religion,Guardian,Mobile,Status\n';
+      'StudentID,Roll,Name,FatherName,MotherName,DateOfBirth,Gender,Religion,Mobile,Address,Year,Department,Class,Shift,Section,Group,Status\n';
     const body = filtered
       .map(
         (s) =>
-          `"${s.studentCode}","${s.roll}","${s.name}","${s.academicYear}","${s.department}","${s.className}","${s.shift}","${s.section}","${s.group}","${s.gender}","${s.religion}","${s.guardianName}","${s.guardianPhone}","${s.status}"`
+          `"${s.studentCode}","${s.roll}","${s.name}","${s.fatherName || ''}","${s.motherName || ''}","${s.dateOfBirth || ''}","${s.gender}","${s.religion}","${s.guardianPhone}","${s.presentAddress || ''}","${s.academicYear}","${s.department}","${s.className}","${s.shift}","${s.section}","${s.group}","${s.status}"`
       )
       .join('\n');
     const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
@@ -154,27 +158,75 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
 
     if ((masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no') {
       const cleanRoll = editForm.roll.trim();
-      const collision = students.find(
-        (s) =>
-          s.id !== editTarget.id &&
-          s.academicYear === editForm.academicYear &&
-          s.department === editForm.department &&
-          s.className === editForm.className &&
-          s.shift === editForm.shift &&
-          s.section === editForm.section &&
-          s.roll.trim() === cleanRoll
-      );
-      if (collision) {
+      if (cleanRoll) {
+        const collision = students.find(
+          (s) =>
+            s.id !== editTarget.id &&
+            s.academicYear === editForm.academicYear &&
+            s.department === editForm.department &&
+            s.className === editForm.className &&
+            s.shift === editForm.shift &&
+            s.section === editForm.section &&
+            s.roll.trim() === cleanRoll
+        );
+        if (collision) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              `Roll "${cleanRoll}" is already assigned to ${collision.name} in ${editForm.className} (${editForm.section}).`,
+              `${editForm.className} (${editForm.section})-এ রোল "${cleanRoll}" ইতিমধ্যে ${collision.name}-এর জন্য ব্যবহৃত হয়েছে।`
+            ),
+          });
+          return;
+        }
+      }
+    }
+
+    const cleanCode = editForm.studentCode.trim();
+    if (!cleanCode) {
+      setFeedback({
+        type: 'error',
+        text: tx('Student ID cannot be empty.', 'শিক্ষার্থীর আইডি ফাঁকা রাখা যাবে না।'),
+      });
+      return;
+    }
+    if (cleanCode !== editTarget.studentCode.trim()) {
+      if (!isValidSixDigitStudentCode(cleanCode)) {
         setFeedback({
           type: 'error',
           text: tx(
-            `Roll "${cleanRoll}" is already assigned to ${collision.name} in ${editForm.className} (${editForm.section}).`,
-            `${editForm.className} (${editForm.section})-এ রোল "${cleanRoll}" ইতিমধ্যে ${collision.name}-এর জন্য ব্যবহৃত হয়েছে।`
+            'Student ID must be exactly 6 digits (e.g. 260001).',
+            'শিক্ষার্থীর আইডি অবশ্যই ৬ সংখ্যার হতে হবে (যেমন: 260001)।'
+          ),
+        });
+        return;
+      }
+      const idCollision = students.find(
+        (s) => s.id !== editTarget.id && s.studentCode.trim() === cleanCode
+      );
+      if (idCollision) {
+        setFeedback({
+          type: 'error',
+          text: tx(
+            `Student ID "${cleanCode}" is already assigned to ${idCollision.name}.`,
+            `শিক্ষার্থীর আইডি "${cleanCode}" ইতিমধ্যে ${idCollision.name}-এর জন্য ব্যবহৃত হয়েছে।`
           ),
         });
         return;
       }
     }
+
+    const normalizedFather = (editForm.fatherName || '').trim();
+    const normalizedMother = (editForm.motherName || '').trim();
+    const normalizedEditForm: StudentRecord = {
+      ...editForm,
+      studentCode: cleanCode,
+      fatherName: normalizedFather,
+      motherName: normalizedMother,
+      guardianName: normalizedFather || normalizedMother || editForm.guardianName,
+      guardianPhone: editForm.guardianPhone.trim(),
+      presentAddress: (editForm.presentAddress || '').trim(),
+    };
 
     setSaving(true);
     setFeedback(null);
@@ -183,14 +235,17 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
         institute,
         currentUid,
         editTarget,
-        editForm
+        normalizedEditForm
       );
       onStudentsUpdated(allStudents, nextStats);
       setEditTarget(null);
       setEditForm(null);
       setFeedback({
         type: 'success',
-        text: tx(`Updated profile for ${editForm.name}.`, `${editForm.name}-এর প্রোফাইল আপডেট হয়েছে।`),
+        text: tx(
+          `Updated profile for ${normalizedEditForm.name}.`,
+          `${normalizedEditForm.name}-এর প্রোফাইল আপডেট হয়েছে।`
+        ),
       });
     } catch (err) {
       setFeedback({
@@ -903,7 +958,39 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Student ID (6 Digits)', 'শিক্ষার্থীর আইডি (৬ সংখ্যা)')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={editForm.studentCode}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        studentCode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                      })
+                    }
+                    placeholder="260001"
+                    className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Roll', 'রোল')}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.roll}
+                    onChange={(e) => setEditForm({ ...editForm, roll: e.target.value })}
+                    placeholder={tx('Enter roll', 'রোল লিখুন')}
+                    className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     {tx('Student Name', 'শিক্ষার্থীর নাম')}
@@ -918,19 +1005,103 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {tx('Roll', 'রোল')}
+                    {tx("Father's Name", 'পিতার নাম')}
                   </label>
                   <input
                     type="text"
-                    required
-                    value={editForm.roll}
-                    onChange={(e) => setEditForm({ ...editForm, roll: e.target.value })}
+                    value={editForm.fatherName || ''}
+                    onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx("Mother's Name", 'মাতার নাম')}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.motherName || ''}
+                    onChange={(e) => setEditForm({ ...editForm, motherName: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Date of Birth', 'জন্ম তারিখ')}
+                  </label>
+                  <input
+                    type="date"
+                    value={editForm.dateOfBirth || ''}
+                    onChange={(e) => setEditForm({ ...editForm, dateOfBirth: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {tx('Gender', 'জেন্ডার')}
+                    </label>
+                    <select
+                      value={editForm.gender === 'Female' ? 'Female' : 'Male'}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, gender: e.target.value as StudentGender })
+                      }
+                      className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="Male">{tx('Male', 'মেল (ছেলে)')}</option>
+                      <option value="Female">{tx('Female', 'ফিমেল (মেয়ে)')}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {tx('Religion', 'ধর্ম')}
+                    </label>
+                    <select
+                      value={
+                        editForm.religion === 'Hinduism' ||
+                        editForm.religion === 'Christianity' ||
+                        editForm.religion === 'Buddhism'
+                          ? editForm.religion
+                          : 'Islam'
+                      }
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, religion: e.target.value as StudentReligion })
+                      }
+                      className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
+                      <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
+                      <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
+                      <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Mobile Number', 'মোবাইল নাম্বার')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="tel"
+                    value={editForm.guardianPhone}
+                    onChange={(e) => setEditForm({ ...editForm, guardianPhone: e.target.value })}
                     className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx('Address', 'অ্যাড্রেস')}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.presentAddress || ''}
+                    onChange={(e) => setEditForm({ ...editForm, presentAddress: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     {tx('Department', 'বিভাগ')}
@@ -981,40 +1152,6 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {tx('Gender', 'লিঙ্গ')}
-                  </label>
-                  <select
-                    value={editForm.gender}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, gender: e.target.value as StudentGender })
-                    }
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="Male">{tx('Male', 'ছাত্র')}</option>
-                    <option value="Female">{tx('Female', 'ছাত্রী')}</option>
-                    <option value="Other">{tx('Other', 'অন্যান্য')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {tx('Religion', 'ধর্ম')}
-                  </label>
-                  <select
-                    value={editForm.religion}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, religion: e.target.value as StudentReligion })
-                    }
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
-                    <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
-                    <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
-                    <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
-                    <option value="Other">{tx('Other', 'অন্যান্য')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     {tx('Category', 'ক্যাটাগরি')}
                   </label>
                   <select
@@ -1029,31 +1166,6 @@ export const StudentDirectory: React.FC<StudentDirectoryProps> = ({
                     <option value="Special">{tx('Special', 'বিশেষ')}</option>
                     <option value="Residential">{tx('Residential', 'আবাসিক')}</option>
                   </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {tx('Guardian Name', 'অভিভাবকের নাম')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.guardianName}
-                    onChange={(e) => setEditForm({ ...editForm, guardianName: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {tx('Guardian Phone', 'অভিভাবকের মোবাইল')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.guardianPhone}
-                    onChange={(e) => setEditForm({ ...editForm, guardianPhone: e.target.value })}
-                    className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg"
-                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">

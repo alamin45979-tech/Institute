@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Download, FileSpreadsheet, Plus, Save, Trash2, Upload, UserPlus } from 'lucide-react';
-import { enrollStudentsBatch } from '../services/studentService';
+import {
+  enrollStudentsBatch,
+  generateNextSixDigitStudentCode,
+  isValidSixDigitStudentCode,
+} from '../services/studentService';
 import { useLanguage } from '../lib/i18n';
 import type {
   AcademicMasterPayload,
@@ -28,24 +32,28 @@ interface DraftStudentRow {
   studentCode: string;
   roll: string;
   name: string;
+  fatherName: string;
+  motherName: string;
+  dateOfBirth: string;
   gender: StudentGender;
   religion: StudentReligion;
-  guardianName: string;
   guardianPhone: string;
-  dateOfBirth: string;
+  presentAddress: string;
 }
 
 function createEmptyRow(index: number): DraftStudentRow {
   return {
     tempId: `draft_${Date.now()}_${index}`,
     studentCode: '',
-    roll: String(index + 1),
+    roll: '',
     name: '',
+    fatherName: '',
+    motherName: '',
+    dateOfBirth: '',
     gender: 'Male',
     religion: 'Islam',
-    guardianName: '',
     guardianPhone: '',
-    dateOfBirth: '',
+    presentAddress: '',
   };
 }
 
@@ -75,7 +83,7 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   const [section, setSection] = useState(masterConfig.sections[0] || 'A');
   const [group, setGroup] = useState(masterConfig.groups[0] || 'Common');
   const [category, setCategory] = useState<StudentCategory>('General');
-  const [idMode, setIdMode] = useState<'auto' | 'custom'>('auto');
+  const [idMode, setIdMode] = useState<'auto' | 'custom'>('custom');
 
   const [rows, setRows] = useState<DraftStudentRow[]>([createEmptyRow(0)]);
   const [csvRows, setCsvRows] = useState<DraftStudentRow[]>([]);
@@ -85,11 +93,21 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
 
   const remainingQuota = Math.max(0, institute.studentLimit - existingStudentsCount);
 
-  const makeAutoStudentCode = (idx: number) => {
-    const yr = academicYear.replace(/[^0-9]/g, '').slice(-2) || '26';
-    const seq = String(existingStudentsCount + idx + 1).padStart(4, '0');
-    return `${institute.code}-${yr}${seq}`;
-  };
+  const existingCodes = useMemo(
+    () => students.map((s) => s.studentCode.trim()).filter(Boolean),
+    [students]
+  );
+
+  const autoPreviewCodes = useMemo(() => {
+    const used = new Set(existingCodes);
+    const list: string[] = [];
+    for (let i = 0; i < Math.max(rows.length, 1); i += 1) {
+      const code = generateNextSixDigitStudentCode(academicYear, used);
+      used.add(code);
+      list.push(code);
+    }
+    return list;
+  }, [academicYear, existingCodes, rows.length]);
 
   const updateRow = (tempId: string, patch: Partial<DraftStudentRow>) => {
     setRows((prev) => prev.map((r) => (r.tempId === tempId ? { ...r, ...patch } : r)));
@@ -104,32 +122,81 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     setRows((prev) => prev.filter((r) => r.tempId !== tempId));
   };
 
+  const validateCustomStudentCodes = (drafts: DraftStudentRow[]): string | null => {
+    const existingSet = new Set(existingCodes);
+    const batchSet = new Set<string>();
+
+    for (let i = 0; i < drafts.length; i += 1) {
+      const raw = (drafts[i].studentCode || '').trim();
+      if (!raw) continue;
+      if (idMode === 'custom' || tab === 'csv') {
+        if (!isValidSixDigitStudentCode(raw)) {
+          return tx(
+            `Student ID "${raw}" must be exactly 6 digits (e.g. 260001).`,
+            `শিক্ষার্থীর আইডি "${raw}" অবশ্যই ৬ সংখ্যার হতে হবে (যেমন: 260001)।`
+          );
+        }
+        if (existingSet.has(raw) || batchSet.has(raw)) {
+          return tx(
+            `Student ID "${raw}" is already used. Enter a unique 6-digit ID.`,
+            `শিক্ষার্থীর আইডি "${raw}" ইতিমধ্যে ব্যবহৃত হয়েছে। ভিন্ন ৬ সংখ্যার আইডি দিন।`
+          );
+        }
+        batchSet.add(raw);
+      }
+    }
+    return null;
+  };
+
   const buildRecordsFromDrafts = (drafts: DraftStudentRow[]): StudentRecord[] => {
     const today = new Date().toISOString().slice(0, 10);
-    return drafts.map((d, idx) => ({
-      id: `stu_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      studentCode:
-        idMode === 'custom' && d.studentCode.trim()
-          ? d.studentCode.trim()
-          : makeAutoStudentCode(idx),
-      roll: d.roll.trim() || String(idx + 1),
-      name: d.name.trim(),
-      gender: d.gender,
-      religion: d.religion,
-      category,
-      academicYear,
-      session,
-      department,
-      className,
-      shift,
-      section,
-      group,
-      guardianName: d.guardianName.trim(),
-      guardianPhone: d.guardianPhone.trim(),
-      dateOfBirth: d.dateOfBirth,
-      admissionDate: today,
-      status: 'active',
-    }));
+    const used = new Set(existingCodes);
+    for (const d of drafts) {
+      const raw = d.studentCode.trim();
+      if (raw && (idMode === 'custom' || tab === 'csv')) used.add(raw);
+    }
+
+    return drafts.map((d, idx) => {
+      const manual = d.studentCode.trim();
+      let finalCode: string;
+      if ((idMode === 'custom' || tab === 'csv') && manual) {
+        finalCode = manual;
+      } else {
+        finalCode = generateNextSixDigitStudentCode(academicYear, used);
+        used.add(finalCode);
+      }
+      const father = d.fatherName.trim();
+      const mother = d.motherName.trim();
+      const gender: StudentGender = d.gender === 'Female' ? 'Female' : 'Male';
+      const religion: StudentReligion =
+        d.religion === 'Hinduism' || d.religion === 'Christianity' || d.religion === 'Buddhism'
+          ? d.religion
+          : 'Islam';
+      return {
+        id: `stu_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        studentCode: finalCode,
+        roll: d.roll.trim(),
+        name: d.name.trim(),
+        fatherName: father,
+        motherName: mother,
+        dateOfBirth: d.dateOfBirth,
+        gender,
+        religion,
+        category,
+        academicYear,
+        session,
+        department,
+        className,
+        shift,
+        section,
+        group,
+        guardianName: father || mother,
+        guardianPhone: d.guardianPhone.trim(),
+        presentAddress: d.presentAddress.trim(),
+        admissionDate: today,
+        status: 'active',
+      };
+    });
   };
 
   const validateDuplicateRolls = (records: StudentRecord[]): string | null => {
@@ -145,10 +212,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
             s.section === section
         )
         .map((s) => s.roll.trim())
+        .filter(Boolean)
     );
     const batchRolls = new Set<string>();
     for (const r of records) {
       const roll = r.roll.trim();
+      if (!roll) continue;
       if (existingRolls.has(roll) || batchRolls.has(roll)) {
         return roll;
       }
@@ -169,6 +238,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
           'অন্তত একজন শিক্ষার্থীর সঠিক নাম লিখুন।'
         ),
       });
+      return;
+    }
+
+    const codeError = validateCustomStudentCodes(validDrafts);
+    if (codeError) {
+      setFeedback({ type: 'error', text: codeError });
       return;
     }
 
@@ -212,10 +287,11 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
   };
 
   const handleDownloadTemplate = () => {
-    const header = 'Roll,Name,Gender,Religion,GuardianName,GuardianPhone,StudentID,DateOfBirth\n';
+    const header =
+      'StudentID,Roll,Name,FatherName,MotherName,DateOfBirth,Gender,Religion,Mobile,Address\n';
     const sample =
-      '1,Abdullah Al Mamun,Male,Islam,Md. Rafiqul Islam,01711000111,,2012-03-14\n' +
-      '2,Nusrat Jahan,Female,Islam,Md. Kamal Uddin,01811000222,,2012-07-21\n';
+      '260001,1,Abdullah Al Mamun,Md. Rafiqul Islam,Mst. Amena Begum,2012-03-14,Male,Islam,01711000111,Dhaka\n' +
+      '260002,2,Nusrat Jahan,Md. Kamal Uddin,Mst. Nasima Akter,2012-07-21,Female,Islam,01811000222,Chattogram\n';
     const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -243,27 +319,36 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
     const parsed: DraftStudentRow[] = [];
     for (let i = 1; i < lines.length; i++) {
       const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-      const [roll, name, genderRaw, religionRaw, guardianName, guardianPhone, customId, dob] = cols;
+      const [
+        customId,
+        roll,
+        name,
+        fatherName,
+        motherName,
+        dob,
+        genderRaw,
+        religionRaw,
+        mobile,
+        address,
+      ] = cols;
       if (!name) continue;
-      const gender: StudentGender =
-        genderRaw === 'Female' || genderRaw === 'Other' ? genderRaw : 'Male';
+      const gender: StudentGender = genderRaw === 'Female' ? 'Female' : 'Male';
       const religion: StudentReligion =
-        religionRaw === 'Hinduism' ||
-        religionRaw === 'Christianity' ||
-        religionRaw === 'Buddhism' ||
-        religionRaw === 'Other'
+        religionRaw === 'Hinduism' || religionRaw === 'Christianity' || religionRaw === 'Buddhism'
           ? religionRaw
           : 'Islam';
       parsed.push({
         tempId: `csv_${i}_${Date.now()}`,
-        roll: roll || String(i),
+        studentCode: (customId || '').replace(/\D/g, '').slice(0, 6),
+        roll: roll || '',
         name,
+        fatherName: fatherName || '',
+        motherName: motherName || '',
+        dateOfBirth: dob || '',
         gender,
         religion,
-        guardianName: guardianName || '',
-        guardianPhone: guardianPhone || '',
-        studentCode: customId || '',
-        dateOfBirth: dob || '',
+        guardianPhone: mobile || '',
+        presentAddress: address || '',
       });
     }
     setCsvRows(parsed);
@@ -286,6 +371,12 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
 
   const handleImportCsv = async () => {
     if (!canEdit || csvRows.length === 0) return;
+    const codeError = validateCustomStudentCodes(csvRows);
+    if (codeError) {
+      setFeedback({ type: 'error', text: codeError });
+      return;
+    }
+
     const records = buildRecordsFromDrafts(csvRows);
     const dupRoll = validateDuplicateRolls(records);
     if (dupRoll) {
@@ -550,8 +641,8 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
               onChange={(e) => setIdMode(e.target.value as 'auto' | 'custom')}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
             >
-              <option value="auto">{tx('Auto ID', 'অটো আইডি')}</option>
-              <option value="custom">{tx('Custom ID', 'কাস্টম আইডি')}</option>
+              <option value="custom">{tx('Custom 6-Digit ID', 'কাস্টম ৬ সংখ্যার আইডি')}</option>
+              <option value="auto">{tx('Auto 6-Digit ID', 'অটো ৬ সংখ্যার আইডি')}</option>
             </select>
           </div>
         </div>
@@ -584,6 +675,47 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {idMode === 'custom'
+                        ? tx('Student ID (6 Digits)', 'শিক্ষার্থীর আইডি (৬ সংখ্যা)')
+                        : tx('Auto Student ID (6 Digits)', 'অটো শিক্ষার্থীর আইডি (৬ সংখ্যা)')}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      disabled={!canEdit || idMode === 'auto'}
+                      value={
+                        idMode === 'auto'
+                          ? autoPreviewCodes[idx] || autoPreviewCodes[0]
+                          : row.studentCode
+                      }
+                      onChange={(e) =>
+                        updateRow(row.tempId, {
+                          studentCode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                        })
+                      }
+                      placeholder={tx(
+                        `Auto: ${autoPreviewCodes[idx] || '260001'}`,
+                        `ফাঁকা রাখলে: ${autoPreviewCodes[idx] || '260001'}`
+                      )}
+                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {tx('Roll', 'রোল')}
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={row.roll}
+                      onChange={(e) => updateRow(row.tempId, { roll: e.target.value })}
+                      placeholder={tx('Enter roll', 'রোল লিখুন')}
+                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       {tx('Student Name *', 'শিক্ষার্থীর নাম *')}
                     </label>
                     <input
@@ -598,95 +730,28 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      {tx('Class Roll *', 'শ্রেণি রোল *')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      disabled={!canEdit}
-                      value={row.roll}
-                      onChange={(e) => updateRow(row.tempId, { roll: e.target.value })}
-                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      {idMode === 'custom'
-                        ? tx('Custom Student ID *', 'কাস্টম শিক্ষার্থী আইডি *')
-                        : tx('Auto Student ID', 'অটো শিক্ষার্থী আইডি')}
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEdit || idMode === 'auto'}
-                      required={idMode === 'custom'}
-                      value={idMode === 'auto' ? makeAutoStudentCode(idx) : row.studentCode}
-                      onChange={(e) => updateRow(row.tempId, { studentCode: e.target.value })}
-                      placeholder="e.g. 2026001"
-                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-500"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        {tx('Gender', 'লিঙ্গ')}
-                      </label>
-                      <select
-                        disabled={!canEdit}
-                        value={row.gender}
-                        onChange={(e) =>
-                          updateRow(row.tempId, { gender: e.target.value as StudentGender })
-                        }
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-                      >
-                        <option value="Male">{tx('Male', 'ছাত্র')}</option>
-                        <option value="Female">{tx('Female', 'ছাত্রী')}</option>
-                        <option value="Other">{tx('Other', 'অন্যান্য')}</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        {tx('Religion', 'ধর্ম')}
-                      </label>
-                      <select
-                        disabled={!canEdit}
-                        value={row.religion}
-                        onChange={(e) =>
-                          updateRow(row.tempId, { religion: e.target.value as StudentReligion })
-                        }
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-                      >
-                        <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
-                        <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
-                        <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
-                        <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
-                        <option value="Other">{tx('Other', 'অন্যান্য')}</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      {tx('Guardian Name', 'অভিভাবকের নাম')}
+                      {tx("Father's Name", 'পিতার নাম')}
                     </label>
                     <input
                       type="text"
                       disabled={!canEdit}
-                      value={row.guardianName}
-                      onChange={(e) => updateRow(row.tempId, { guardianName: e.target.value })}
-                      placeholder={tx('Father / Mother / Guardian', 'পিতা / মাতা / অভিভাবক')}
+                      value={row.fatherName}
+                      onChange={(e) => updateRow(row.tempId, { fatherName: e.target.value })}
+                      placeholder={tx("Father's full name", 'পিতার পূর্ণ নাম')}
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      {tx('Guardian Mobile', 'অভিভাবকের মোবাইল')}
+                      {tx("Mother's Name", 'মাতার নাম')}
                     </label>
                     <input
                       type="text"
                       disabled={!canEdit}
-                      value={row.guardianPhone}
-                      onChange={(e) => updateRow(row.tempId, { guardianPhone: e.target.value })}
-                      placeholder="017..."
-                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
+                      value={row.motherName}
+                      onChange={(e) => updateRow(row.tempId, { motherName: e.target.value })}
+                      placeholder={tx("Mother's full name", 'মাতার পূর্ণ নাম')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
                   <div>
@@ -698,6 +763,75 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                       disabled={!canEdit}
                       value={row.dateOfBirth}
                       onChange={(e) => updateRow(row.tempId, { dateOfBirth: e.target.value })}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {tx('Gender', 'জেন্ডার')}
+                      </label>
+                      <select
+                        disabled={!canEdit}
+                        value={row.gender === 'Female' ? 'Female' : 'Male'}
+                        onChange={(e) =>
+                          updateRow(row.tempId, { gender: e.target.value as StudentGender })
+                        }
+                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+                      >
+                        <option value="Male">{tx('Male', 'মেল (ছেলে)')}</option>
+                        <option value="Female">{tx('Female', 'ফিমেল (মেয়ে)')}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {tx('Religion', 'ধর্ম')}
+                      </label>
+                      <select
+                        disabled={!canEdit}
+                        value={
+                          row.religion === 'Hinduism' ||
+                          row.religion === 'Christianity' ||
+                          row.religion === 'Buddhism'
+                            ? row.religion
+                            : 'Islam'
+                        }
+                        onChange={(e) =>
+                          updateRow(row.tempId, { religion: e.target.value as StudentReligion })
+                        }
+                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+                      >
+                        <option value="Islam">{tx('Islam', 'ইসলাম')}</option>
+                        <option value="Hinduism">{tx('Hinduism', 'হিন্দু')}</option>
+                        <option value="Christianity">{tx('Christianity', 'খ্রিস্টান')}</option>
+                        <option value="Buddhism">{tx('Buddhism', 'বৌদ্ধ')}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {tx('Mobile Number', 'মোবাইল নাম্বার')}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="tel"
+                      disabled={!canEdit}
+                      value={row.guardianPhone}
+                      onChange={(e) => updateRow(row.tempId, { guardianPhone: e.target.value })}
+                      placeholder="017..."
+                      className="w-full px-3 py-2 text-xs font-mono-num border border-slate-300 rounded-lg disabled:bg-slate-50"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {tx('Address', 'অ্যাড্রেস')}
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={row.presentAddress}
+                      onChange={(e) => updateRow(row.tempId, { presentAddress: e.target.value })}
+                      placeholder={tx('Full address', 'শিক্ষার্থীর ঠিকানা')}
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
                   </div>
@@ -796,9 +930,13 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span className="font-mono-num">{tx('ID', 'আইডি')}: {r.studentCode || tx('Auto 6-digit', 'অটো ৬ সংখ্যা')}</span>
+                      {r.fatherName && <span>{tx('Father', 'পিতা')}: {r.fatherName}</span>}
+                      {r.motherName && <span>{tx('Mother', 'মাতা')}: {r.motherName}</span>}
+                      {r.dateOfBirth && <span className="font-mono-num">{r.dateOfBirth}</span>}
                       <span>{r.gender} · {r.religion}</span>
-                      {r.guardianName && <span>{tx('Guardian', 'অভিভাবক')}: {r.guardianName}</span>}
                       {r.guardianPhone && <span className="font-mono-num">{r.guardianPhone}</span>}
+                      {r.presentAddress && <span>{r.presentAddress}</span>}
                     </div>
                   </div>
                 ))}
@@ -807,23 +945,31 @@ export const StudentEnrollment: React.FC<StudentEnrollmentProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <th className="py-2 px-3">{tx('Student ID', 'আইডি')}</th>
                       <th className="py-2 px-3">{tx('Roll', 'রোল')}</th>
                       <th className="py-2 px-3">{tx('Name', 'নাম')}</th>
-                      <th className="py-2 px-3">{tx('Gender', 'লিঙ্গ')}</th>
+                      <th className="py-2 px-3">{tx("Father's Name", 'পিতার নাম')}</th>
+                      <th className="py-2 px-3">{tx("Mother's Name", 'মাতার নাম')}</th>
+                      <th className="py-2 px-3">{tx('DOB', 'জন্ম তারিখ')}</th>
+                      <th className="py-2 px-3">{tx('Gender', 'জেন্ডার')}</th>
                       <th className="py-2 px-3">{tx('Religion', 'ধর্ম')}</th>
-                      <th className="py-2 px-3">{tx('Guardian', 'অভিভাবক')}</th>
                       <th className="py-2 px-3">{tx('Mobile', 'মোবাইল')}</th>
+                      <th className="py-2 px-3">{tx('Address', 'অ্যাড্রেস')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {csvRows.slice(0, 25).map((r) => (
                       <tr key={r.tempId}>
+                        <td className="py-2 px-3 font-mono-num text-slate-600">{r.studentCode || tx('Auto', 'অটো')}</td>
                         <td className="py-2 px-3 font-mono-num">{r.roll}</td>
                         <td className="py-2 px-3 font-medium text-slate-900">{r.name}</td>
+                        <td className="py-2 px-3">{r.fatherName || '—'}</td>
+                        <td className="py-2 px-3">{r.motherName || '—'}</td>
+                        <td className="py-2 px-3 font-mono-num">{r.dateOfBirth || '—'}</td>
                         <td className="py-2 px-3">{r.gender}</td>
                         <td className="py-2 px-3">{r.religion}</td>
-                        <td className="py-2 px-3">{r.guardianName || '—'}</td>
                         <td className="py-2 px-3 font-mono-num">{r.guardianPhone || '—'}</td>
+                        <td className="py-2 px-3">{r.presentAddress || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
