@@ -35,6 +35,7 @@ import {
   promoteStudentsWithHistory,
   revertPromotionBatch,
 } from '../services/studentService';
+import { StudentAcademicInfoPage } from './StudentAcademicInfoPage';
 import { StudentBasicInfoPage } from './StudentBasicInfoPage';
 import type {
   AcademicMasterPayload,
@@ -1296,6 +1297,20 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     );
   }
 
+  if (mode === 'stu-update-academic') {
+    return (
+      <StudentAcademicInfoPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header Banner */}
@@ -1500,119 +1515,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="md:hidden divide-y divide-slate-200">
 
-              {mode === 'stu-update-academic' &&
-                filteredStudents.map((s) => (
-                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{s.name}</span>
-                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Roll', 'রোল')}</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'roll')}
-                          onChange={(e) =>
-                            setDraftField(s.id, 'roll', sanitizeDigitsOnly(e.target.value))
-                          }
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Year', 'বর্ষ')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'academicYear')}
-                          onChange={(e) => setDraftField(s.id, 'academicYear', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Session', 'সেশন')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'session')}
-                          onChange={(e) => setDraftField(s.id, 'session', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.sessions.map((ss) => <option key={ss} value={ss}>{ss}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Department', 'বিভাগ')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'department')}
-                          onChange={(e) => setDraftField(s.id, 'department', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.departments.map((d) => <option key={d} value={d}>{d}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Class', 'শ্রেণি')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'className')}
-                          onChange={(e) => setDraftField(s.id, 'className', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.classes.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Shift', 'শিফট')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'shift')}
-                          onChange={(e) => setDraftField(s.id, 'shift', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.shifts.map((sh) => <option key={sh} value={sh}>{sh}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Section', 'শাখা')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'section')}
-                          onChange={(e) => setDraftField(s.id, 'section', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.sections.map((sec) => <option key={sec} value={sec}>{sec}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Group', 'গ্রুপ')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'group')}
-                          onChange={(e) => setDraftField(s.id, 'group', e.target.value)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {masterConfig.groups.map((g) => <option key={g} value={g}>{g}</option>)}
-                        </select>
-                      </div>
-                      <div className="col-span-2">
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Category', 'ক্যাটাগরি')}</label>
-                        <select
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'category')}
-                          onChange={(e) => setDraftField(s.id, 'category', e.target.value as StudentCategory)}
-                          className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        >
-                          {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
               {mode === 'stu-update-id' &&
                 filteredStudents.map((s) => (
                   <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
@@ -1802,148 +1704,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
               )}
             </div>
             <div className="hidden md:block overflow-x-auto">
-
-              {mode === 'stu-update-academic' && (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 min-w-[150px]">{tx('Student', 'শিক্ষার্থী')}</th>
-                      <th className="px-3 py-2.5 w-20">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('Year', 'বর্ষ')}</th>
-                      <th className="px-3 py-2.5">{tx('Session', 'সেশন')}</th>
-                      <th className="px-3 py-2.5">{tx('Department', 'বিভাগ')}</th>
-                      <th className="px-3 py-2.5">{tx('Class', 'শ্রেণি')}</th>
-                      <th className="px-3 py-2.5">{tx('Shift', 'শিফট')}</th>
-                      <th className="px-3 py-2.5">{tx('Section', 'শাখা')}</th>
-                      <th className="px-3 py-2.5">{tx('Group', 'গ্রুপ')}</th>
-                      <th className="px-3 py-2.5">{tx('Category', 'ক্যাটাগরি')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s) => {
-                      const isDirty = Boolean(drafts[s.id]);
-                      return (
-                        <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2">
-                            <div className="font-semibold text-slate-900">{s.name}</div>
-                            <div className="text-[11px] text-slate-500 font-mono-num">{s.studentCode}</div>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'roll')}
-                              onChange={(e) =>
-                                setDraftField(s.id, 'roll', sanitizeDigitsOnly(e.target.value))
-                              }
-                              className="w-16 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'academicYear')}
-                              onChange={(e) => setDraftField(s.id, 'academicYear', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.academicYears.map((y) => (
-                                <option key={y} value={y}>{y}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'session')}
-                              onChange={(e) => setDraftField(s.id, 'session', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.sessions.map((ss) => (
-                                <option key={ss} value={ss}>{ss}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'department')}
-                              onChange={(e) => setDraftField(s.id, 'department', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.departments.map((d) => (
-                                <option key={d} value={d}>{d}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'className')}
-                              onChange={(e) => setDraftField(s.id, 'className', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.classes.map((c) => (
-                                <option key={c} value={c}>{c}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'shift')}
-                              onChange={(e) => setDraftField(s.id, 'shift', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.shifts.map((sh) => (
-                                <option key={sh} value={sh}>{sh}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'section')}
-                              onChange={(e) => setDraftField(s.id, 'section', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.sections.map((sec) => (
-                                <option key={sec} value={sec}>{sec}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'group')}
-                              onChange={(e) => setDraftField(s.id, 'group', e.target.value)}
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {masterConfig.groups.map((g) => (
-                                <option key={g} value={g}>{g}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'category')}
-                              onChange={(e) =>
-                                setDraftField(s.id, 'category', e.target.value as StudentCategory)
-                              }
-                              className="px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            >
-                              {CATEGORIES.map((cat) => (
-                                <option key={cat} value={cat}>{cat}</option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
 
               {mode === 'stu-update-id' && (
                 <table className="w-full text-xs text-left border-collapse">
