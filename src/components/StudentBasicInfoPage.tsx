@@ -69,11 +69,11 @@ interface ColumnDef {
 }
 
 const COLUMNS: ColumnDef[] = [
-  { key: 'studentCode', label: 'Student ID', minWidth: 100, defaultChecked: true, inputType: 'text' },
-  { key: 'stipendId', label: 'Stipend ID', minWidth: 110, defaultChecked: true, inputType: 'text' },
+  { key: 'studentCode', label: 'Student ID', minWidth: 100, defaultChecked: false, inputType: 'text' },
+  { key: 'stipendId', label: 'Stipend ID', minWidth: 110, defaultChecked: false, inputType: 'text' },
   { key: 'registrationNo', label: 'Registration No', minWidth: 120, defaultChecked: true, inputType: 'text' },
   { key: 'name', label: 'Student Name', minWidth: 150, defaultChecked: true, inputType: 'text' },
-  { key: 'session', label: 'Session', minWidth: 120, defaultChecked: true, inputType: 'text' },
+  { key: 'session', label: 'Session', minWidth: 120, defaultChecked: false, inputType: 'text' },
   { key: 'nameBn', label: 'Student Name (Bangla)', minWidth: 150, defaultChecked: false, inputType: 'text' },
   { key: 'roll', label: 'Class Roll', minWidth: 80, defaultChecked: true, inputType: 'text' },
   {
@@ -1686,26 +1686,24 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           </motion.button>
         </div>
 
-        {/* Select Columns to Display */}
-        <div className="mb-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-            <div className="flex items-start flex-1 min-w-0">
-              <div className="w-1.5 h-8 sm:h-9 rounded-full mr-2.5 sm:mr-3 mt-0.5 bg-[#0f8f7f] shrink-0" />
-              <div className="min-w-0">
-                <div className="font-black text-[#03312f] text-sm sm:text-base leading-tight">
-                  Select Columns to Display
-                </div>
-                <div className="text-[#044642] text-[10px] sm:text-[11px] mt-0.5 leading-tight">
-                  Pick the fields you want to see in the table
-                </div>
-              </div>
+        {/* Select Columns to Display (Compact Layout) */}
+        <div className="mb-3.5 rounded-xl border border-[#c5ebe2] bg-[#f4fbf9]/90 px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-1 h-4 rounded-full bg-[#0f8f7f] shrink-0" />
+              <span className="font-extrabold text-[#03312f] text-xs sm:text-[13px] leading-tight">
+                Select Columns to Display
+              </span>
+              <span className="text-[10.5px] font-semibold text-[#075a54] bg-[#dcf5ee] border border-[#b4e6db] px-2 py-0.5 rounded-full whitespace-nowrap">
+                {visibleKeys.length} / {COLUMNS.length}
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setVisibleKeys(COLUMNS.map((c) => c.key))}
-                className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-[#bdece3] bg-[#e5f8f4] text-[#075a54] text-[10px] sm:text-[11px] font-bold cursor-pointer hover:bg-[#d6f3ed] transition"
+                className="px-2.5 py-1 rounded-md border border-[#bdece3] bg-[#e5f8f4] text-[#075a54] text-[10.5px] font-bold cursor-pointer hover:bg-[#d6f3ed] transition"
               >
                 Select All
               </motion.button>
@@ -1713,26 +1711,52 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                 type="button"
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setVisibleKeys([])}
-                className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-[#c5ebe2] bg-[#e1f5f0] text-[#044642] text-[10px] sm:text-[11px] font-bold cursor-pointer hover:bg-[#d2eee7] transition"
+                className="px-2.5 py-1 rounded-md border border-[#c5ebe2] bg-white text-[#044642] text-[10.5px] font-bold cursor-pointer hover:bg-[#e7f6f2] transition"
               >
                 Clear All
               </motion.button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-[12px] gap-x-2">
-            {COLUMNS.map((col) => (
-              <GreenCheckbox
-                key={col.key}
-                checked={visibleKeys.includes(col.key)}
-                label={col.label}
-                onChange={() => toggleColumn(col.key)}
-              />
-            ))}
-          </div>
-
-          <div className="text-[10px] sm:text-[11px] text-[#044642] mt-2.5 font-medium">
-            {visibleKeys.length} of {COLUMNS.length} selected
+          <div className="flex flex-wrap gap-1.5">
+            {COLUMNS.map((col) => {
+              const active = visibleKeys.includes(col.key);
+              return (
+                <button
+                  key={col.key}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={active}
+                  onClick={() => toggleColumn(col.key)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium transition-colors cursor-pointer select-none ${
+                    active
+                      ? 'bg-[#e3f7f2] border-[#5dcbbb] text-[#03312f]'
+                      : 'bg-white border-[#d6ede7] text-[#3a6360] hover:border-[#8fd4c6] hover:text-[#03312f]'
+                  }`}
+                >
+                  <span
+                    className={`w-[14px] h-[14px] rounded-[4px] shrink-0 flex items-center justify-center border transition-colors ${
+                      active
+                        ? 'bg-[#10b981] border-[#10b981]'
+                        : 'border-[#b9ddd5] bg-white'
+                    }`}
+                  >
+                    {active && (
+                      <svg width="9" height="9" viewBox="0 0 12 12" fill="none">
+                        <path
+                          d="M2.2 6.2L4.8 8.8L9.8 3.4"
+                          stroke="#ffffff"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="whitespace-nowrap leading-none">{col.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1833,8 +1857,8 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                       />
                     </div>
                   </th>
-                  <th className="w-[112px] min-w-[112px] px-[12px] py-[12px] text-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Profile Photo
+                  <th className="w-[82px] min-w-[82px] px-2 py-2.5 text-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    Photo
                   </th>
                   {visibleColumns.map((col) => (
                     <th
@@ -1886,8 +1910,8 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                           </div>
                         </td>
 
-                        {/* Profile Photo Cell */}
-                        <td className="w-[112px] min-w-[112px] px-[10px] py-[12px] border-r border-[#c5ebe2] align-middle">
+                        {/* Profile Photo Cell (Compact) */}
+                        <td className="w-[82px] min-w-[82px] px-2 py-1.5 border-r border-[#c5ebe2] align-middle">
                           <div className="flex flex-col items-center justify-center">
                             <input
                               ref={(el) => {
@@ -1921,22 +1945,23 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                                 if (file) void handlePhotoUpload(student.id, file);
                                 else setDragPhotoId(null);
                               }}
-                              className={`relative w-[70px] h-[80px] rounded-[8px] border overflow-visible flex items-center justify-center bg-[#f3faf8] transition ${
+                              title={canEdit ? 'Drag & drop or click to upload photo' : student.name}
+                              className={`relative w-[44px] h-[48px] rounded-[7px] border flex items-center justify-center bg-[#f3faf8] transition group ${
                                 isDragging
-                                  ? 'border-[#4f46e5] ring-2 ring-[#4f46e5]/30 scale-[1.03]'
-                                  : 'border-[#c5ebe2]'
+                                  ? 'border-[#4f46e5] ring-2 ring-[#4f46e5]/30 scale-105'
+                                  : 'border-[#c5ebe2] hover:border-[#0f8f7f]'
                               } ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}
                             >
                               {student.photoUrl ? (
                                 <img
                                   src={student.photoUrl}
                                   alt={student.name}
-                                  className="w-full h-full object-cover rounded-[7px]"
+                                  className="w-full h-full object-cover rounded-[6px]"
                                 />
                               ) : (
                                 <svg
-                                  width="34"
-                                  height="34"
+                                  width="24"
+                                  height="24"
                                   viewBox="0 0 24 24"
                                   fill="none"
                                   className="text-[#8ab5ae]"
@@ -1946,12 +1971,12 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                                     cy="8"
                                     r="4"
                                     stroke="currentColor"
-                                    strokeWidth="1.6"
+                                    strokeWidth="1.7"
                                   />
                                   <path
                                     d="M4.5 20C5.3 16.4 8.3 14 12 14C15.7 14 18.7 16.4 19.5 20"
                                     stroke="currentColor"
-                                    strokeWidth="1.6"
+                                    strokeWidth="1.7"
                                     strokeLinecap="round"
                                   />
                                 </svg>
@@ -1959,17 +1984,17 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
 
                               {canEdit && (
                                 <div
-                                  className="absolute bottom-0 right-0 bg-[#4f46e5] rounded-[12px] p-[8px] shadow-[0_2px_4px_rgba(0,0,0,0.2)] flex items-center justify-center"
+                                  className="absolute -bottom-1 -right-1 w-[19px] h-[19px] bg-[#4f46e5] rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.25)] border border-white flex items-center justify-center group-hover:scale-110 transition-transform"
                                   title="Upload photo"
                                 >
                                   {isUploading ? (
-                                    <span className="w-[14px] h-[14px] border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                    <span className="w-[9px] h-[9px] border-[1.5px] border-white/40 border-t-white rounded-full animate-spin" />
                                   ) : (
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
                                       <path
                                         d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
                                         stroke="#ffffff"
-                                        strokeWidth="2"
+                                        strokeWidth="2.2"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
                                       />
@@ -1978,16 +2003,25 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                                         cy="13"
                                         r="4"
                                         stroke="#ffffff"
-                                        strokeWidth="2"
+                                        strokeWidth="2.2"
                                       />
                                     </svg>
                                   )}
                                 </div>
                               )}
                             </div>
-                            <div className="text-[10px] text-[#12343a] mt-1 text-center leading-tight">
-                              Drag &amp; drop or click
-                            </div>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!isUploading) photoInputRefs.current[student.id]?.click();
+                                }}
+                                title="Drag & drop or click to upload photo"
+                                className="mt-1 text-[9px] font-semibold text-[#0f8f7f] hover:text-[#075a54] leading-none whitespace-nowrap cursor-pointer"
+                              >
+                                {isUploading ? 'Uploading' : 'Upload'}
+                              </button>
+                            )}
                           </div>
                         </td>
 
