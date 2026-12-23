@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, GripVertical, RotateCcw, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
   bulkUpdateStudents,
@@ -111,6 +111,66 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 const DEFAULT_VISIBLE_KEYS: ColumnKey[] = COLUMNS.filter((c) => c.defaultChecked).map((c) => c.key);
+const DEFAULT_COLUMN_ORDER: ColumnKey[] = COLUMNS.map((c) => c.key);
+const COLUMN_ORDER_STORAGE_KEY = 'basic_info_column_order_v1';
+
+function loadSavedColumnOrder(): ColumnKey[] {
+  if (typeof window === 'undefined') return DEFAULT_COLUMN_ORDER;
+  try {
+    const raw = window.localStorage.getItem(COLUMN_ORDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_COLUMN_ORDER;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_COLUMN_ORDER;
+    const validKeys = new Set<ColumnKey>(DEFAULT_COLUMN_ORDER);
+    const seen = new Set<ColumnKey>();
+    const ordered: ColumnKey[] = [];
+    for (const item of parsed) {
+      if (typeof item === 'string' && validKeys.has(item as ColumnKey) && !seen.has(item as ColumnKey)) {
+        const k = item as ColumnKey;
+        seen.add(k);
+        ordered.push(k);
+      }
+    }
+    for (const k of DEFAULT_COLUMN_ORDER) {
+      if (!seen.has(k)) ordered.push(k);
+    }
+    return ordered;
+  } catch {
+    return DEFAULT_COLUMN_ORDER;
+  }
+}
+
+const BN_NAME_PAIRS: Array<[enKey: 'name' | 'fatherName' | 'motherName', bnKey: 'nameBn' | 'fatherNameBn' | 'motherNameBn']> = [
+  ['name', 'nameBn'],
+  ['fatherName', 'fatherNameBn'],
+  ['motherName', 'motherNameBn'],
+];
+
+function computeBanglaAutoFill(
+  student: StudentRecord,
+  existingDraft: Partial<StudentRecord> | undefined,
+  activeKeys: ColumnKey[]
+): Partial<StudentRecord> | null {
+  const next: Partial<StudentRecord> = {};
+  let changed = false;
+  for (const [enKey, bnKey] of BN_NAME_PAIRS) {
+    if (!activeKeys.includes(bnKey)) continue;
+    const enVal = String(
+      (existingDraft && enKey in existingDraft ? existingDraft[enKey] : student[enKey]) ?? ''
+    ).trim();
+    const bnVal = String(
+      (existingDraft && bnKey in existingDraft ? existingDraft[bnKey] : student[bnKey]) ?? ''
+    ).trim();
+    if (enVal && !bnVal) {
+      const converted = transliterateEnToBn(enVal);
+      if (converted) {
+        next[bnKey] = converted;
+        changed = true;
+      }
+    }
+  }
+  return changed ? next : null;
+}
 
 const ROWS_OPTIONS: SelectOption[] = [
   { value: '10', label: '10' },
@@ -509,7 +569,10 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
 
   // Table UI State
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [columnOrder, setColumnOrder] = useState<ColumnKey[]>(loadSavedColumnOrder);
   const [visibleKeys, setVisibleKeys] = useState<ColumnKey[]>(DEFAULT_VISIBLE_KEYS);
+  const [dragColKey, setDragColKey] = useState<ColumnKey | null>(null);
+  const [dragOverColKey, setDragOverColKey] = useState<ColumnKey | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [drafts, setDrafts] = useState<Record<string, Partial<StudentRecord>>>({});
   const [rowsPerPage, setRowsPerPage] = useState<number>(15);
@@ -603,10 +666,18 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
     [allCombos]
   );
 
+  // Require BOTH Class and Section to be selected & searched before showing any student list
+  const hasValidFilter = useMemo(() => {
+    if (!appliedFilter.comboKey) return false;
+    const [cls, , sec] = appliedFilter.comboKey.split('|||');
+    return Boolean(cls && sec);
+  }, [appliedFilter.comboKey]);
+
   // Filtered students based on committed Search filter + inline search box
   const filteredStudents = useMemo(() => {
+    if (!hasValidFilter) return [];
     const q = searchQuery.trim().toLowerCase();
-    const [cls, sh, sec] = appliedFilter.comboKey ? appliedFilter.comboKey.split('|||') : ['', '', ''];
+    const [cls, sh, sec] = appliedFilter.comboKey.split('|||');
     return students
       .filter((s) => {
         if (appliedFilter.year && s.academicYear !== appliedFilter.year) return false;
@@ -642,7 +713,7 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
         return true;
       })
       .sort(sortByRollThenName);
-  }, [students, appliedFilter, searchQuery]);
+  }, [students, appliedFilter, searchQuery, hasValidFilter]);
 
   // Pagination calculations
   const totalCount = filteredStudents.length;
@@ -666,18 +737,124 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
     return () => clearTimeout(t);
   }, [feedback]);
 
-  const visibleColumns = useMemo(
-    () => COLUMNS.filter((c) => visibleKeys.includes(c.key)),
-    [visibleKeys]
+  const orderedColumns = useMemo(
+    () =>
+      columnOrder
+        .map((key) => COLUMNS.find((c) => c.key === key))
+        .filter((c): c is ColumnDef => Boolean(c)),
+    [columnOrder]
   );
 
+  const isCustomColumnOrder = useMemo(
+    () => columnOrder.some((k, idx) => k !== DEFAULT_COLUMN_ORDER[idx]),
+    [columnOrder]
+  );
+
+  const visibleColumns = useMemo(
+    () => orderedColumns.filter((c) => visibleKeys.includes(c.key)),
+    [orderedColumns, visibleKeys]
+  );
+
+  const saveColumnOrder = (nextOrder: ColumnKey[]) => {
+    setColumnOrder(nextOrder);
+    try {
+      window.localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(nextOrder));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleColDragStart = (e: React.DragEvent, key: ColumnKey) => {
+    setDragColKey(key);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', key);
+  };
+
+  const handleColDragOver = (e: React.DragEvent, key: ColumnKey) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColKey !== key) setDragOverColKey(key);
+  };
+
+  const handleColDrop = (e: React.DragEvent, targetKey: ColumnKey) => {
+    e.preventDefault();
+    const sourceKey = (e.dataTransfer.getData('text/plain') as ColumnKey) || dragColKey;
+    setDragColKey(null);
+    setDragOverColKey(null);
+    if (!sourceKey || sourceKey === targetKey) return;
+    const fromIdx = columnOrder.indexOf(sourceKey);
+    const toIdx = columnOrder.indexOf(targetKey);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...columnOrder];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    saveColumnOrder(next);
+  };
+
+  const handleColDragEnd = () => {
+    setDragColKey(null);
+    setDragOverColKey(null);
+  };
+
+  const applyBanglaAutoFillToIds = (ids: Iterable<string>, activeKeys: ColumnKey[]) => {
+    const idList = Array.from(ids);
+    if (idList.length === 0) return;
+    setDrafts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const id of idList) {
+        const student = students.find((s) => s.id === id);
+        if (!student) continue;
+        const patch = computeBanglaAutoFill(student, next[id], activeKeys);
+        if (patch) {
+          next[id] = { ...(next[id] || {}), ...patch };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
+
   const toggleColumn = (key: ColumnKey) => {
-    setVisibleKeys((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+    const turningOn = !visibleKeys.includes(key);
+    const nextVisible = turningOn
+      ? [...visibleKeys, key]
+      : visibleKeys.filter((k) => k !== key);
+    setVisibleKeys(nextVisible);
+    if (
+      turningOn &&
+      (key === 'nameBn' || key === 'fatherNameBn' || key === 'motherNameBn') &&
+      selectedIds.size > 0
+    ) {
+      applyBanglaAutoFillToIds(selectedIds, nextVisible);
+    }
   };
 
   const handleSearchClick = () => {
+    if (!fComboKey) {
+      setAppliedFilter({ year: fYear, dept: fDept, comboKey: '' });
+      setSelectedIds(new Set());
+      setDrafts({});
+      setPage(1);
+      setFeedback({
+        type: 'error',
+        text: 'অনুগ্রহ করে আগে Class-Shift-Section সিলেক্ট করে Search করুন।',
+      });
+      return;
+    }
+    const [cls, , sec] = fComboKey.split('|||');
+    if (!cls || !sec) {
+      setAppliedFilter({ year: fYear, dept: fDept, comboKey: '' });
+      setSelectedIds(new Set());
+      setDrafts({});
+      setPage(1);
+      setFeedback({
+        type: 'error',
+        text: 'অনুগ্রহ করে সঠিক Class এবং Section সিলেক্ট করে Search করুন।',
+      });
+      return;
+    }
+    setFeedback(null);
     setAppliedFilter({ year: fYear, dept: fDept, comboKey: fComboKey });
     setSelectedIds(new Set());
     setDrafts({});
@@ -723,7 +900,12 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
       }
       return next;
     });
-    if (!checked) {
+    if (checked) {
+      applyBanglaAutoFillToIds(
+        pageStudents.map((s) => s.id),
+        visibleKeys
+      );
+    } else {
       setDrafts((prev) => {
         const next = { ...prev };
         let changed = false;
@@ -745,7 +927,9 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
       else next.delete(id);
       return next;
     });
-    if (!checked) {
+    if (checked) {
+      applyBanglaAutoFillToIds([id], visibleKeys);
+    } else {
       setDrafts((prev) => {
         if (!(id in prev)) return prev;
         const next = { ...prev };
@@ -1686,10 +1870,10 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           </motion.button>
         </div>
 
-        {/* Select Columns to Display (Compact Layout) */}
+        {/* Select Columns to Display (Compact & Drag-to-Reorder) */}
         <div className="mb-3.5 rounded-xl border border-[#c5ebe2] bg-[#f4fbf9]/90 px-3 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="w-1 h-4 rounded-full bg-[#0f8f7f] shrink-0" />
               <span className="font-extrabold text-[#03312f] text-xs sm:text-[13px] leading-tight">
                 Select Columns to Display
@@ -1697,12 +1881,33 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
               <span className="text-[10.5px] font-semibold text-[#075a54] bg-[#dcf5ee] border border-[#b4e6db] px-2 py-0.5 rounded-full whitespace-nowrap">
                 {visibleKeys.length} / {COLUMNS.length}
               </span>
+              <span className="text-[10px] text-[#3a6360] hidden sm:inline">
+                • ড্র্যাগ করে আগে-পরে সাজান
+              </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
+              {isCustomColumnOrder && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => saveColumnOrder(DEFAULT_COLUMN_ORDER)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#c5ebe2] bg-white text-[#044642] text-[10.5px] font-bold cursor-pointer hover:bg-[#e7f6f2] transition"
+                  title="Reset column order"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </motion.button>
+              )}
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.95 }}
-                onClick={() => setVisibleKeys(COLUMNS.map((c) => c.key))}
+                onClick={() => {
+                  const all = [...columnOrder];
+                  setVisibleKeys(all);
+                  if (selectedIds.size > 0) {
+                    applyBanglaAutoFillToIds(selectedIds, all);
+                  }
+                }}
                 className="px-2.5 py-1 rounded-md border border-[#bdece3] bg-[#e5f8f4] text-[#075a54] text-[10.5px] font-bold cursor-pointer hover:bg-[#d6f3ed] transition"
               >
                 Select All
@@ -1719,21 +1924,37 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {COLUMNS.map((col) => {
+            {orderedColumns.map((col) => {
               const active = visibleKeys.includes(col.key);
+              const isDragged = dragColKey === col.key;
+              const isDropTarget = dragOverColKey === col.key && dragColKey !== col.key;
               return (
                 <button
                   key={col.key}
                   type="button"
                   role="checkbox"
                   aria-checked={active}
+                  draggable
+                  onDragStart={(e) => handleColDragStart(e, col.key)}
+                  onDragOver={(e) => handleColDragOver(e, col.key)}
+                  onDragLeave={() => {
+                    if (dragOverColKey === col.key) setDragOverColKey(null);
+                  }}
+                  onDrop={(e) => handleColDrop(e, col.key)}
+                  onDragEnd={handleColDragEnd}
                   onClick={() => toggleColumn(col.key)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium transition-colors cursor-pointer select-none ${
-                    active
+                  title="ক্লিক করে চালু/বন্ধ করুন · ড্র্যাগ করে অবস্থান পরিবর্তন করুন"
+                  className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-lg border text-[11.5px] font-medium transition-all cursor-grab active:cursor-grabbing select-none ${
+                    isDragged
+                      ? 'opacity-45 scale-95 border-[#0f8f7f] bg-[#d8f3ec]'
+                      : isDropTarget
+                      ? 'ring-2 ring-[#0f8f7f] border-[#0f8f7f] bg-[#d8f3ec] scale-[1.03]'
+                      : active
                       ? 'bg-[#e3f7f2] border-[#5dcbbb] text-[#03312f]'
                       : 'bg-white border-[#d6ede7] text-[#3a6360] hover:border-[#8fd4c6] hover:text-[#03312f]'
                   }`}
                 >
+                  <GripVertical className="w-3 h-3 text-[#6ea19a] shrink-0" />
                   <span
                     className={`w-[14px] h-[14px] rounded-[4px] shrink-0 flex items-center justify-center border transition-colors ${
                       active
@@ -1877,9 +2098,11 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
                   <tr>
                     <td
                       colSpan={visibleColumns.length + 3}
-                      className="px-6 py-12 text-center text-[14px] text-[#044642]"
+                      className="px-6 py-12 text-center text-[13.5px] text-[#044642]"
                     >
-                      No students found for the selected filter.
+                      {!hasValidFilter
+                        ? 'শিক্ষার্থীদের তালিকা দেখতে উপরে Class-Shift-Section সিলেক্ট করে Search বাটনে ক্লিক করুন।'
+                        : 'No students found for the selected filter.'}
                     </td>
                   </tr>
                 ) : (
