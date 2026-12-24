@@ -701,6 +701,8 @@ export interface ExamTermRecord {
   passMode: 'total' | 'component';
   published: boolean;
   active: boolean;
+  note?: string;
+  serial?: number;
 }
 
 export interface ExamClassAssignment {
@@ -712,6 +714,7 @@ export interface ExamClassAssignment {
   shift: string;
   sections: string[];
   active: boolean;
+  attendanceRequired?: boolean;
 }
 
 export interface ExamCodeItem {
@@ -721,6 +724,55 @@ export interface ExamCodeItem {
   examType: ExamType;
   serial: number;
   active: boolean;
+  academicYear?: string;
+  department?: string;
+  className?: string;
+  markSource?: string;
+}
+
+export interface ExamGradeScaleRow {
+  id: string;
+  fromMark: string;
+  toMark: string;
+  gradePoint: string;
+  grade: string;
+  resultStatus: string;
+  passFail: 'Pass' | 'Fail';
+  comments: string;
+}
+
+export interface ExamGradeSetItem {
+  id: string;
+  academicYear: string;
+  department: string;
+  className: string;
+  rows: ExamGradeScaleRow[];
+}
+
+export interface SemExamSettingItem {
+  id: string;
+  academicYear: string;
+  department: string;
+  className: string;
+  examId: string;
+  meritProcessType: string;
+  resultViewFormat: string;
+  meritPosition1: string;
+  meritPosition2: string;
+  attendanceCountFrom: string;
+}
+
+export interface SemMarkSettingItem {
+  id: string;
+  academicYear: string;
+  department: string;
+  className: string;
+  examId: string;
+  subjectIds: string[];
+  examCodeIds: string[];
+  overallPassRule: string;
+  overallPassMarkPct: string;
+  roundingMethod: string;
 }
 
 export interface ClassTestMappingItem {
@@ -886,6 +938,9 @@ export interface ExamSetupPayload {
   graceMarkConfigs?: ExamGraceMarkConfig[];
   combinedConfigs?: CombinedResultConfig[];
   combinedSnapshots?: CombinedResultSnapshot[];
+  examGradeSets?: ExamGradeSetItem[];
+  semExamSettings?: SemExamSettingItem[];
+  semMarkSettings?: SemMarkSettingItem[];
 }
 
 export interface ExamStudentMarkEntry {

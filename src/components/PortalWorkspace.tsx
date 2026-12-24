@@ -107,6 +107,27 @@ const ExamSettingsSuite = lazy(() =>
 const ExamSetupManager = lazy(() =>
   import('./ExamSetupManager').then((m) => ({ default: m.ExamSetupManager }))
 );
+const SemExamCreatePage = lazy(() =>
+  import('./SemesterExamStartupPages').then((m) => ({ default: m.SemExamCreatePage }))
+);
+const SemExamAssignPage = lazy(() =>
+  import('./SemesterExamStartupPages').then((m) => ({ default: m.SemExamAssignPage }))
+);
+const SemExamCodePage = lazy(() =>
+  import('./SemesterExamStartupPages').then((m) => ({ default: m.SemExamCodePage }))
+);
+const SemExamGradePage = lazy(() =>
+  import('./SemesterExamStartupPages').then((m) => ({ default: m.SemExamGradePage }))
+);
+const SemCtMappingPage = lazy(() =>
+  import('./SemesterExamConfigPages').then((m) => ({ default: m.SemCtMappingPage }))
+);
+const SemExamConfigurePage = lazy(() =>
+  import('./SemesterExamConfigPages').then((m) => ({ default: m.SemExamConfigurePage }))
+);
+const SemMarkConfigurePage = lazy(() =>
+  import('./SemesterExamConfigPages').then((m) => ({ default: m.SemMarkConfigurePage }))
+);
 const FeesManager = lazy(() =>
   import('./FeesManager').then((m) => ({ default: m.FeesManager }))
 );
@@ -2368,10 +2389,81 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               staff={staff}
               onStaffUpdated={handleStaffUpdated}
             />
-          ) : (activeScreen === 'exam-setup' ||
-              activeScreen === 'ct-create' ||
-              activeScreen === 'sem-exam-create' ||
-              activeScreen === 'sem-exam-grade') &&
+          ) : activeScreen === 'sem-exam-create' && masterConfig && examSetup ? (
+            <SemExamCreatePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-exam-assign' && masterConfig && examSetup ? (
+            <SemExamAssignPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-exam-code' && masterConfig && examSetup ? (
+            <SemExamCodePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-exam-grade' && masterConfig && examSetup ? (
+            <SemExamGradePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-ct-mapping' && masterConfig && examSetup ? (
+            <SemCtMappingPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-exam-configure' && masterConfig && examSetup ? (
+            <SemExamConfigurePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-mark-configure' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemMarkConfigurePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : (activeScreen === 'exam-setup' || activeScreen === 'ct-create') &&
             masterConfig &&
             examSetup ? (
             <ExamSetupManager
@@ -2384,7 +2476,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               onGoMarks={() =>
                 navigateToScreen(activeScreen === 'ct-create' ? 'ct-mark-section' : 'sem-mark-input')
               }
-              initialSubTab={activeScreen === 'sem-exam-grade' ? 'grading' : 'terms'}
+              initialSubTab="terms"
               defaultExamType={activeScreen === 'ct-create' ? 'Class Test' : 'Half-Yearly'}
             />
           ) : (activeScreen === 'exam-marks' ||
@@ -2454,11 +2546,6 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               }
             />
           ) : (activeScreen === 'ct-assign' ||
-              activeScreen === 'sem-exam-assign' ||
-              activeScreen === 'sem-exam-code' ||
-              activeScreen === 'sem-ct-mapping' ||
-              activeScreen === 'sem-exam-configure' ||
-              activeScreen === 'sem-mark-configure' ||
               activeScreen === 'sem-add-attendance' ||
               activeScreen === 'sem-add-cocurricular' ||
               activeScreen === 'sem-exam-date' ||
