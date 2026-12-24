@@ -1,17 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
-  Award,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Download,
   Printer,
-  RefreshCw,
-  RotateCcw,
   Save,
   Search,
-  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -26,27 +19,27 @@ import {
   sanitizeNameOnly,
   transliterateEnToBn,
 } from '../lib/inputValidation';
-import { getExamResult, makeResultId } from '../services/examService';
 import {
   bulkUpdateStudents,
   deleteStudentsBatch,
-  getStudentIndexMeta,
   isValidSixDigitStudentCode,
-  promoteStudentsWithHistory,
-  revertPromotionBatch,
 } from '../services/studentService';
 import { StudentAcademicInfoPage } from './StudentAcademicInfoPage';
 import { StudentBasicInfoPage } from './StudentBasicInfoPage';
+import { StudentIdPage } from './StudentIdPage';
+import { StudentOtherInfoPage } from './StudentOtherInfoPage';
+import { StudentPromoPushbackPage } from './StudentPromoPushbackPage';
+import { StudentPromoWithMeritPage } from './StudentPromoWithMeritPage';
+import { StudentPromoWithoutMeritPage } from './StudentPromoWithoutMeritPage';
+import { StudentStatusPage } from './StudentStatusPage';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
   ExamSetupPayload,
-  ExamStudentTabulationRow,
   Institute,
   InstituteStats,
   StudentCategory,
   StudentGender,
-  StudentPromotionBatch,
   StudentRecord,
   StudentReligion,
 } from '../types/portal';
@@ -147,46 +140,10 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   const [deleteConfirmIds, setDeleteConfirmIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Promotion target state
-  const [tYear, setTYear] = useState<string>(defaultYear);
-  const [tSession, setTSession] = useState<string>(masterConfig.sessions[0] || 'N/A');
-  const [tDept, setTDept] = useState<string>(masterConfig.departments[0] || 'School');
-  const [tClass, setTClass] = useState<string>(
-    masterConfig.classes[1] || masterConfig.classes[0] || 'Seven'
-  );
-  const [tShift, setTShift] = useState<string>(masterConfig.shifts[0] || 'Day');
-  const [tSection, setTSection] = useState<string>(masterConfig.sections[0] || 'A');
-  const [tGroup, setTGroup] = useState<string>(masterConfig.groups[0] || 'Common');
-  const [rollModeWithout, setRollModeWithout] = useState<'keep' | 'sequential'>('keep');
-  const [meritInputs, setMeritInputs] = useState<
-    Record<string, { merit: string; gpa: string; newRoll: string }>
-  >({});
-  const promoExamOptions = useMemo(() => {
-    const exams = examSetup?.exams || [];
-    const sems = exams.filter((e) => e.examType !== 'Class Test');
-    return sems.length > 0 ? sems : exams;
-  }, [examSetup]);
-  const [promoExamId, setPromoExamId] = useState<string>(promoExamOptions[0]?.id || '');
-  const [loadingExamResult, setLoadingExamResult] = useState(false);
-  const [loadedResultMap, setLoadedResultMap] = useState<Record<string, ExamStudentTabulationRow>>({});
-
-  useEffect(() => {
-    if (promoExamOptions.length > 0 && !promoExamOptions.some((e) => e.id === promoExamId)) {
-      setPromoExamId(promoExamOptions[0].id);
-    }
-  }, [promoExamOptions, promoExamId]);
-
-  // Promotion pushback history
-  const [batches, setBatches] = useState<StudentPromotionBatch[]>([]);
-  const [loadingBatches, setLoadingBatches] = useState(false);
-  const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
-  const [revertingId, setRevertingId] = useState<string | null>(null);
-
   // Reset transient drafts & messages on mode switch
   useEffect(() => {
     setDrafts({});
     setSelectedIds(new Set());
-    setLoadedResultMap({});
     setFeedback(null);
     if (mode === 'stu-update-status') {
       setFStatus('all');
@@ -195,34 +152,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     }
   }, [mode]);
 
-  // Load promotion batches when entering pushback screen
-  useEffect(() => {
-    if (mode !== 'stu-promo-pushback') return;
-    let cancelled = false;
-    async function loadBatches() {
-      setLoadingBatches(true);
-      try {
-        const meta = await getStudentIndexMeta(institute.id);
-        if (!cancelled) setBatches(meta.promotionBatches || []);
-      } catch (err) {
-        if (!cancelled) {
-          setFeedback({
-            type: 'error',
-            text: err instanceof Error ? err.message : 'Unable to load promotion history.',
-          });
-        }
-      } finally {
-        if (!cancelled) setLoadingBatches(false);
-      }
-    }
-    void loadBatches();
-    return () => {
-      cancelled = true;
-    };
-  }, [institute.id, mode]);
-
   const isStatusFilterShown = mode === 'stu-update-status' || mode === 'stu-rep-list';
-  const isPromotionMode = mode === 'stu-promo-merit' || mode === 'stu-promo-without';
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -236,8 +166,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         if (fGroup !== 'ALL' && s.group !== fGroup) return false;
         if (isStatusFilterShown) {
           if (fStatus !== 'all' && s.status !== fStatus) return false;
-        } else if (isPromotionMode) {
-          if (s.status !== 'active') return false;
         }
         if (!q) return true;
         return (
@@ -261,7 +189,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     fStatus,
     search,
     isStatusFilterShown,
-    isPromotionMode,
   ]);
 
   const setDraftField = <K extends keyof StudentRecord>(
@@ -568,258 +495,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
       else next.add(id);
       return next;
     });
-  };
-
-  const handleAutoAssignMeritRolls = () => {
-    const candidates = filteredStudents.filter((s) =>
-      selectedIds.size > 0 ? selectedIds.has(s.id) : true
-    );
-    const ranked = [...candidates].sort((a, b) => {
-      const mA = Number.parseFloat(meritInputs[a.id]?.merit || '');
-      const mB = Number.parseFloat(meritInputs[b.id]?.merit || '');
-      if (!Number.isNaN(mA) && !Number.isNaN(mB) && mA !== mB) return mA - mB;
-      if (!Number.isNaN(mA)) return -1;
-      if (!Number.isNaN(mB)) return 1;
-      const gA = Number.parseFloat(meritInputs[a.id]?.gpa || '');
-      const gB = Number.parseFloat(meritInputs[b.id]?.gpa || '');
-      if (!Number.isNaN(gA) && !Number.isNaN(gB) && gA !== gB) return gB - gA;
-      return sortByRollThenName(a, b);
-    });
-    setMeritInputs((prev) => {
-      const next = { ...prev };
-      ranked.forEach((s, idx) => {
-        const cur = next[s.id] || { merit: '', gpa: '', newRoll: s.roll };
-        next[s.id] = {
-          merit: cur.merit || String(idx + 1),
-          gpa: cur.gpa,
-          newRoll: String(idx + 1),
-        };
-      });
-      return next;
-    });
-  };
-
-  const handleLoadAndFillFromExamResult = async () => {
-    if (!promoExamId || filteredStudents.length === 0) return;
-    setLoadingExamResult(true);
-    setFeedback(null);
-    try {
-      const comboMap = new Map<string, { className: string; shift: string; section: string }>();
-      for (const s of filteredStudents) {
-        const k = `${s.className}|||${s.shift}|||${s.section}`;
-        if (!comboMap.has(k)) {
-          comboMap.set(k, { className: s.className, shift: s.shift, section: s.section });
-        }
-      }
-      const docs = await Promise.all(
-        Array.from(comboMap.values()).map((c) =>
-          getExamResult(institute.id, makeResultId(promoExamId, c.className, c.shift, c.section))
-        )
-      );
-      const map: Record<string, ExamStudentTabulationRow> = {};
-      for (const d of docs) {
-        if (!d) continue;
-        for (const r of d.rows) {
-          map[r.studentId] = r;
-        }
-      }
-
-      if (Object.keys(map).length === 0) {
-        setLoadedResultMap({});
-        setFeedback({
-          type: 'error',
-          text: tx(
-            'No processed exam result found for the filtered students. Run Result Process first.',
-            'নির্বাচিত শিক্ষার্থীদের জন্য কোনো প্রসেসকৃত ফলাফল পাওয়া যায়নি। প্রথমে পরীক্ষার ফলাফল প্রসেস করুন।'
-          ),
-        });
-        return;
-      }
-
-      setLoadedResultMap(map);
-      const passedList = filteredStudents
-        .filter((s) => map[s.id]?.passed)
-        .sort((a, b) => {
-          const rA = map[a.id];
-          const rB = map[b.id];
-          if (rA.meritPosition && rB.meritPosition && rA.meritPosition !== rB.meritPosition) {
-            return rA.meritPosition - rB.meritPosition;
-          }
-          if (rB.gpa !== rA.gpa) return rB.gpa - rA.gpa;
-          return rB.totalObtained - rA.totalObtained;
-        });
-
-      const nextMerit: Record<string, { merit: string; gpa: string; newRoll: string }> = { ...meritInputs };
-      passedList.forEach((s, idx) => {
-        const row = map[s.id];
-        nextMerit[s.id] = {
-          merit: String(row.meritPosition || idx + 1),
-          gpa: row.gpa.toFixed(2),
-          newRoll: String(idx + 1),
-        };
-      });
-      for (const s of filteredStudents) {
-        const row = map[s.id];
-        if (row && !row.passed) {
-          nextMerit[s.id] = {
-            merit: '',
-            gpa: row.gpa.toFixed(2),
-            newRoll: s.roll,
-          };
-        }
-      }
-
-      setMeritInputs(nextMerit);
-      setSelectedIds(new Set(passedList.map((s) => s.id)));
-      setFeedback({
-        type: 'success',
-        text: tx(
-          `Loaded exam results: ${passedList.length} passed student(s) ranked & selected for promotion.`,
-          `পরীক্ষার ফলাফল লোড হয়েছে: ${passedList.length} জন উত্তীর্ণ শিক্ষার্থীর মেধাক্রম ও নতুন রোল অটো-ফিল করা হয়েছে।`
-        ),
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to load exam result.',
-      });
-    } finally {
-      setLoadingExamResult(false);
-    }
-  };
-
-  const handleExecutePromotion = async () => {
-    if (!canEdit) return;
-    const chosen = filteredStudents.filter((s) => selectedIds.has(s.id));
-    if (!chosen.length) {
-      setFeedback({
-        type: 'error',
-        text: tx(
-          'Select at least one student to promote.',
-          'উত্তীর্ণ করার জন্য কমপক্ষে একজন শিক্ষার্থী নির্বাচন করুন।'
-        ),
-      });
-      return;
-    }
-
-    const isMerit = mode === 'stu-promo-merit';
-    const items = chosen.map((s, idx) => {
-      if (isMerit) {
-        const entry = meritInputs[s.id];
-        const meritNum = entry?.merit ? Number.parseInt(entry.merit, 10) : undefined;
-        return {
-          studentId: s.id,
-          newRoll: (entry?.newRoll || s.roll).trim() || s.roll,
-          meritPosition: meritNum && !Number.isNaN(meritNum) ? meritNum : undefined,
-          gpa: entry?.gpa?.trim() || undefined,
-        };
-      }
-      return {
-        studentId: s.id,
-        newRoll: rollModeWithout === 'sequential' ? String(idx + 1) : s.roll,
-      };
-    });
-
-    if (duplicateRollBlocked) {
-      const chosenSet = new Set(chosen.map((s) => s.id));
-      const existingTargetRolls = new Set(
-        students
-          .filter(
-            (s) =>
-              s.status === 'active' &&
-              !chosenSet.has(s.id) &&
-              s.academicYear === tYear &&
-              s.department === tDept &&
-              s.className === tClass &&
-              s.shift === tShift &&
-              s.section === tSection
-          )
-          .map((s) => s.roll.trim())
-      );
-      const batchRolls = new Set<string>();
-      for (const it of items) {
-        const nr = it.newRoll.trim();
-        if (batchRolls.has(nr) || existingTargetRolls.has(nr)) {
-          setFeedback({
-            type: 'error',
-            text: tx(
-              `Duplicate roll ${nr} detected in target class ${tClass} (${tSection}).`,
-              `নতুন শ্রেণি ${tClass} (${tSection})-এ ডুপ্লিকেট রোল ${nr} পাওয়া গেছে।`
-            ),
-          });
-          return;
-        }
-        batchRolls.add(nr);
-      }
-    }
-
-    setSaving(true);
-    setFeedback(null);
-    try {
-      const { allStudents, nextStats, batches: updatedBatches } =
-        await promoteStudentsWithHistory(
-          institute,
-          currentUid,
-          isMerit ? 'with-merit' : 'without-merit',
-          items,
-          {
-            academicYear: tYear,
-            session: tSession,
-            department: tDept,
-            className: tClass,
-            shift: tShift,
-            section: tSection,
-            group: tGroup,
-          }
-        );
-
-      onStudentsUpdated(allStudents, nextStats);
-      setBatches(updatedBatches);
-      setSelectedIds(new Set());
-      setFeedback({
-        type: 'success',
-        text: tx(
-          `Promoted ${chosen.length} student(s) to ${tYear} · ${tClass} (${tSection}). Saved snapshot for Promotion Pushback.`,
-          `${chosen.length} জন শিক্ষার্থীকে ${tYear} · ${tClass} (${tSection})-এ উত্তীর্ণ করা হয়েছে। পুশব্যাকের জন্য ইতিহাস সংরক্ষিত হয়েছে।`
-        ),
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Promotion failed.',
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleRevertBatch = async (batchId: string) => {
-    if (!canEdit) return;
-    setRevertingId(batchId);
-    setFeedback(null);
-    try {
-      const { allStudents, nextStats, batches: nextBatches } = await revertPromotionBatch(
-        institute,
-        currentUid,
-        batchId
-      );
-      onStudentsUpdated(allStudents, nextStats);
-      setBatches(nextBatches);
-      setFeedback({
-        type: 'success',
-        text: tx(
-          'Promotion batch reverted. Students restored to their previous class and roll.',
-          'প্রমোশন পুশব্যাক সম্পন্ন হয়েছে। শিক্ষার্থীরা আগের শ্রেণি ও রোলে ফিরে গেছে।'
-        ),
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Pushback failed.',
-      });
-    } finally {
-      setRevertingId(null);
-    }
   };
 
   // Summary aggregations for Reports
@@ -1311,6 +986,91 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     );
   }
 
+  if (mode === 'stu-update-id') {
+    return (
+      <StudentIdPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
+  if (mode === 'stu-update-other') {
+    return (
+      <StudentOtherInfoPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
+  if (mode === 'stu-update-status') {
+    return (
+      <StudentStatusPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
+  if (mode === 'stu-promo-merit') {
+    return (
+      <StudentPromoWithMeritPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        examSetup={examSetup}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
+  if (mode === 'stu-promo-without') {
+    return (
+      <StudentPromoWithoutMeritPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
+  if (mode === 'stu-promo-pushback') {
+    return (
+      <StudentPromoPushbackPage
+        institute={institute}
+        currentUid={currentUid}
+        canEdit={canEdit}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+        onStudentsUpdated={onStudentsUpdated}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header Banner */}
@@ -1393,1141 +1153,9 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         </div>
       )}
 
-      {mode !== 'stu-promo-pushback' && renderFilterBar()}
+      {renderFilterBar()}
 
-      {/* Student ID Generator Toolbar */}
-      {mode === 'stu-update-id' && filteredStudents.length > 0 && canEdit && (
-        <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex flex-wrap items-end gap-3">
-          <div>
-            <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
-              {tx('ID Format Pattern', 'আইডি ফরম্যাট')}
-            </label>
-            <select
-              value={idPattern}
-              onChange={(e) => {
-                const next = e.target.value as 'six-digit' | 'custom-seq' | 'code-seq' | 'yr-dept-roll';
-                setIdPattern(next);
-                if (next === 'custom-seq' && (Number.parseInt(idStartSeq, 10) || 1) < 100000) {
-                  setIdStartSeq('100001');
-                } else if (next === 'six-digit' && (Number.parseInt(idStartSeq, 10) || 1) > 9999) {
-                  setIdStartSeq('1');
-                }
-              }}
-              className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:border-[#2563eb] focus:outline-none"
-            >
-              <option value="six-digit">{tx('YY0001 (6-Digit Numeric)', 'YY0001 (৬ সংখ্যার আইডি)')}</option>
-              <option value="custom-seq">{tx('Custom 6-Digit Sequence', 'কাস্টম ৬ সংখ্যার ক্রমিক')}</option>
-              <option value="code-seq">{tx('PREFIX-YY0001 (Legacy)', 'PREFIX-YY0001 (পূর্বের ফরম্যাট)')}</option>
-              <option value="yr-dept-roll">{tx('YY-DEPT-ROLL', 'YY-DEPT-ROLL')}</option>
-            </select>
-          </div>
-          {idPattern === 'code-seq' && (
-            <div>
-              <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
-                {tx('Prefix', 'প্রিফিক্স')}
-              </label>
-              <input
-                type="text"
-                value={idPrefix}
-                onChange={(e) => setIdPrefix(e.target.value)}
-                className="w-28 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:border-[#2563eb] focus:outline-none"
-              />
-            </div>
-          )}
-          {(idPattern === 'six-digit' || idPattern === 'custom-seq' || idPattern === 'code-seq') && (
-            <div>
-              <label className="block text-[11px] font-medium text-[#1e40af] mb-1">
-                {idPattern === 'custom-seq'
-                  ? tx('Start 6-Digit ID', 'শুরুর ৬ সংখ্যার আইডি')
-                  : tx('Start From', 'শুরুর নম্বর')}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={idPattern === 'custom-seq' ? 999999 : 9999}
-                value={idStartSeq}
-                onChange={(e) => setIdStartSeq(e.target.value)}
-                className="w-28 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg tabular-nums focus:border-[#2563eb] focus:outline-none"
-              />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleAutoGenerateIds}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1d4ed8] hover:bg-[#1e40af] rounded-lg"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{tx('Auto-Generate IDs', 'অটো আইডি তৈরি করুন')}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Bulk Status Toolbar */}
-      {mode === 'stu-update-status' && filteredStudents.length > 0 && canEdit && (
-        <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-[#1e40af] tabular-nums">
-            {tx(`Selected: ${selectedIds.size} student(s)`, `নির্বাচিত: ${selectedIds.size} জন শিক্ষার্থী`)}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={bulkStatusNote}
-              onChange={(e) => setBulkStatusNote(e.target.value)}
-              placeholder={tx('Optional status note (e.g. TC issued)', 'ঐচ্ছিক নোট (যেমন: টিসি প্রদান)')}
-              className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg w-full sm:w-56 focus:border-[#2563eb] focus:outline-none"
-            />
-            <button
-              type="button"
-              disabled={!selectedIds.size}
-              onClick={() => handleBulkToggleStatus('active')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 rounded-lg"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>{tx('Set Active', 'সক্রিয় করুন')}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!selectedIds.size || deleting}
-              onClick={() => handleBulkToggleStatus('inactive')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-40 rounded-lg cursor-pointer"
-            >
-              <UserX className="w-3.5 h-3.5" />
-              <span>{tx('Set Inactive', 'নিষ্ক্রিয় করুন')}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!selectedIds.size || deleting}
-              onClick={() => setDeleteConfirmIds(Array.from(selectedIds))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 rounded-lg cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{tx('Delete', 'ডিলিট করুন')}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ================= UPDATE SCREENS ================= */}
-      {isUpdateMode &&
-        (filteredStudents.length === 0 ? (
-          renderEmptyState()
-        ) : (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="md:hidden divide-y divide-slate-200">
-
-              {mode === 'stu-update-id' &&
-                filteredStudents.map((s) => (
-                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="font-semibold text-slate-900">{s.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {tx('Roll', 'রোল')} {s.roll} · {s.className} ({s.section}) · {s.shift}
-                        </div>
-                      </div>
-                      <span className="font-mono-num text-[11px] text-slate-500">{s.studentCode}</span>
-                    </div>
-                    <input
-                      type="text"
-                      inputMode={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 'numeric' : 'text'}
-                      maxLength={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 6 : 24}
-                      disabled={!canEdit}
-                      value={getFieldValue(s, 'studentCode')}
-                      onChange={(e) =>
-                        setDraftField(
-                          s.id,
-                          'studentCode',
-                          idPattern === 'six-digit' || idPattern === 'custom-seq'
-                            ? e.target.value.replace(/\D/g, '').slice(0, 6)
-                            : e.target.value
-                        )
-                      }
-                      placeholder="260001"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono-num"
-                    />
-                  </div>
-                ))}
-
-              {mode === 'stu-update-other' &&
-                filteredStudents.map((s) => (
-                  <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{s.name}</span>
-                      <span className="font-mono-num text-[11px] text-slate-500">
-                        {tx('Roll', 'রোল')} {s.roll} · {s.studentCode}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Father Name', 'পিতার নাম')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'fatherName') || ''}
-                          onChange={(e) => setDraftField(s.id, 'fatherName', sanitizeNameOnly(e.target.value))}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                        {String(getFieldValue(s, 'fatherName') || '').trim() && (
-                          <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
-                            বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'fatherName') || ''))}
-                          </div>
-                        )}
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Mother Name', 'মাতার নাম')}</label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'motherName') || ''}
-                          onChange={(e) => setDraftField(s.id, 'motherName', sanitizeNameOnly(e.target.value))}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                        {String(getFieldValue(s, 'motherName') || '').trim() && (
-                          <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
-                            বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'motherName') || ''))}
-                          </div>
-                        )}
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Birth Reg No', 'জন্ম নিবন্ধন নং')}</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={17}
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'birthRegNo') || ''}
-                          onChange={(e) =>
-                            setDraftField(
-                              s.id,
-                              'birthRegNo',
-                              e.target.value.replace(/\D/g, '').slice(0, 17)
-                            )
-                          }
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-mono-num"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Present Address', 'বর্তমান ঠিকানা')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'presentAddress') || ''} onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Permanent Address', 'স্থায়ী ঠিকানা')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'permanentAddress') || ''} onChange={(e) => setDraftField(s.id, 'permanentAddress', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Previous School', 'পূর্ববর্তী বিদ্যালয়')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'previousSchool') || ''} onChange={(e) => setDraftField(s.id, 'previousSchool', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Email', 'ইমেইল')}</label>
-                        <input type="email" disabled={!canEdit} value={getFieldValue(s, 'email') || ''} onChange={(e) => setDraftField(s.id, 'email', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Notes', 'মন্তব্য')}</label>
-                        <input type="text" disabled={!canEdit} value={getFieldValue(s, 'notes') || ''} onChange={(e) => setDraftField(s.id, 'notes', e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-              {mode === 'stu-update-status' && (
-                <>
-                  <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-600">
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={filteredStudents.length > 0 && selectedIds.size === filteredStudents.length}
-                        onChange={() => toggleSelectAll(filteredStudents)}
-                      />
-                      <span>{tx('Select All', 'সব নির্বাচন')}</span>
-                    </label>
-                    <span>{filteredStudents.length}</span>
-                  </div>
-                  {filteredStudents.map((s) => {
-                    const st = getFieldValue(s, 'status');
-                    return (
-                      <div key={s.id} className={`p-3.5 space-y-2 text-xs ${drafts[s.id] ? 'bg-blue-50/40' : ''}`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(s.id)}
-                              onChange={() => toggleSelectOne(s.id)}
-                            />
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 truncate">{s.name}</div>
-                              <div className="text-[11px] text-slate-500 font-mono-num">
-                                {tx('Roll', 'রোল')} {s.roll} · {s.studentCode} · {s.className} ({s.section})
-                              </div>
-                            </div>
-                          </label>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <select
-                              disabled={!canEdit}
-                              value={st}
-                              onChange={(e) => setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')}
-                              className={`px-2 py-1 border rounded-lg font-semibold ${
-                                st === 'active'
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                  : 'bg-rose-50 border-rose-200 text-rose-700'
-                              }`}
-                            >
-                              <option value="active">{tx('Active', 'সক্রিয়')}</option>
-                              <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
-                            </select>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={() => setDeleteConfirmIds([s.id])}
-                                title={tx('Delete student', 'ডিলিট করুন')}
-                                aria-label={tx('Delete student', 'ডিলিট করুন')}
-                                className="inline-flex items-center justify-center p-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg disabled:opacity-40 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={getFieldValue(s, 'statusNote') || ''}
-                          onChange={(e) => setDraftField(s.id, 'statusNote', e.target.value)}
-                          placeholder={tx('Reason / remark...', 'কারণ / মন্তব্য...')}
-                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                        />
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
-            <div className="hidden md:block overflow-x-auto">
-
-              {mode === 'stu-update-id' && (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 w-14">#</th>
-                      <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="px-3 py-2.5">{tx('Class / Section', 'শ্রেণি / শাখা')}</th>
-                      <th className="px-3 py-2.5">{tx('Current ID', 'বর্তমান আইডি')}</th>
-                      <th className="px-3 py-2.5 min-w-[210px]">{tx('New Student ID', 'নতুন শিক্ষার্থী আইডি')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s, idx) => {
-                      const isDirty = Boolean(drafts[s.id]);
-                      return (
-                        <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2 text-slate-400 tabular-nums">{idx + 1}</td>
-                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{s.name}</td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {s.className} ({s.section}) · {s.shift}
-                          </td>
-                          <td className="px-3 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-3 py-1.5">
-                            <input
-                              type="text"
-                              inputMode={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 'numeric' : 'text'}
-                              maxLength={idPattern === 'six-digit' || idPattern === 'custom-seq' ? 6 : 24}
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'studentCode')}
-                              onChange={(e) =>
-                                setDraftField(
-                                  s.id,
-                                  'studentCode',
-                                  idPattern === 'six-digit' || idPattern === 'custom-seq'
-                                    ? e.target.value.replace(/\D/g, '').slice(0, 6)
-                                    : e.target.value
-                                )
-                              }
-                              placeholder="260001"
-                              className="w-full max-w-[220px] px-2.5 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-
-              {mode === 'stu-update-other' && (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Student', 'শিক্ষার্থী')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Father Name', 'পিতার নাম')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Mother Name', 'মাতার নাম')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Birth Reg No', 'জন্ম নিবন্ধন নং')}</th>
-                      <th className="px-3 py-2.5 min-w-[160px]">{tx('Present Address', 'বর্তমান ঠিকানা')}</th>
-                      <th className="px-3 py-2.5 min-w-[160px]">{tx('Permanent Address', 'স্থায়ী ঠিকানা')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Previous School', 'পূর্ববর্তী বিদ্যালয়')}</th>
-                      <th className="px-3 py-2.5 min-w-[150px]">{tx('Email', 'ইমেইল')}</th>
-                      <th className="px-3 py-2.5 min-w-[140px]">{tx('Notes', 'মন্তব্য')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s) => {
-                      const isDirty = Boolean(drafts[s.id]);
-                      return (
-                        <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2">
-                            <div className="font-semibold text-slate-900">{s.name}</div>
-                            <div className="text-[11px] text-slate-500 font-mono-num">
-                              {tx('Roll', 'রোল')} {s.roll} · {s.studentCode}
-                            </div>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'fatherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'fatherName', sanitizeNameOnly(e.target.value))}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                            {String(getFieldValue(s, 'fatherName') || '').trim() && (
-                              <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
-                                বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'fatherName') || ''))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'motherName') || ''}
-                              onChange={(e) => setDraftField(s.id, 'motherName', sanitizeNameOnly(e.target.value))}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                            {String(getFieldValue(s, 'motherName') || '').trim() && (
-                              <div className="mt-0.5 text-[10px] text-[#0f8f7f] truncate">
-                                বাংলা: {transliterateEnToBn(String(getFieldValue(s, 'motherName') || ''))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={17}
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'birthRegNo') || ''}
-                              onChange={(e) =>
-                                setDraftField(
-                                  s.id,
-                                  'birthRegNo',
-                                  e.target.value.replace(/\D/g, '').slice(0, 17)
-                                )
-                              }
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'presentAddress') || ''}
-                              onChange={(e) => setDraftField(s.id, 'presentAddress', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'permanentAddress') || ''}
-                              onChange={(e) => setDraftField(s.id, 'permanentAddress', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'previousSchool') || ''}
-                              onChange={(e) => setDraftField(s.id, 'previousSchool', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="email"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'email') || ''}
-                              onChange={(e) => setDraftField(s.id, 'email', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'notes') || ''}
-                              onChange={(e) => setDraftField(s.id, 'notes', e.target.value)}
-                              className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-
-              {mode === 'stu-update-status' && (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 w-10">
-                        <input
-                          type="checkbox"
-                          checked={
-                            filteredStudents.length > 0 &&
-                            selectedIds.size === filteredStudents.length
-                          }
-                          onChange={() => toggleSelectAll(filteredStudents)}
-                        />
-                      </th>
-                      <th className="px-3 py-2.5">{tx('Roll', 'রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5">{tx('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                      <th className="px-3 py-2.5">{tx('Class / Section', 'শ্রেণি / শাখা')}</th>
-                      <th className="px-3 py-2.5">{tx('Status', 'স্ট্যাটাস')}</th>
-                      <th className="px-3 py-2.5 min-w-[200px]">{tx('Status Note', 'কারণ / নোট')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s) => {
-                      const isDirty = Boolean(drafts[s.id]);
-                      const st = getFieldValue(s, 'status');
-                      return (
-                        <tr key={s.id} className={isDirty ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(s.id)}
-                              onChange={() => toggleSelectOne(s.id)}
-                            />
-                          </td>
-                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-3 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{s.name}</td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {s.className} ({s.section})
-                          </td>
-                          <td className="px-3 py-1.5">
-                            <div className="inline-flex items-center gap-1.5">
-                              <select
-                                disabled={!canEdit}
-                                value={st}
-                                onChange={(e) =>
-                                  setDraftField(s.id, 'status', e.target.value as 'active' | 'inactive')
-                                }
-                                className={`px-2 py-1 border rounded font-semibold focus:outline-none ${
-                                  st === 'active'
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                    : 'bg-rose-50 border-rose-200 text-rose-700'
-                                }`}
-                              >
-                                <option value="active">{tx('Active', 'সক্রিয়')}</option>
-                                <option value="inactive">{tx('Inactive', 'নিষ্ক্রিয়')}</option>
-                              </select>
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  disabled={deleting}
-                                  onClick={() => setDeleteConfirmIds([s.id])}
-                                  title={tx('Delete student', 'ডিলিট করুন')}
-                                  className="inline-flex items-center gap-1 px-2 py-1 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span>{tx('Delete', 'ডিলিট')}</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-1.5">
-                            <input
-                              type="text"
-                              disabled={!canEdit}
-                              value={getFieldValue(s, 'statusNote') || ''}
-                              onChange={(e) => setDraftField(s.id, 'statusNote', e.target.value)}
-                              placeholder={tx('Reason / remark...', 'কারণ / মন্তব্য...')}
-                              className="w-full px-2.5 py-1 border border-slate-200 rounded bg-white focus:border-[#2563eb] focus:outline-none"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        ))}
-
-      {/* ================= PROMOTION SCREENS ================= */}
-      {isPromotionMode && (
-        <>
-          <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-[#1e40af] flex items-center gap-1.5">
-                <ArrowRight className="w-4 h-4" />
-                <span>{tx('Target Promotion Destination', 'পরবর্তী শ্রেণির গন্তব্য সেটআপ')}</span>
-              </div>
-              {mode === 'stu-promo-merit' ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {promoExamOptions.length > 0 && (
-                    <>
-                      <select
-                        value={promoExamId}
-                        onChange={(e) => setPromoExamId(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                      >
-                        {promoExamOptions.map((ex) => (
-                          <option key={ex.id} value={ex.id}>
-                            {ex.title} ({ex.academicYear})
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={loadingExamResult || filteredStudents.length === 0}
-                        onClick={() => void handleLoadAndFillFromExamResult()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 rounded-lg"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>
-                          {loadingExamResult
-                            ? tx('Loading Result...', 'ফলাফল লোড হচ্ছে...')
-                            : tx('Load Result & Auto-Fill', 'ফলাফল থেকে অটো-ফিল')}
-                        </span>
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleAutoAssignMeritRolls}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1d4ed8] bg-white border border-blue-200 hover:bg-blue-100/60 rounded-lg"
-                  >
-                    <Award className="w-3.5 h-3.5" />
-                    <span>{tx('Auto-Assign Roll by Merit', 'মেধাক্রম অনুযায়ী রোল বসান')}</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 text-xs text-slate-700">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      checked={rollModeWithout === 'keep'}
-                      onChange={() => setRollModeWithout('keep')}
-                    />
-                    <span>{tx('Keep current roll', 'বর্তমান রোল রাখুন')}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      checked={rollModeWithout === 'sequential'}
-                      onChange={() => setRollModeWithout('sequential')}
-                    />
-                    <span>{tx('Sequential roll from 1', '১ থেকে ক্রমিক রোল')}</span>
-                  </label>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Target Year', 'নতুন বর্ষ')}
-                </label>
-                <select
-                  value={tYear}
-                  onChange={(e) => setTYear(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.academicYears.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Session', 'সেশন')}
-                </label>
-                <select
-                  value={tSession}
-                  onChange={(e) => setTSession(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.sessions.map((ss) => (
-                    <option key={ss} value={ss}>{ss}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Department', 'বিভাগ')}
-                </label>
-                <select
-                  value={tDept}
-                  onChange={(e) => setTDept(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.departments.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Target Class', 'নতুন শ্রেণি')}
-                </label>
-                <select
-                  value={tClass}
-                  onChange={(e) => setTClass(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.classes.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Shift', 'শিফট')}
-                </label>
-                <select
-                  value={tShift}
-                  onChange={(e) => setTShift(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.shifts.map((sh) => (
-                    <option key={sh} value={sh}>{sh}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Section', 'শাখা')}
-                </label>
-                <select
-                  value={tSection}
-                  onChange={(e) => setTSection(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.sections.map((sec) => (
-                    <option key={sec} value={sec}>{sec}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  {tx('Group', 'গ্রুপ')}
-                </label>
-                <select
-                  value={tGroup}
-                  onChange={(e) => setTGroup(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-lg"
-                >
-                  {masterConfig.groups.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-200/70">
-              <span className="text-xs text-[#1e40af] font-medium tabular-nums">
-                {tx(
-                  `Selected ${selectedIds.size} of ${filteredStudents.length} active student(s)`,
-                  `${filteredStudents.length} জন সক্রিয় শিক্ষার্থীর মধ্যে ${selectedIds.size} জন নির্বাচিত`
-                )}
-              </span>
-              <button
-                type="button"
-                disabled={!canEdit || selectedIds.size === 0 || saving}
-                onClick={() => void handleExecutePromotion()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 rounded-lg"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>
-                  {saving
-                    ? tx('Promoting...', 'প্রমোশন হচ্ছে...')
-                    : tx(`Promote Selected (${selectedIds.size})`, `উত্তীর্ণ করুন (${selectedIds.size})`)}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {filteredStudents.length === 0 ? (
-            renderEmptyState()
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="md:hidden divide-y divide-slate-200">
-                <div className="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-600">
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={filteredStudents.length > 0 && selectedIds.size === filteredStudents.length}
-                      onChange={() => toggleSelectAll(filteredStudents)}
-                    />
-                    <span>{tx('Select All Students', 'সব শিক্ষার্থী নির্বাচন')}</span>
-                  </label>
-                  <span>{filteredStudents.length}</span>
-                </div>
-                {filteredStudents.map((s, idx) => {
-                  const entry = meritInputs[s.id] || { merit: '', gpa: '', newRoll: s.roll };
-                  const isSel = selectedIds.has(s.id);
-                  const chosenIndex = isSel
-                    ? filteredStudents.filter((x) => selectedIds.has(x.id)).findIndex((x) => x.id === s.id)
-                    : idx;
-                  return (
-                    <div key={s.id} className={`p-3.5 space-y-2 text-xs ${isSel ? 'bg-blue-50/40' : ''}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <label className="flex items-start gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5"
-                            checked={isSel}
-                            onChange={() => toggleSelectOne(s.id)}
-                          />
-                          <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                              <span>{s.name}</span>
-                              {mode === 'stu-promo-merit' && loadedResultMap[s.id] && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                    loadedResultMap[s.id].passed
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : 'bg-rose-50 text-rose-700'
-                                  }`}
-                                >
-                                  {loadedResultMap[s.id].passed
-                                    ? `${tx('Pass', 'উত্তীর্ণ')} #${loadedResultMap[s.id].meritPosition || '-'}`
-                                    : tx('Fail', 'অনুত্তীর্ণ')}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              <span className="font-mono-num">{tx('Roll', 'রোল')} {s.roll} · {s.studentCode}</span> · {s.className} ({s.section})
-                            </div>
-                          </div>
-                        </label>
-                        {mode !== 'stu-promo-merit' && (
-                          <span className="font-mono-num text-[#1d4ed8] font-bold shrink-0">
-                            → {rollModeWithout === 'sequential' ? String(chosenIndex + 1) : s.roll}
-                          </span>
-                        )}
-                      </div>
-                      {mode === 'stu-promo-merit' && (
-                        <div className="grid grid-cols-3 gap-2 pl-6">
-                          <div>
-                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Merit', 'মেধাক্রম')}</label>
-                            <input
-                              type="number"
-                              min={1}
-                              value={entry.merit}
-                              onChange={(e) =>
-                                setMeritInputs((prev) => ({
-                                  ...prev,
-                                  [s.id]: { ...entry, merit: e.target.value },
-                                }))
-                              }
-                              placeholder={String(idx + 1)}
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('GPA', 'জিপিএ')}</label>
-                            <input
-                              type="text"
-                              value={entry.gpa}
-                              onChange={(e) =>
-                                setMeritInputs((prev) => ({
-                                  ...prev,
-                                  [s.id]: { ...entry, gpa: e.target.value },
-                                }))
-                              }
-                              placeholder="5.00"
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-slate-500 mb-0.5">{tx('New Roll', 'নতুন রোল')}</label>
-                            <input
-                              type="text"
-                              value={entry.newRoll}
-                              onChange={(e) =>
-                                setMeritInputs((prev) => ({
-                                  ...prev,
-                                  [s.id]: { ...entry, newRoll: e.target.value },
-                                }))
-                              }
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono-num"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 w-10">
-                        <input
-                          type="checkbox"
-                          checked={
-                            filteredStudents.length > 0 &&
-                            selectedIds.size === filteredStudents.length
-                          }
-                          onChange={() => toggleSelectAll(filteredStudents)}
-                        />
-                      </th>
-                      <th className="px-3 py-2.5">{tx('Current Roll', 'বর্তমান রোল')}</th>
-                      <th className="px-3 py-2.5">{tx('Student ID', 'আইডি')}</th>
-                      <th className="px-3 py-2.5">{tx('Name', 'নাম')}</th>
-                      <th className="px-3 py-2.5">{tx('Current Class', 'বর্তমান শ্রেণি')}</th>
-                      {mode === 'stu-promo-merit' ? (
-                        <>
-                          <th className="px-3 py-2.5 w-28">{tx('Merit Pos.', 'মেধাক্রম')}</th>
-                          <th className="px-3 py-2.5 w-28">{tx('GPA / Score', 'জিপিএ')}</th>
-                          <th className="px-3 py-2.5 w-28">{tx('New Roll', 'নতুন রোল')}</th>
-                        </>
-                      ) : (
-                        <th className="px-3 py-2.5 w-32">{tx('Next Roll', 'পরবর্তী রোল')}</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s, idx) => {
-                      const entry = meritInputs[s.id] || { merit: '', gpa: '', newRoll: s.roll };
-                      const isSel = selectedIds.has(s.id);
-                      const chosenIndex = isSel
-                        ? filteredStudents
-                            .filter((x) => selectedIds.has(x.id))
-                            .findIndex((x) => x.id === s.id)
-                        : idx;
-                      return (
-                        <tr key={s.id} className={isSel ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'}>
-                          <td className="px-3 py-2">
-                            <input
-                              type="checkbox"
-                              checked={isSel}
-                              onChange={() => toggleSelectOne(s.id)}
-                            />
-                          </td>
-                          <td className="px-3 py-2 font-mono-num font-semibold text-slate-700">{s.roll}</td>
-                          <td className="px-3 py-2 font-mono-num text-slate-500">{s.studentCode}</td>
-                          <td className="px-3 py-2">
-                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                              <span>{s.name}</span>
-                              {mode === 'stu-promo-merit' && loadedResultMap[s.id] && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                    loadedResultMap[s.id].passed
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : 'bg-rose-50 text-rose-700'
-                                  }`}
-                                >
-                                  {loadedResultMap[s.id].passed
-                                    ? `${tx('Pass', 'উত্তীর্ণ')} #${loadedResultMap[s.id].meritPosition || '-'}`
-                                    : tx('Fail', 'অনুত্তীর্ণ')}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {s.academicYear} · {s.className} ({s.section})
-                          </td>
-                          {mode === 'stu-promo-merit' ? (
-                            <>
-                              <td className="px-2 py-1.5">
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={entry.merit}
-                                  onChange={(e) =>
-                                    setMeritInputs((prev) => ({
-                                      ...prev,
-                                      [s.id]: { ...entry, merit: e.target.value },
-                                    }))
-                                  }
-                                  placeholder={String(idx + 1)}
-                                  className="w-20 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                                />
-                              </td>
-                              <td className="px-2 py-1.5">
-                                <input
-                                  type="text"
-                                  value={entry.gpa}
-                                  onChange={(e) =>
-                                    setMeritInputs((prev) => ({
-                                      ...prev,
-                                      [s.id]: { ...entry, gpa: e.target.value },
-                                    }))
-                                  }
-                                  placeholder="5.00"
-                                  className="w-20 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                                />
-                              </td>
-                              <td className="px-2 py-1.5">
-                                <input
-                                  type="text"
-                                  value={entry.newRoll}
-                                  onChange={(e) =>
-                                    setMeritInputs((prev) => ({
-                                      ...prev,
-                                      [s.id]: { ...entry, newRoll: e.target.value },
-                                    }))
-                                  }
-                                  className="w-20 px-2 py-1 border border-slate-200 rounded bg-white font-mono-num focus:border-[#2563eb] focus:outline-none"
-                                />
-                              </td>
-                            </>
-                          ) : (
-                            <td className="px-3 py-2 font-mono-num text-[#1d4ed8] font-semibold">
-                              {rollModeWithout === 'sequential' ? String(chosenIndex + 1) : s.roll}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ================= PROMOTION PUSHBACK ================= */}
-      {mode === 'stu-promo-pushback' && (
-        <div className="space-y-3">
-          {loadingBatches ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin text-[#2563eb]" />
-              <span>{tx('Loading promotion history...', 'প্রমোশন ইতিহাস লোড হচ্ছে...')}</span>
-            </div>
-          ) : batches.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-              <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#2563eb] flex items-center justify-center mx-auto mb-3">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <div className="text-sm font-semibold text-slate-900">
-                {tx('No promotion batches recorded yet', 'এখনো কোনো প্রমোশন ইতিহাস নেই')}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                {tx(
-                  'Whenever you promote students via With Merit or Without Merit, a reversible batch appears here.',
-                  'মেধাক্রম সহ বা ছাড়া শিক্ষার্থী উত্তীর্ণ করলে তার পুশব্যাকযোগ্য তালিকা এখানে সংরক্ষিত থাকবে।'
-                )}
-              </p>
-            </div>
-          ) : (
-            batches.map((b) => {
-              const isOpen = expandedBatchId === b.id;
-              return (
-                <div key={b.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="p-4 flex flex-wrap items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedBatchId(isOpen ? null : b.id)}
-                      className="flex items-center gap-2.5 text-left min-w-0"
-                    >
-                      {isOpen ? (
-                        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-900">
-                          {b.fromSummary} → {b.toSummary}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                          {new Date(b.createdAt).toLocaleString('en-US')} ·{' '}
-                          {b.mode === 'with-merit'
-                            ? tx('With Merit', 'মেধাক্রম সহ')
-                            : tx('Without Merit', 'মেধাক্রম ছাড়া')}{' '}
-                          · {b.items.length} {tx('student(s)', 'জন')}
-                        </div>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-2">
-                      {b.reverted ? (
-                        <span className="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 text-slate-600 rounded-md">
-                          {tx('Reverted', 'ফেরত নেওয়া হয়েছে')}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canEdit || revertingId === b.id}
-                          onClick={() => void handleRevertBatch(b.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-lg"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>
-                            {revertingId === b.id
-                              ? tx('Reverting...', 'ফেরত নেওয়া হচ্ছে...')
-                              : tx('Push Back / Revert', 'পুশব্যাক করুন')}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {isOpen && (
-                    <div className="border-t border-slate-100 overflow-x-auto">
-                      <table className="w-full text-xs text-left border-collapse">
-                        <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
-                          <tr>
-                            <th className="px-4 py-2">{tx('ID', 'আইডি')}</th>
-                            <th className="px-4 py-2">{tx('Name', 'নাম')}</th>
-                            <th className="px-4 py-2">{tx('Previous Class', 'পূর্বের শ্রেণি')}</th>
-                            <th className="px-4 py-2">{tx('Prev Roll', 'পূর্বের রোল')}</th>
-                            <th className="px-4 py-2">{tx('New Roll', 'নতুন রোল')}</th>
-                            {b.mode === 'with-merit' && (
-                              <th className="px-4 py-2">{tx('Merit / GPA', 'মেধা / জিপিএ')}</th>
-                            )}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {b.items.map((it) => (
-                            <tr key={it.studentId}>
-                              <td className="px-4 py-2 font-mono-num text-slate-500">{it.studentCode}</td>
-                              <td className="px-4 py-2 font-medium text-slate-900">{it.studentName}</td>
-                              <td className="px-4 py-2 text-slate-600">
-                                {it.prevAcademicYear} · {it.prevClassName} ({it.prevSection})
-                              </td>
-                              <td className="px-4 py-2 font-mono-num">{it.prevRoll}</td>
-                              <td className="px-4 py-2 font-mono-num text-[#1d4ed8] font-semibold">
-                                {it.newRoll}
-                              </td>
-                              {b.mode === 'with-merit' && (
-                                <td className="px-4 py-2 font-mono-num text-slate-600">
-                                  {it.meritPosition ? `#${it.meritPosition}` : '-'}
-                                  {it.gpa ? ` · ${it.gpa}` : ''}
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
+      {/* All stu-update-* and stu-promo-* modes render via dedicated exact-match page components above */}
 
       {/* ================= REPORT SCREENS ================= */}
       {isReportMode &&

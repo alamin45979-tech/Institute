@@ -347,6 +347,48 @@ export interface StudentRecord {
   motherNameBn?: string;
   studentType?: string;
   residentialType?: string;
+  maritalStatus?: string;
+  studentMobile?: string;
+  fatherPhotoUrl?: string;
+  motherPhotoUrl?: string;
+  guardianPhotoUrl?: string;
+  fatherAddress?: string;
+  fatherPhone?: string;
+  fatherEmail?: string;
+  fatherNid?: string;
+  fatherProfession?: string;
+  fatherEducation?: string;
+  fatherIncome?: string;
+  motherAddress?: string;
+  motherPhone?: string;
+  motherEmail?: string;
+  motherNid?: string;
+  motherProfession?: string;
+  motherEducation?: string;
+  motherIncome?: string;
+  guardianRelationship?: string;
+  guardianOccupation?: string;
+  guardianEmail?: string;
+  guardianNid?: string;
+  guardianEducation?: string;
+  guardianYearlyIncome?: string;
+  guardianProperty?: string;
+  presentDivision?: string;
+  presentDistrict?: string;
+  presentUpazila?: string;
+  presentPostOffice?: string;
+  presentPoliceStation?: string;
+  presentPostCode?: string;
+  permanentDivision?: string;
+  permanentDistrict?: string;
+  permanentUpazila?: string;
+  permanentPostOffice?: string;
+  permanentPoliceStation?: string;
+  permanentPostCode?: string;
+  nationality?: string;
+  studentHeight?: string;
+  studentWeight?: string;
+  specialDisease?: string;
 }
 
 export interface StudentRegistryDoc {
