@@ -26,12 +26,15 @@ import {
 } from '../services/studentService';
 import { StudentAcademicInfoPage } from './StudentAcademicInfoPage';
 import { StudentBasicInfoPage } from './StudentBasicInfoPage';
+import { StudentGenderSummaryPage } from './StudentGenderSummaryPage';
 import { StudentIdPage } from './StudentIdPage';
 import { StudentOtherInfoPage } from './StudentOtherInfoPage';
 import { StudentPromoPushbackPage } from './StudentPromoPushbackPage';
 import { StudentPromoWithMeritPage } from './StudentPromoWithMeritPage';
 import { StudentPromoWithoutMeritPage } from './StudentPromoWithoutMeritPage';
+import { StudentReligionSummaryPage } from './StudentReligionSummaryPage';
 import { StudentStatusPage } from './StudentStatusPage';
+import { StudentTotalSummaryPage } from './StudentTotalSummaryPage';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -1071,6 +1074,39 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     );
   }
 
+  if (mode === 'stu-rep-total') {
+    return (
+      <StudentTotalSummaryPage
+        institute={institute}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+      />
+    );
+  }
+
+  if (mode === 'stu-rep-gender') {
+    return (
+      <StudentGenderSummaryPage
+        institute={institute}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+      />
+    );
+  }
+
+  if (mode === 'stu-rep-religion') {
+    return (
+      <StudentReligionSummaryPage
+        institute={institute}
+        masterConfig={masterConfig}
+        mappingsConfig={mappingsConfig}
+        students={students}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header Banner */}
@@ -1163,93 +1199,8 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
           renderEmptyState()
         ) : (
           <div className="space-y-4">
-            {/* Summary KPI Strip */}
-            {mode === 'stu-rep-total' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Total Students', 'মোট শিক্ষার্থী')}</div>
-                  <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">{summaryTotals.total}</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Active', 'সক্রিয়')}</div>
-                  <div className="text-xl font-bold text-emerald-700 tabular-nums mt-0.5">{summaryTotals.active}</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Inactive', 'নিষ্ক্রিয়')}</div>
-                  <div className="text-xl font-bold text-rose-700 tabular-nums mt-0.5">{summaryTotals.inactive}</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Scholarship', 'বৃত্তিপ্রাপ্ত')}</div>
-                  <div className="text-xl font-bold text-[#2563eb] tabular-nums mt-0.5">{summaryTotals.scholarship}</div>
-                </div>
-              </div>
-            )}
-
-            {mode === 'stu-rep-gender' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Total', 'মোট')}</div>
-                  <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">{summaryTotals.total}</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Male', 'ছাত্র')}</div>
-                  <div className="text-xl font-bold text-[#2563eb] tabular-nums mt-0.5">
-                    {summaryTotals.male}{' '}
-                    <span className="text-xs font-medium text-slate-500">
-                      ({summaryTotals.total ? Math.round((summaryTotals.male / summaryTotals.total) * 100) : 0}%)
-                    </span>
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Female', 'ছাত্রী')}</div>
-                  <div className="text-xl font-bold text-indigo-700 tabular-nums mt-0.5">
-                    {summaryTotals.female}{' '}
-                    <span className="text-xs font-medium text-slate-500">
-                      ({summaryTotals.total ? Math.round((summaryTotals.female / summaryTotals.total) * 100) : 0}%)
-                    </span>
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-500">{tx('Other', 'অন্যান্য')}</div>
-                  <div className="text-xl font-bold text-slate-700 tabular-nums mt-0.5">{summaryTotals.otherGender}</div>
-                </div>
-              </div>
-            )}
-
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="md:hidden print:hidden divide-y divide-slate-200">
-                {(mode === 'stu-rep-total' || mode === 'stu-rep-gender' || mode === 'stu-rep-religion') &&
-                  summaryGroups.map((r) => (
-                    <div key={r.key} className="p-3.5 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">
-                          {r.department} · {r.className} ({r.section})
-                        </span>
-                        <span className="font-bold text-[#1e40af] tabular-nums">{r.total}</span>
-                      </div>
-                      {mode === 'stu-rep-total' && (
-                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
-                          <div className="text-emerald-700">{tx('Active', 'সক্রিয়')}: <strong>{r.active}</strong></div>
-                          <div className="text-rose-700">{tx('Inactive', 'নিষ্ক্রিয়')}: <strong>{r.inactive}</strong></div>
-                          <div>{tx('Schol.', 'বৃত্তি')}: <strong>{r.scholarship}</strong></div>
-                        </div>
-                      )}
-                      {mode === 'stu-rep-gender' && (
-                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
-                          <div className="text-[#2563eb]">{tx('Male', 'ছাত্র')}: <strong>{r.male}</strong></div>
-                          <div className="text-indigo-700">{tx('Female', 'ছাত্রী')}: <strong>{r.female}</strong></div>
-                          <div>{tx('Other', 'অন্যান্য')}: <strong>{r.otherGender}</strong></div>
-                        </div>
-                      )}
-                      {mode === 'stu-rep-religion' && (
-                        <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-50 rounded-lg p-2 tabular-nums">
-                          <div>{tx('Islam', 'ইসলাম')}: <strong>{r.islam}</strong></div>
-                          <div>{tx('Hindu', 'হিন্দু')}: <strong>{r.hinduism}</strong></div>
-                          <div>{tx('Other', 'অন্যান্য')}: <strong>{r.christianity + r.buddhism + r.otherReligion}</strong></div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
                 {mode === 'stu-rep-list' &&
                   filteredStudents.map((s) => (
                     <div key={s.id} className="p-3.5 space-y-1 text-xs">
@@ -1276,149 +1227,6 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
                   ))}
               </div>
               <div className="hidden md:block print:block overflow-x-auto">
-                {mode === 'stu-rep-total' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2.5">{tx('Department', 'বিভাগ')}</th>
-                        <th className="px-3 py-2.5">{tx('Class', 'শ্রেণি')}</th>
-                        <th className="px-3 py-2.5">{tx('Section', 'শাখা')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Active', 'সক্রিয়')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Inactive', 'নিষ্ক্রিয়')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('General', 'সাধারণ')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Scholarship', 'বৃত্তি')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Special', 'বিশেষ')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Residential', 'আবাসিক')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Total', 'মোট')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {summaryGroups.map((r) => (
-                        <tr key={r.key} className="hover:bg-slate-50/60">
-                          <td className="px-3 py-2 text-slate-700">{r.department}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{r.className}</td>
-                          <td className="px-3 py-2 text-slate-600">{r.section}</td>
-                          <td className="px-3 py-2 text-right text-emerald-700 font-medium">{r.active}</td>
-                          <td className="px-3 py-2 text-right text-rose-700">{r.inactive}</td>
-                          <td className="px-3 py-2 text-right text-slate-600">{r.general}</td>
-                          <td className="px-3 py-2 text-right text-slate-600">{r.scholarship}</td>
-                          <td className="px-3 py-2 text-right text-slate-600">{r.special}</td>
-                          <td className="px-3 py-2 text-right text-slate-600">{r.residential}</td>
-                          <td className="px-3 py-2 text-right font-bold text-slate-900">{r.total}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-blue-50/70 border-t border-blue-200 font-bold tabular-nums text-slate-900">
-                      <tr>
-                        <td className="px-3 py-2.5" colSpan={3}>{tx('Grand Total', 'সর্বমোট')}</td>
-                        <td className="px-3 py-2.5 text-right text-emerald-700">{summaryTotals.active}</td>
-                        <td className="px-3 py-2.5 text-right text-rose-700">{summaryTotals.inactive}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.general}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.scholarship}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.special}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.residential}</td>
-                        <td className="px-3 py-2.5 text-right text-[#1e40af]">{summaryTotals.total}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                )}
-
-                {mode === 'stu-rep-gender' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2.5">{tx('Department', 'বিভাগ')}</th>
-                        <th className="px-3 py-2.5">{tx('Class', 'শ্রেণি')}</th>
-                        <th className="px-3 py-2.5">{tx('Section', 'শাখা')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Male', 'ছাত্র')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Male %', 'ছাত্র %')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Female', 'ছাত্রী')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Female %', 'ছাত্রী %')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Other', 'অন্যান্য')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Total', 'মোট')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {summaryGroups.map((r) => (
-                        <tr key={r.key} className="hover:bg-slate-50/60">
-                          <td className="px-3 py-2 text-slate-700">{r.department}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{r.className}</td>
-                          <td className="px-3 py-2 text-slate-600">{r.section}</td>
-                          <td className="px-3 py-2 text-right font-medium text-[#2563eb]">{r.male}</td>
-                          <td className="px-3 py-2 text-right text-slate-500">
-                            {r.total ? `${Math.round((r.male / r.total) * 100)}%` : '0%'}
-                          </td>
-                          <td className="px-3 py-2 text-right font-medium text-indigo-700">{r.female}</td>
-                          <td className="px-3 py-2 text-right text-slate-500">
-                            {r.total ? `${Math.round((r.female / r.total) * 100)}%` : '0%'}
-                          </td>
-                          <td className="px-3 py-2 text-right text-slate-600">{r.otherGender}</td>
-                          <td className="px-3 py-2 text-right font-bold text-slate-900">{r.total}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-blue-50/70 border-t border-blue-200 font-bold tabular-nums text-slate-900">
-                      <tr>
-                        <td className="px-3 py-2.5" colSpan={3}>{tx('Grand Total', 'সর্বমোট')}</td>
-                        <td className="px-3 py-2.5 text-right text-[#2563eb]">{summaryTotals.male}</td>
-                        <td className="px-3 py-2.5 text-right">
-                          {summaryTotals.total ? `${Math.round((summaryTotals.male / summaryTotals.total) * 100)}%` : '0%'}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-indigo-700">{summaryTotals.female}</td>
-                        <td className="px-3 py-2.5 text-right">
-                          {summaryTotals.total ? `${Math.round((summaryTotals.female / summaryTotals.total) * 100)}%` : '0%'}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.otherGender}</td>
-                        <td className="px-3 py-2.5 text-right text-[#1e40af]">{summaryTotals.total}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                )}
-
-                {mode === 'stu-rep-religion' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2.5">{tx('Department', 'বিভাগ')}</th>
-                        <th className="px-3 py-2.5">{tx('Class', 'শ্রেণি')}</th>
-                        <th className="px-3 py-2.5">{tx('Section', 'শাখা')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Islam', 'ইসলাম')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Hinduism', 'হিন্দু')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Christianity', 'খ্রিস্টান')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Buddhism', 'বৌদ্ধ')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Other', 'অন্যান্য')}</th>
-                        <th className="px-3 py-2.5 text-right">{tx('Total', 'মোট')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {summaryGroups.map((r) => (
-                        <tr key={r.key} className="hover:bg-slate-50/60">
-                          <td className="px-3 py-2 text-slate-700">{r.department}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">{r.className}</td>
-                          <td className="px-3 py-2 text-slate-600">{r.section}</td>
-                          <td className="px-3 py-2 text-right">{r.islam}</td>
-                          <td className="px-3 py-2 text-right">{r.hinduism}</td>
-                          <td className="px-3 py-2 text-right">{r.christianity}</td>
-                          <td className="px-3 py-2 text-right">{r.buddhism}</td>
-                          <td className="px-3 py-2 text-right">{r.otherReligion}</td>
-                          <td className="px-3 py-2 text-right font-bold text-slate-900">{r.total}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-blue-50/70 border-t border-blue-200 font-bold tabular-nums text-slate-900">
-                      <tr>
-                        <td className="px-3 py-2.5" colSpan={3}>{tx('Grand Total', 'সর্বমোট')}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.islam}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.hinduism}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.christianity}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.buddhism}</td>
-                        <td className="px-3 py-2.5 text-right">{summaryTotals.otherReligion}</td>
-                        <td className="px-3 py-2.5 text-right text-[#1e40af]">{summaryTotals.total}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                )}
-
                 {mode === 'stu-rep-list' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
