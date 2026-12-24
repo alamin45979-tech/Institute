@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Trash2 } from 'lucide-react';
+import { Check, Trash2, X } from 'lucide-react';
 import { saveExamSetupMeta } from '../services/examService';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
   ClassTestMappingItem,
   ExamGeneralConfigRule,
+  ExamMarkConfigItem,
   ExamSetupPayload,
   Institute,
   InstituteStats,
@@ -19,6 +20,7 @@ import {
   sortClassesSequentially,
   stripDuplicateYearSuffix,
   TealEmptyBox,
+  TealPagination,
   TealSelect,
   TealSelectOption,
   TealToast,
@@ -822,17 +824,48 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
   const [examId, setExamId] = useState(semExams[0]?.id || '');
   const [hasSearched, setHasSearched] = useState(false);
 
+  // Create tab state
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [selectedCodeIds, setSelectedCodeIds] = useState<string[]>([]);
   const [overallPassRule, setOverallPassRule] = useState('');
   const [overallPassMarkPct, setOverallPassMarkPct] = useState('');
   const [roundingMethod, setRoundingMethod] = useState('');
+
+  // Update tab state
+  const [updYear, setUpdYear] = useState(defaultYear);
+  const [updDept, setUpdDept] = useState(defaultDept);
+  const [updClass, setUpdClass] = useState(initialClasses[0]?.value || '');
+  const [updExamId, setUpdExamId] = useState(semExams[0]?.id || '');
+  const [updSearched, setUpdSearched] = useState(true);
+  const [updKeyword, setUpdKeyword] = useState('');
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
+  const [rowsPerPage, setRowsPerPage] = useState(15);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Modals & export state
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [editWrMax, setEditWrMax] = useState('');
+  const [editWrPass, setEditWrPass] = useState('');
+  const [editMcqMax, setEditMcqMax] = useState('');
+  const [editMcqPass, setEditMcqPass] = useState('');
+  const [editPrMax, setEditPrMax] = useState('');
+  const [editPrPass, setEditPrPass] = useState('');
+
+  const [showCopyModal, setShowCopyModal] = useState(false);
+  const [copyTargetClass, setCopyTargetClass] = useState('');
+  const [copyTargetExamId, setCopyTargetExamId] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const classOptions = useMemo(
     () => buildClassOptions(masterConfig, mappingsConfig, department),
     [masterConfig, mappingsConfig, department]
+  );
+  const updClassOptions = useMemo(
+    () => buildClassOptions(masterConfig, mappingsConfig, updDept),
+    [masterConfig, mappingsConfig, updDept]
   );
   const examOptions = useMemo<TealSelectOption[]>(
     () => semExams.map((e) => ({ value: e.id, label: stripDuplicateYearSuffix(e.title) })),
@@ -858,6 +891,145 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
         (!c.className || c.className === className)
     );
   }, [hasSearched, examSetup.examCodes, academicYear, className]);
+
+  // Build rows for Update mark settings tab (combining saved markConfigs + active subjects fallback)
+  interface MarkDisplayRow {
+    rowId: string;
+    subjectId: string;
+    subjectCode: string;
+    subjectName: string;
+    writtenMax: number;
+    writtenPass: number;
+    mcqMax: number;
+    mcqPass: number;
+    practicalMax: number;
+    practicalPass: number;
+    lines: string[];
+    fromSavedConfig: boolean;
+  }
+
+  const allMarkRows = useMemo<MarkDisplayRow[]>(() => {
+    if (!updSearched) return [];
+    const fmt = (n: number) => n.toFixed(2);
+    const savedConfigs = (examSetup.markConfigs || []).filter(
+      (mc) =>
+        (!updExamId || mc.examId === updExamId) &&
+        (!updClass || mc.className === updClass)
+    );
+
+    const buildLines = (wrMax: number, wrPass: number, mcqMax: number, mcqPass: number, prMax: number, prPass: number) => {
+      const lines: string[] = [];
+      if (mcqMax > 0) lines.push(`MCQ: total ${fmt(mcqMax)}, conversion 100.00%, pass ${fmt(mcqPass)}`);
+      if (prMax > 0) lines.push(`PR: total ${fmt(prMax)}, conversion 100.00%, pass ${fmt(prPass)}`);
+      if (wrMax > 0) lines.push(`WR: total ${fmt(wrMax)}, conversion 100.00%, pass ${fmt(wrPass)}`);
+      if (lines.length === 0) lines.push(`WR: total ${fmt(100)}, conversion 100.00%, pass 0.00`);
+      return lines;
+    };
+
+    if (savedConfigs.length > 0) {
+      return savedConfigs.map((mc) => ({
+        rowId: mc.id,
+        subjectId: mc.subjectId,
+        subjectCode: mc.subjectCode,
+        subjectName: mc.subjectName,
+        writtenMax: mc.writtenMax,
+        writtenPass: mc.writtenPass,
+        mcqMax: mc.mcqMax,
+        mcqPass: mc.mcqPass,
+        practicalMax: mc.practicalMax,
+        practicalPass: mc.practicalPass,
+        lines: buildLines(mc.writtenMax, mc.writtenPass, mc.mcqMax, mc.mcqPass, mc.practicalMax, mc.practicalPass),
+        fromSavedConfig: true,
+      }));
+    }
+
+    // Fallback: list subjects configured for this department with their full mark split
+    const activeSubs = (subjectsConfig.items || []).filter((s) => s.active);
+    const deptSubs = updDept ? activeSubs.filter((s) => s.department === updDept) : activeSubs;
+    const pool = deptSubs.length > 0 ? deptSubs : activeSubs;
+
+    // If a SemMarkSettingItem exists with selected subjectIds, prioritize those
+    const matchingSetting = (examSetup.semMarkSettings || []).find(
+      (s) =>
+        (!updYear || s.academicYear === updYear) &&
+        (!updDept || s.department === updDept) &&
+        (!updClass || s.className === updClass) &&
+        (!updExamId || s.examId === updExamId)
+    );
+    const selectedPool =
+      matchingSetting && matchingSetting.subjectIds.length > 0
+        ? pool.filter((s) => matchingSetting.subjectIds.includes(s.id))
+        : pool;
+
+    return (selectedPool.length > 0 ? selectedPool : pool).map((s) => {
+      const full = Number(s.fullMarks) || 100;
+      const nm = s.name.toLowerCase();
+      let wrMax = full;
+      let mcqMax = 0;
+      let prMax = 0;
+      if (s.subjectType === 'Practical' || nm.includes('ict')) {
+        mcqMax = full <= 50 ? 25 : 30;
+        prMax = full - mcqMax;
+        wrMax = 0;
+      } else if (nm.includes('agriculture') || nm.includes('agri')) {
+        prMax = Math.round(full * 0.25);
+        wrMax = full - prMax;
+      } else if (full === 100 && !nm.includes('english')) {
+        mcqMax = 30;
+        wrMax = 70;
+      }
+      return {
+        rowId: `sub_${updExamId || 'exam'}_${updClass || 'cls'}_${s.id}`.replace(/\s+/g, '_'),
+        subjectId: s.id,
+        subjectCode: s.code,
+        subjectName: s.name,
+        writtenMax: wrMax,
+        writtenPass: 0,
+        mcqMax,
+        mcqPass: 0,
+        practicalMax: prMax,
+        practicalPass: 0,
+        lines: buildLines(wrMax, 0, mcqMax, 0, prMax, 0),
+        fromSavedConfig: false,
+      };
+    });
+  }, [updSearched, examSetup.markConfigs, examSetup.semMarkSettings, subjectsConfig.items, updYear, updDept, updClass, updExamId]);
+
+  const filteredMarkRows = useMemo(() => {
+    const q = updKeyword.trim().toLowerCase();
+    if (!q) return allMarkRows;
+    return allMarkRows.filter((r) =>
+      `${r.subjectName} ${r.subjectCode} ${r.lines.join(' ')}`.toLowerCase().includes(q)
+    );
+  }, [allMarkRows, updKeyword]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredMarkRows.length / rowsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedRows = useMemo(
+    () => filteredMarkRows.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage),
+    [filteredMarkRows, safePage, rowsPerPage]
+  );
+
+  const allPageSelected =
+    pagedRows.length > 0 && pagedRows.every((r) => selectedRowIds.has(r.rowId));
+
+  const toggleSelectAllPage = () => {
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) pagedRows.forEach((r) => next.delete(r.rowId));
+      else pagedRows.forEach((r) => next.add(r.rowId));
+      return next;
+    });
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleSave = async () => {
     if (!canEdit) return;
@@ -894,15 +1066,38 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
     }
   };
 
-  const handleDeleteSetting = async (id: string) => {
-    if (!canEdit) return;
+  const handleDeleteSelectedRows = async () => {
+    if (!canEdit || selectedRowIds.size === 0) return;
     setSaving(true);
+    setFeedback(null);
     try {
+      const selectedSet = selectedRowIds;
+      const selectedSubjectSet = new Set(
+        allMarkRows.filter((r) => selectedSet.has(r.rowId)).map((r) => r.subjectId)
+      );
+      const nextMarkConfigs = (examSetup.markConfigs || []).filter((mc) => !selectedSet.has(mc.id));
+      const nextSemMarkSettings = (examSetup.semMarkSettings || []).map((s) => {
+        if (
+          s.academicYear === updYear &&
+          s.department === updDept &&
+          s.className === updClass &&
+          s.examId === updExamId
+        ) {
+          return {
+            ...s,
+            subjectIds: s.subjectIds.filter((sid) => !selectedSubjectSet.has(sid)),
+          };
+        }
+        return s;
+      });
       const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
-        semMarkSettings: (examSetup.semMarkSettings || []).filter((m) => m.id !== id),
+        markConfigs: nextMarkConfigs,
+        semMarkSettings: nextSemMarkSettings,
       });
       onExamSetupUpdated(res.examSetup, res.nextStats);
-      setFeedback({ type: 'success', text: 'Mark setting deleted.' });
+      const count = selectedSet.size;
+      setSelectedRowIds(new Set());
+      setFeedback({ type: 'success', text: `${count} mark setting row(s) deleted.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Delete failed.' });
     } finally {
@@ -910,12 +1105,205 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
     }
   };
 
+  const openBulkUpdateModal = () => {
+    const first = allMarkRows.find((r) => selectedRowIds.has(r.rowId));
+    setEditWrMax(first ? String(first.writtenMax) : '');
+    setEditWrPass(first ? String(first.writtenPass) : '');
+    setEditMcqMax(first ? String(first.mcqMax) : '');
+    setEditMcqPass(first ? String(first.mcqPass) : '');
+    setEditPrMax(first ? String(first.practicalMax) : '');
+    setEditPrPass(first ? String(first.practicalPass) : '');
+    setShowUpdateModal(true);
+  };
+
+  const handleBulkUpdateMarks = async () => {
+    if (!canEdit || selectedRowIds.size === 0) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const nextConfigs: ExamMarkConfigItem[] = [...(examSetup.markConfigs || [])];
+      const targets = allMarkRows.filter((r) => selectedRowIds.has(r.rowId));
+      targets.forEach((row) => {
+        const wrMax = editWrMax.trim() !== '' ? Number(editWrMax) || 0 : row.writtenMax;
+        const wrPass = editWrPass.trim() !== '' ? Number(editWrPass) || 0 : row.writtenPass;
+        const mcqMax = editMcqMax.trim() !== '' ? Number(editMcqMax) || 0 : row.mcqMax;
+        const mcqPass = editMcqPass.trim() !== '' ? Number(editMcqPass) || 0 : row.mcqPass;
+        const prMax = editPrMax.trim() !== '' ? Number(editPrMax) || 0 : row.practicalMax;
+        const prPass = editPrPass.trim() !== '' ? Number(editPrPass) || 0 : row.practicalPass;
+        const itemId = row.fromSavedConfig
+          ? row.rowId
+          : `mc_${updExamId || 'exam'}_${updClass || 'cls'}_${row.subjectId}`.replace(/\s+/g, '_').toLowerCase();
+        const updated: ExamMarkConfigItem = {
+          id: itemId,
+          examId: updExamId || 'default',
+          className: updClass || 'All',
+          subjectId: row.subjectId,
+          subjectCode: row.subjectCode,
+          subjectName: row.subjectName,
+          writtenMax: wrMax,
+          writtenPass: wrPass,
+          mcqMax,
+          mcqPass,
+          practicalMax: prMax,
+          practicalPass: prPass,
+          ctMax: 0,
+          fullMarks: wrMax + mcqMax + prMax,
+          passMarks: wrPass + mcqPass + prPass,
+          passMode: 'total',
+        };
+        const idx = nextConfigs.findIndex((c) => c.id === itemId);
+        if (idx >= 0) nextConfigs[idx] = updated;
+        else nextConfigs.push(updated);
+      });
+      const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
+        markConfigs: nextConfigs,
+      });
+      onExamSetupUpdated(res.examSetup, res.nextStats);
+      setShowUpdateModal(false);
+      setSelectedRowIds(new Set());
+      setFeedback({ type: 'success', text: `Updated ${targets.length} subject mark setting(s).` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Update failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCopyMarks = async () => {
+    if (!canEdit || selectedRowIds.size === 0) return;
+    if (!copyTargetClass || !copyTargetExamId) {
+      setFeedback({ type: 'error', text: 'Please select target class and semester exam.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const nextConfigs: ExamMarkConfigItem[] = [...(examSetup.markConfigs || [])];
+      const targets = allMarkRows.filter((r) => selectedRowIds.has(r.rowId));
+      targets.forEach((row) => {
+        const itemId = `mc_${copyTargetExamId}_${copyTargetClass}_${row.subjectId}`
+          .replace(/\s+/g, '_')
+          .toLowerCase();
+        const cloned: ExamMarkConfigItem = {
+          id: itemId,
+          examId: copyTargetExamId,
+          className: copyTargetClass,
+          subjectId: row.subjectId,
+          subjectCode: row.subjectCode,
+          subjectName: row.subjectName,
+          writtenMax: row.writtenMax,
+          writtenPass: row.writtenPass,
+          mcqMax: row.mcqMax,
+          mcqPass: row.mcqPass,
+          practicalMax: row.practicalMax,
+          practicalPass: row.practicalPass,
+          ctMax: 0,
+          fullMarks: row.writtenMax + row.mcqMax + row.practicalMax,
+          passMarks: row.writtenPass + row.mcqPass + row.practicalPass,
+          passMode: 'total',
+        };
+        const idx = nextConfigs.findIndex((c) => c.id === itemId);
+        if (idx >= 0) nextConfigs[idx] = cloned;
+        else nextConfigs.push(cloned);
+      });
+      const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
+        markConfigs: nextConfigs,
+      });
+      onExamSetupUpdated(res.examSetup, res.nextStats);
+      setShowCopyModal(false);
+      setCopyTargetClass('');
+      setCopyTargetExamId('');
+      setSelectedRowIds(new Set());
+      setFeedback({
+        type: 'success',
+        text: `Copied ${targets.length} subject mark setting(s) to ${copyTargetClass}.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Copy failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (filteredMarkRows.length === 0) {
+      setFeedback({ type: 'error', text: 'No mark settings available to export.' });
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
+      const wrapper = document.createElement('div');
+      wrapper.style.position = 'fixed';
+      wrapper.style.left = '-99999px';
+      wrapper.style.top = '0';
+      wrapper.style.width = '794px';
+      wrapper.style.padding = '28px';
+      wrapper.style.background = '#ffffff';
+      wrapper.style.fontFamily = "'Hind Siliguri', 'Noto Sans Bengali', Arial, sans-serif";
+      wrapper.style.color = '#12343a';
+
+      const escapeHtml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const examTitle = examNameMap.get(updExamId) || 'Semester Exam';
+      const rowsHtml = filteredMarkRows
+        .map(
+          (r, i) => `
+          <tr style="background:${i % 2 === 1 ? '#eef8f5' : '#ffffff'};">
+            <td style="border:1px solid #b9ddd5;padding:8px 10px;font-weight:600;vertical-align:top;width:30%;">${escapeHtml(r.subjectName)}</td>
+            <td style="border:1px solid #b9ddd5;padding:8px 10px;font-size:12px;line-height:1.5;">
+              ${r.lines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}
+            </td>
+          </tr>`
+        )
+        .join('');
+
+      wrapper.innerHTML = `
+        <div style="text-align:center;margin-bottom:14px;">
+          <div style="font-size:20px;font-weight:700;color:#075a54;">${escapeHtml(institute.name)}</div>
+          <div style="font-size:13px;font-weight:600;margin-top:2px;">Exam Mark Settings Report</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">
+            Year: ${escapeHtml(updYear || '—')} | Dept: ${escapeHtml(updDept || '—')} | Class: ${escapeHtml(updClass || '—')} | Exam: ${escapeHtml(examTitle)}
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+          <thead>
+            <tr style="background:#075a54;color:#ffffff;">
+              <th style="border:1px solid #075a54;padding:9px 10px;text-align:left;width:30%;">SUBJECT</th>
+              <th style="border:1px solid #075a54;padding:9px 10px;text-align:left;">DETAILS</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+      document.body.appendChild(wrapper);
+      const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff' });
+      document.body.removeChild(wrapper);
+
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      const imgData = canvas.toDataURL('image/png');
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, Math.min(pdfHeight, pdf.internal.pageSize.getHeight()));
+      pdf.save(`Exam_Mark_Settings_${updClass || 'All'}_${updYear || '2026'}.pdf`);
+      setFeedback({ type: 'success', text: 'PDF downloaded successfully.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'PDF export failed.' });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
       <TealToast feedback={feedback} onClose={() => setFeedback(null)} />
 
-      {/* Top 2-Tab Bar */}
-      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-1.5 inline-flex flex-wrap gap-1.5 mb-4">
+      {/* Top Underline 2-Tab Bar (exact snapshot match) */}
+      <div className="border-b border-[#b9ddd5] flex items-center gap-1 overflow-x-auto">
         {[
           { id: 'create' as const, label: 'Exam mark settings' },
           { id: 'update' as const, label: 'Update mark settings' },
@@ -924,14 +1312,11 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-[8px] text-[13.5px] font-semibold transition-colors cursor-pointer ${
-              tab === t.id ? 'text-white shadow-sm' : 'text-[#075a54] hover:bg-[#eef8f5]'
-            }`}
-            style={
+            className={`px-4 py-2 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               tab === t.id
-                ? { background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }
-                : undefined
-            }
+                ? 'border-[#0f8f7f] text-[#0f8f7f]'
+                : 'border-transparent text-[#64748b] hover:text-[#0f8f7f]'
+            }`}
           >
             {t.label}
           </button>
@@ -939,7 +1324,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
       </div>
 
       {tab === 'create' ? (
-        <>
+        <div className="mt-[10px]">
           <FloatingSectionCard badge="Exam mark settings">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-x-[14px]">
               <div className="mb-[14px]">
@@ -1082,54 +1467,427 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
               {saving ? 'Saving...' : 'Save'}
             </button>
           </FloatingSectionCard>
-        </>
+        </div>
       ) : (
-        <FloatingSectionCard badge="Update mark settings">
-          <div className="text-[14px] font-bold text-[#12343a] mb-3">
-            Total records: {(examSetup.semMarkSettings || []).length}
-          </div>
-          <div className="overflow-hidden bg-white rounded-[16px] border border-[#98d9cc]/90 shadow-sm">
-            {(examSetup.semMarkSettings || []).length === 0 ? (
-              <TealEmptyBox title="No mark settings saved yet" />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse min-w-[680px]">
-                  <thead>
-                    <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
-                      <th className="px-4 py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">Year / Class</th>
-                      <th className="px-4 py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">Semester Exam</th>
-                      <th className="px-4 py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">Pass Rule</th>
-                      <th className="px-4 py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-center">Pass %</th>
-                      <th className="px-4 py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-center">Rounding</th>
-                      <th className="px-4 py-[12px] text-[11.5px] font-bold uppercase text-[#f0fbf8] text-center w-[90px]">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(examSetup.semMarkSettings || []).map((m, idx) => (
-                      <tr key={m.id} className={`border-b border-[#e5f3ef] ${idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'}`}>
-                        <td className="px-4 py-[11px] border-r border-[#e5f3ef] text-[13.5px]">{m.academicYear} · {m.className}</td>
-                        <td className="px-4 py-[11px] border-r border-[#e5f3ef] text-[13.5px] font-medium">{examNameMap.get(m.examId) || m.examId}</td>
-                        <td className="px-4 py-[11px] border-r border-[#e5f3ef] text-[13px]">{m.overallPassRule}</td>
-                        <td className="px-4 py-[11px] border-r border-[#e5f3ef] text-[13px] text-center tabular-nums">{m.overallPassMarkPct}%</td>
-                        <td className="px-4 py-[11px] border-r border-[#e5f3ef] text-[13px] text-center">{m.roundingMethod}</td>
-                        <td className="px-4 py-[10px] text-center">
-                          <button
-                            type="button"
-                            disabled={!canEdit || saving}
-                            onClick={() => void handleDeleteSetting(m.id)}
-                            className="p-2 rounded-[8px] bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer disabled:opacity-40"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        <div className="mt-[10px]">
+          {/* Card 1: Filter Card inside white bordered container */}
+          <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px]">
+            <FloatingSectionCard badge="Update mark settings">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-[14px]">
+                <div className="mb-[14px]">
+                  <TealSelect
+                    label="Academic Year"
+                    required
+                    value={updYear}
+                    placeholder="Select academic year"
+                    options={yearOptions}
+                    onChange={setUpdYear}
+                  />
+                </div>
+                <div className="mb-[14px]">
+                  <TealSelect
+                    label="Department"
+                    required
+                    value={updDept}
+                    placeholder="Select department"
+                    options={deptOptions}
+                    onChange={(d) => {
+                      setUpdDept(d);
+                      setUpdClass('');
+                    }}
+                  />
+                </div>
+                <div className="mb-[14px]">
+                  <TealSelect
+                    label="Class"
+                    required
+                    value={updClass}
+                    placeholder="Select class"
+                    options={updClassOptions}
+                    onChange={setUpdClass}
+                  />
+                </div>
+                <div className="mb-[14px] md:col-span-2 lg:col-span-3">
+                  <TealSelect
+                    label="Semester exam name"
+                    required
+                    value={updExamId}
+                    placeholder="Select exam"
+                    options={examOptions}
+                    onChange={setUpdExamId}
+                  />
+                </div>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdSearched(true);
+                  setCurrentPage(1);
+                  setSelectedRowIds(new Set());
+                }}
+                className="w-full min-h-[43px] rounded-[8px] px-[14px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <circle cx="11" cy="11" r="7" stroke="white" strokeWidth="2.1" />
+                  <path d="M20 20L16 16" stroke="white" strokeWidth="2.1" strokeLinecap="round" />
+                </svg>
+                <span>Search</span>
+              </button>
+            </FloatingSectionCard>
           </div>
-        </FloatingSectionCard>
+
+          {/* Card 2: Results Card */}
+          <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px] mt-[12px]">
+            <div className="text-[13px] font-bold text-[#12343a] mb-2">
+              Exam mark settings
+            </div>
+
+            {/* 4 Action Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+              <button
+                type="button"
+                disabled={!canEdit || selectedRowIds.size === 0 || saving}
+                onClick={() => void handleDeleteSelectedRows()}
+                className="w-full min-h-[43px] rounded-[8px] px-[14px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete selected</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canEdit || selectedRowIds.size === 0 || saving}
+                onClick={openBulkUpdateModal}
+                className="w-full min-h-[43px] rounded-[8px] px-[14px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M20 6L9 17L4 12" stroke="white" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>Update selected</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canEdit || selectedRowIds.size === 0 || saving}
+                onClick={() => {
+                  setCopyTargetClass('');
+                  setCopyTargetExamId('');
+                  setShowCopyModal(true);
+                }}
+                className="w-full min-h-[43px] rounded-[8px] px-[14px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <rect x="9" y="9" width="11" height="11" rx="2" stroke="white" strokeWidth="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="white" strokeWidth="2" />
+                </svg>
+                <span>Copy to</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={exportingPdf || filteredMarkRows.length === 0}
+                onClick={() => void handleDownloadPdf()}
+                className="w-full min-h-[43px] rounded-[8px] px-[14px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"
+                    stroke="white"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M14 2v6h6M8 13h8M8 17h6" stroke="white" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                <span>{exportingPdf ? 'Exporting...' : 'Download PDF'}</span>
+              </button>
+            </div>
+
+            {/* Toolbar: Total records + Clear + Search */}
+            <div className="mb-3 space-y-2">
+              <div className="text-[13px] font-bold text-[#12343a]">
+                Total records: {filteredMarkRows.length}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUpdKeyword('');
+                    setSelectedRowIds(new Set());
+                    setCurrentPage(1);
+                  }}
+                  className="border border-[#0f8f7f]/60 bg-transparent text-[#0f8f7f] rounded-[10px] px-4 min-h-[43px] font-semibold text-[13.5px] inline-flex items-center justify-center gap-2 shrink-0 hover:bg-[#eef8f5] transition-colors cursor-pointer"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                    <path d="M18 6L6 18M6 6L18 18" stroke="#075a54" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
+                  <span>Clear</span>
+                </button>
+                <input
+                  type="text"
+                  value={updKeyword}
+                  onChange={(e) => {
+                    setUpdKeyword(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Search"
+                  className="flex-1 min-w-0 h-[43px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-sm text-[#12343a] placeholder:text-[#64748b] outline-none focus:border-[#5dcbbb]"
+                  style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
+                />
+              </div>
+            </div>
+
+            {/* Data Table */}
+            <div className="rounded-[16px] border border-[#98d9cc]/90 bg-white overflow-hidden shadow-sm">
+              {filteredMarkRows.length === 0 ? (
+                <TealEmptyBox title="No mark settings found" />
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse min-w-[460px]">
+                      <thead>
+                        <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
+                          <th className="w-[50px] px-3 py-[12px] border-r border-white/10 text-center">
+                            <button
+                              type="button"
+                              aria-label="Select all subjects"
+                              onClick={toggleSelectAllPage}
+                              className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] mx-auto flex items-center justify-center cursor-pointer transition-colors ${
+                                allPageSelected
+                                  ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                                  : 'bg-white/90 border-white/70'
+                              }`}
+                            >
+                              {allPageSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                            </button>
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left min-w-[140px]">
+                            Subject
+                          </th>
+                          <th className="px-[16px] py-[12px] text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left min-w-[260px]">
+                            Details
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedRows.map((row, idx) => {
+                          const checked = selectedRowIds.has(row.rowId);
+                          return (
+                            <tr
+                              key={row.rowId}
+                              className={`border-b border-[#e5f3ef] last:border-b-0 ${
+                                checked
+                                  ? 'bg-[#d9f3ec]'
+                                  : idx % 2 === 1
+                                    ? 'bg-[#e1f5f0]/60'
+                                    : 'bg-white'
+                              }`}
+                            >
+                              <td className="px-3 py-[12px] border-r border-[#e5f3ef] text-center align-middle">
+                                <button
+                                  type="button"
+                                  aria-label={`Select ${row.subjectName}`}
+                                  onClick={() => toggleSelectRow(row.rowId)}
+                                  className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] mx-auto flex items-center justify-center cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                                      : 'bg-white border-[#b9ddd5]'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3 h-3" strokeWidth={3} />}
+                                </button>
+                              </td>
+                              <td className="px-[16px] py-[12px] border-r border-[#e5f3ef] text-[13.5px] font-medium text-[#12343a] align-middle">
+                                {row.subjectName}
+                              </td>
+                              <td className="px-[16px] py-[12px] text-[12.5px] leading-[19px] text-[#12343a] align-middle">
+                                {row.lines.map((line, i) => (
+                                  <div key={i}>{line}</div>
+                                ))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <TealPagination
+                    totalCount={filteredMarkRows.length}
+                    rowsPerPage={rowsPerPage}
+                    currentPage={safePage}
+                    onRowsPerPageChange={(next) => {
+                      setRowsPerPage(next);
+                      setCurrentPage(1);
+                    }}
+                    onPageChange={setCurrentPage}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Update Marks Modal */}
+      {showUpdateModal && (
+        <div className="fixed inset-0 z-[200] bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#b9ddd5] rounded-[14px] w-full max-w-[460px] shadow-xl overflow-hidden">
+            <div
+              className="px-4 py-3 flex items-center justify-between text-white"
+              style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+            >
+              <span className="font-semibold text-[15px]">
+                Update selected ({selectedRowIds.size})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(false)}
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">WR Total</label>
+                  <input
+                    type="number"
+                    value={editWrMax}
+                    onChange={(e) => setEditWrMax(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">WR Pass</label>
+                  <input
+                    type="number"
+                    value={editWrPass}
+                    onChange={(e) => setEditWrPass(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">MCQ Total</label>
+                  <input
+                    type="number"
+                    value={editMcqMax}
+                    onChange={(e) => setEditMcqMax(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">MCQ Pass</label>
+                  <input
+                    type="number"
+                    value={editMcqPass}
+                    onChange={(e) => setEditMcqPass(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">PR Total</label>
+                  <input
+                    type="number"
+                    value={editPrMax}
+                    onChange={(e) => setEditPrMax(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] text-[#12343a] block mb-1">PR Pass</label>
+                  <input
+                    type="number"
+                    value={editPrPass}
+                    onChange={(e) => setEditPrPass(e.target.value)}
+                    className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpdateModal(false)}
+                  className="px-4 min-h-[40px] rounded-[8px] border border-[#b9ddd5] text-[#12343a] text-[13.5px] font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleBulkUpdateMarks()}
+                  className="px-5 min-h-[40px] rounded-[8px] text-white text-[13.5px] font-semibold disabled:opacity-60 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+                >
+                  {saving ? 'Updating...' : 'Update'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Copy To Modal */}
+      {showCopyModal && (
+        <div className="fixed inset-0 z-[200] bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#b9ddd5] rounded-[14px] w-full max-w-[440px] shadow-xl overflow-hidden">
+            <div
+              className="px-4 py-3 flex items-center justify-between text-white"
+              style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+            >
+              <span className="font-semibold text-[15px]">
+                Copy selected ({selectedRowIds.size})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowCopyModal(false)}
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3.5">
+              <TealSelect
+                label="Target Class"
+                required
+                value={copyTargetClass}
+                placeholder="Select target class"
+                options={updClassOptions}
+                onChange={setCopyTargetClass}
+              />
+              <TealSelect
+                label="Target Semester exam"
+                required
+                value={copyTargetExamId}
+                placeholder="Select target exam"
+                options={examOptions}
+                onChange={setCopyTargetExamId}
+              />
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCopyModal(false)}
+                  className="px-4 min-h-[40px] rounded-[8px] border border-[#b9ddd5] text-[#12343a] text-[13.5px] font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleCopyMarks()}
+                  className="px-5 min-h-[40px] rounded-[8px] text-white text-[13.5px] font-semibold disabled:opacity-60 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                >
+                  {saving ? 'Copying...' : 'Copy'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

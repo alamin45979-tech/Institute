@@ -984,7 +984,22 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
   const [codeDrafts, setCodeDrafts] = useState<Record<string, { code: string; markSource: string }>>(() =>
     Object.fromEntries(STANDARD_CODES.map((k) => [k, { code: '', markSource: '' }]))
   );
+
+  // Assigned exam codes tab state
   const [filterYear, setFilterYear] = useState(defaultYear);
+  const [searchedYear, setSearchedYear] = useState<string | null>(null);
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [selectedCodeIds, setSelectedCodeIds] = useState<Set<string>>(() => new Set());
+  const [rowsPerPage, setRowsPerPage] = useState(15);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Bulk Update & Copy modals
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [bulkCode, setBulkCode] = useState('');
+  const [bulkMarkSource, setBulkMarkSource] = useState('');
+  const [showCopyModal, setShowCopyModal] = useState(false);
+  const [copyTargetYear, setCopyTargetYear] = useState('');
+
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -993,16 +1008,55 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
     [masterConfig, mappingsConfig, department]
   );
 
-  const savedCodes = useMemo(() => {
+  const filteredCodes = useMemo(() => {
+    if (searchedYear === null) return [];
+    const q = searchKeyword.trim().toLowerCase();
     return (examSetup.examCodes || [])
-      .filter((c) => !filterYear || !c.academicYear || c.academicYear === filterYear)
+      .filter((c) => {
+        if (searchedYear && c.academicYear && c.academicYear !== searchedYear) return false;
+        if (!q) return true;
+        return `${c.academicYear || ''} ${c.department || ''} ${c.className || ''} ${c.label} ${c.code} ${c.markSource || ''}`
+          .toLowerCase()
+          .includes(q);
+      })
       .sort((a, b) => {
         const ra = getClassSortRank(a.className || '');
         const rb = getClassSortRank(b.className || '');
         if (ra !== rb) return ra - rb;
         return a.serial - b.serial;
       });
-  }, [examSetup.examCodes, filterYear]);
+  }, [examSetup.examCodes, searchedYear, searchKeyword]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCodes.length / rowsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedCodes = useMemo(
+    () => filteredCodes.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage),
+    [filteredCodes, safePage, rowsPerPage]
+  );
+
+  const allPageSelected =
+    pagedCodes.length > 0 && pagedCodes.every((c) => selectedCodeIds.has(c.id));
+
+  const toggleSelectAllPage = () => {
+    setSelectedCodeIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        pagedCodes.forEach((c) => next.delete(c.id));
+      } else {
+        pagedCodes.forEach((c) => next.add(c.id));
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedCodeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleSave = async () => {
     if (!canEdit) return;
@@ -1064,9 +1118,111 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
         examCodes: (examSetup.examCodes || []).filter((c) => c.id !== id),
       });
       onExamSetupUpdated(res.examSetup, res.nextStats);
+      setSelectedCodeIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
       setFeedback({ type: 'success', text: 'Exam code removed.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Delete failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!canEdit || selectedCodeIds.size === 0) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
+        examCodes: (examSetup.examCodes || []).filter((c) => !selectedCodeIds.has(c.id)),
+      });
+      onExamSetupUpdated(res.examSetup, res.nextStats);
+      const count = selectedCodeIds.size;
+      setSelectedCodeIds(new Set());
+      setFeedback({ type: 'success', text: `${count} exam code(s) deleted.` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Delete failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBulkUpdate = async () => {
+    if (!canEdit || selectedCodeIds.size === 0) return;
+    if (!bulkCode.trim() && !bulkMarkSource) {
+      setFeedback({ type: 'error', text: 'Enter a new code or select a mark source to update.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const next = (examSetup.examCodes || []).map((c) => {
+        if (!selectedCodeIds.has(c.id)) return c;
+        return {
+          ...c,
+          code: bulkCode.trim() ? bulkCode.trim().toUpperCase() : c.code,
+          markSource: bulkMarkSource || c.markSource,
+        };
+      });
+      const res = await saveExamSetupMeta(institute, currentUid, examSetup, { examCodes: next });
+      onExamSetupUpdated(res.examSetup, res.nextStats);
+      setShowUpdateModal(false);
+      setBulkCode('');
+      setBulkMarkSource('');
+      setSelectedCodeIds(new Set());
+      setFeedback({ type: 'success', text: 'Selected exam codes updated successfully.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Update failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCopyToYear = async () => {
+    if (!canEdit || selectedCodeIds.size === 0) return;
+    if (!copyTargetYear) {
+      setFeedback({ type: 'error', text: 'Please select a target academic year.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const existing = [...(examSetup.examCodes || [])];
+      const toCopy = existing.filter((c) => selectedCodeIds.has(c.id));
+      let added = 0;
+      toCopy.forEach((src, idx) => {
+        const matchIdx = existing.findIndex(
+          (e) =>
+            e.academicYear === copyTargetYear &&
+            e.department === src.department &&
+            e.className === src.className &&
+            e.label === src.label
+        );
+        const cloned: ExamCodeItem = {
+          ...src,
+          id: matchIdx >= 0 ? existing[matchIdx].id : `ec_copy_${Date.now().toString(36)}_${idx}`,
+          academicYear: copyTargetYear,
+        };
+        if (matchIdx >= 0) existing[matchIdx] = cloned;
+        else {
+          existing.push(cloned);
+          added += 1;
+        }
+      });
+      const res = await saveExamSetupMeta(institute, currentUid, examSetup, { examCodes: existing });
+      onExamSetupUpdated(res.examSetup, res.nextStats);
+      setShowCopyModal(false);
+      setCopyTargetYear('');
+      setSelectedCodeIds(new Set());
+      setFeedback({
+        type: 'success',
+        text: `Copied ${toCopy.length} exam code(s) to ${copyTargetYear} (${added} new).`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Copy failed.' });
     } finally {
       setSaving(false);
     }
@@ -1076,8 +1232,8 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
       <TealToast feedback={feedback} onClose={() => setFeedback(null)} />
 
-      {/* Top 2-Tab Bar */}
-      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-1.5 inline-flex flex-wrap gap-1.5 mb-4">
+      {/* Top Underline 2-Tab Bar (exact snapshot match) */}
+      <div className="border-b border-[#b9ddd5] flex items-center gap-1 overflow-x-auto">
         {[
           { id: 'assign' as const, label: 'Assign exam codes' },
           { id: 'assigned' as const, label: 'Assigned exam codes' },
@@ -1086,16 +1242,11 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-[8px] text-[13.5px] font-semibold transition-colors cursor-pointer ${
+            className={`px-4 py-2 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               tab === t.id
-                ? 'text-white shadow-sm'
-                : 'text-[#075a54] hover:bg-[#eef8f5]'
+                ? 'border-[#0f8f7f] text-[#0f8f7f]'
+                : 'border-transparent text-[#64748b] hover:text-[#0f8f7f]'
             }`}
-            style={
-              tab === t.id
-                ? { background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }
-                : undefined
-            }
           >
             {t.label}
           </button>
@@ -1103,208 +1254,464 @@ export const SemExamCodePage: React.FC<SemExamPageProps> = ({
       </div>
 
       {tab === 'assign' ? (
-        <FloatingSectionCard badge="Assign exam codes">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-x-[14px]">
-            <div className="mb-[14px]">
-              <TealSelect
-                label="Academic Year"
-                required
-                value={academicYear}
-                placeholder="Select academic year"
-                options={yearOptions}
-                onChange={setAcademicYear}
-              />
+        <div className="mt-[8px]">
+          <FloatingSectionCard badge="Assign exam codes">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-x-[14px]">
+              <div className="mb-[14px]">
+                <TealSelect
+                  label="Academic Year"
+                  required
+                  value={academicYear}
+                  placeholder="Select academic year"
+                  options={yearOptions}
+                  onChange={setAcademicYear}
+                />
+              </div>
+              <div className="mb-[14px]">
+                <TealSelect
+                  label="Department"
+                  required
+                  value={department}
+                  placeholder="Select department"
+                  options={deptOptions}
+                  onChange={(d) => {
+                    setDepartment(d);
+                    setSelectedClasses([]);
+                  }}
+                />
+              </div>
+              <div className="mb-[14px]">
+                <TealMultiChipSelect
+                  label="Class"
+                  required
+                  placeholder="Select classes"
+                  options={classOptions}
+                  values={selectedClasses}
+                  onChange={setSelectedClasses}
+                />
+              </div>
             </div>
-            <div className="mb-[14px]">
-              <TealSelect
-                label="Department"
-                required
-                value={department}
-                placeholder="Select department"
-                options={deptOptions}
-                onChange={(d) => {
-                  setDepartment(d);
-                  setSelectedClasses([]);
-                }}
-              />
-            </div>
-            <div className="mb-[14px]">
-              <TealMultiChipSelect
-                label="Class"
-                required
-                placeholder="Select classes"
-                options={classOptions}
-                values={selectedClasses}
-                onChange={setSelectedClasses}
-              />
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 mt-2 mb-2.5">
-            <div className="text-[13px] font-bold text-[#12343a]">
-              Choose from the standard exam codes
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-2 mb-2.5">
+              <div className="text-[13px] font-bold text-[#12343a]">
+                Choose from the standard exam codes
+              </div>
+              <div className="text-[13px] font-bold text-[#0f8f7f]">Total records: 8</div>
             </div>
-            <div className="text-[13px] font-bold text-[#0f8f7f]">Total records: 8</div>
-          </div>
 
-          <div className="overflow-visible bg-white rounded-[16px] border border-[#98d9cc]/90 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[580px]">
-                <thead>
-                  <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left w-[120px] rounded-tl-[15px]">
-                      Code title
-                    </th>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left">
-                      Enter code
-                    </th>
-                    <th className="px-[16px] py-[12px] text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left w-[260px] rounded-tr-[15px]">
-                      Mark source
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {STANDARD_CODES.map((sc, idx) => (
-                    <tr
-                      key={sc}
-                      className={`border-b border-[#e5f3ef] last:border-b-0 ${
-                        idx % 2 === 1 ? 'bg-[#e1f5f0]/40' : 'bg-white'
-                      }`}
-                    >
-                      <td className="px-[16px] py-[10px] border-r border-[#e5f3ef] text-[13.5px] font-bold text-[#075a54]">
-                        {sc}
-                      </td>
-                      <td className="px-[12px] py-[8px] border-r border-[#e5f3ef]">
-                        <input
-                          type="text"
-                          value={codeDrafts[sc]?.code || ''}
-                          onChange={(e) =>
-                            setCodeDrafts((prev) => ({
-                              ...prev,
-                              [sc]: { ...prev[sc], code: e.target.value },
-                            }))
-                          }
-                          placeholder="Enter code"
-                          className="w-full h-[42px] rounded-[8px] border border-[#b9ddd5] bg-white px-[12px] text-[13.5px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#5dcbbb]"
-                        />
-                      </td>
-                      <td className="px-[12px] py-[8px]">
-                        <TealSelect
-                          value={codeDrafts[sc]?.markSource || ''}
-                          placeholder="Select mark source"
-                          options={MARK_SOURCE_OPTIONS}
-                          onChange={(val) =>
-                            setCodeDrafts((prev) => ({
-                              ...prev,
-                              [sc]: { ...prev[sc], markSource: val },
-                            }))
-                          }
-                        />
-                      </td>
+            <div className="overflow-visible bg-white rounded-[16px] border border-[#98d9cc]/90 shadow-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse min-w-[580px]">
+                  <thead>
+                    <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
+                      <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left w-[120px] rounded-tl-[15px]">
+                        Code title
+                      </th>
+                      <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left">
+                        Enter code
+                      </th>
+                      <th className="px-[16px] py-[12px] text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-left w-[260px] rounded-tr-[15px]">
+                        Mark source
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={!canEdit || saving}
-            onClick={() => void handleSave()}
-            className="mt-4 w-full sm:w-auto sm:min-w-[140px] min-h-[43px] rounded-[8px] px-[20px] text-white text-[14px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-            style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
-          >
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-        </FloatingSectionCard>
-      ) : (
-        <FloatingSectionCard badge="Assigned exam codes">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-            <div className="text-[14px] font-bold text-[#12343a]">
-              Total records: {savedCodes.length}
-            </div>
-            <div className="w-[150px]">
-              <TealSelect
-                value={filterYear}
-                placeholder="All Years"
-                options={yearOptions}
-                onChange={setFilterYear}
-              />
-            </div>
-          </div>
-
-          <div className="overflow-hidden bg-white rounded-[16px] border border-[#98d9cc]/90 shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[600px]">
-                <thead>
-                  <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">
-                      Year
-                    </th>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">
-                      Class
-                    </th>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">
-                      Code title
-                    </th>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">
-                      Code
-                    </th>
-                    <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase text-[#f0fbf8] text-left">
-                      Mark source
-                    </th>
-                    <th className="px-[16px] py-[12px] text-[11.5px] font-bold uppercase text-[#f0fbf8] text-center w-[90px]">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {savedCodes.length === 0 ? (
-                    <tr>
-                      <td colSpan={6}>
-                        <TealEmptyBox title="No exam codes assigned yet" />
-                      </td>
-                    </tr>
-                  ) : (
-                    savedCodes.map((c, idx) => (
+                  </thead>
+                  <tbody>
+                    {STANDARD_CODES.map((sc, idx) => (
                       <tr
-                        key={c.id}
-                        className={`border-b border-[#e5f3ef] ${idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'}`}
+                        key={sc}
+                        className={`border-b border-[#e5f3ef] last:border-b-0 ${
+                          idx % 2 === 1 ? 'bg-[#e1f5f0]/40' : 'bg-white'
+                        }`}
                       >
-                        <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] tabular-nums">
-                          {c.academicYear || '—'}
+                        <td className="px-[16px] py-[10px] border-r border-[#e5f3ef] text-[13.5px] font-bold text-[#075a54]">
+                          {sc}
                         </td>
-                        <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px]">
-                          {c.className || 'All'}
+                        <td className="px-[12px] py-[8px] border-r border-[#e5f3ef]">
+                          <input
+                            type="text"
+                            value={codeDrafts[sc]?.code || ''}
+                            onChange={(e) =>
+                              setCodeDrafts((prev) => ({
+                                ...prev,
+                                [sc]: { ...prev[sc], code: e.target.value },
+                              }))
+                            }
+                            placeholder="Enter code"
+                            className="w-full h-[42px] rounded-[8px] border border-[#b9ddd5] bg-white px-[12px] text-[13.5px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#5dcbbb]"
+                          />
                         </td>
-                        <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] font-semibold text-[#075a54]">
-                          {c.label}
-                        </td>
-                        <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] font-bold">
-                          {c.code}
-                        </td>
-                        <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px]">
-                          {c.markSource || '—'}
-                        </td>
-                        <td className="px-[16px] py-[10px] text-center">
-                          <button
-                            type="button"
-                            disabled={!canEdit || saving}
-                            onClick={() => void handleDelete(c.id)}
-                            className="p-2 rounded-[8px] bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer disabled:opacity-40"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        <td className="px-[12px] py-[8px]">
+                          <TealSelect
+                            value={codeDrafts[sc]?.markSource || ''}
+                            placeholder="Select mark source"
+                            options={MARK_SOURCE_OPTIONS}
+                            onChange={(val) =>
+                              setCodeDrafts((prev) => ({
+                                ...prev,
+                                [sc]: { ...prev[sc], markSource: val },
+                              }))
+                            }
+                          />
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={!canEdit || saving}
+              onClick={() => void handleSave()}
+              className="mt-4 w-full sm:w-auto sm:min-w-[140px] min-h-[43px] rounded-[8px] px-[20px] text-white text-[14px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+          </FloatingSectionCard>
+        </div>
+      ) : (
+        <div className="mt-[8px]">
+          <FloatingSectionCard badge="Assigned exam codes">
+            <div className="flex flex-col gap-2 mb-3">
+              <div className="text-[13px] font-bold text-[#12343a]">
+                Total records: {filteredCodes.length}
+              </div>
+
+              {/* Row 1: Academic year select + Search */}
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <TealSelect
+                    value={filterYear}
+                    placeholder="Select academic year"
+                    options={yearOptions}
+                    onChange={setFilterYear}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchedYear(filterYear);
+                    setCurrentPage(1);
+                    setSelectedCodeIds(new Set());
+                  }}
+                  className="min-h-[43px] px-[14px] rounded-[8px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <circle cx="11" cy="11" r="7" stroke="white" strokeWidth="2.1" />
+                    <path d="M20 20L16 16" stroke="white" strokeWidth="2.1" strokeLinecap="round" />
+                  </svg>
+                  <span>Search</span>
+                </button>
+              </div>
+
+              {/* Row 2: Delete selected / Update selected / Copy to */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={!canEdit || selectedCodeIds.size === 0 || saving}
+                  onClick={() => void handleDeleteSelected()}
+                  className="w-full min-h-[43px] px-[14px] rounded-[8px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete selected</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canEdit || selectedCodeIds.size === 0 || saving}
+                  onClick={() => {
+                    setBulkCode('');
+                    setBulkMarkSource('');
+                    setShowUpdateModal(true);
+                  }}
+                  className="w-full min-h-[43px] px-[14px] rounded-[8px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M21 12A9 9 0 1 1 18.36 5.64L21 8M21 3V8H16"
+                      stroke="white"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span>Update selected</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canEdit || selectedCodeIds.size === 0 || saving}
+                  onClick={() => {
+                    setCopyTargetYear('');
+                    setShowCopyModal(true);
+                  }}
+                  className="w-full min-h-[43px] px-[14px] rounded-[8px] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <rect x="9" y="9" width="11" height="11" rx="2" stroke="white" strokeWidth="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="white" strokeWidth="2" />
+                  </svg>
+                  <span>Copy to</span>
+                </button>
+              </div>
+
+              {/* Row 3: Keyword search */}
+              <input
+                type="text"
+                value={searchKeyword}
+                onChange={(e) => {
+                  setSearchKeyword(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search"
+                className="w-full h-[43px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-sm text-[#12343a] placeholder:text-[#64748b] outline-none focus:border-[#5dcbbb]"
+                style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
+              />
+            </div>
+
+            <div className="rounded-[16px] border border-[#98d9cc]/90 bg-white overflow-hidden shadow-sm">
+              {searchedYear === null ? (
+                <TealEmptyBox
+                  title="Select an academic year to search."
+                  subtitle="There are no records to display."
+                />
+              ) : filteredCodes.length === 0 ? (
+                <TealEmptyBox
+                  title="No exam codes found"
+                  subtitle="There are no records to display."
+                />
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse min-w-[640px]">
+                      <thead>
+                        <tr style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}>
+                          <th className="w-[50px] px-3 py-[12px] border-r border-white/10 text-center">
+                            <button
+                              type="button"
+                              aria-label="Select all rows"
+                              onClick={toggleSelectAllPage}
+                              className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] mx-auto flex items-center justify-center cursor-pointer transition-colors ${
+                                allPageSelected
+                                  ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                                  : 'bg-white/90 border-white/70'
+                              }`}
+                            >
+                              {allPageSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                            </button>
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left">
+                            Academic Year
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left">
+                            Class
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left">
+                            Code title
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left">
+                            Code
+                          </th>
+                          <th className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-left">
+                            Mark source
+                          </th>
+                          <th className="px-[16px] py-[12px] text-[11.5px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] text-center w-[90px]">
+                            Action
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedCodes.map((c, idx) => {
+                          const checked = selectedCodeIds.has(c.id);
+                          return (
+                            <tr
+                              key={c.id}
+                              className={`border-b border-[#e5f3ef] last:border-b-0 ${
+                                checked
+                                  ? 'bg-[#d9f3ec]'
+                                  : idx % 2 === 1
+                                    ? 'bg-[#e1f5f0]/60'
+                                    : 'bg-white'
+                              }`}
+                            >
+                              <td className="px-3 py-[11px] border-r border-[#e5f3ef] text-center">
+                                <button
+                                  type="button"
+                                  aria-label={`Select ${c.label}`}
+                                  onClick={() => toggleSelectRow(c.id)}
+                                  className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] mx-auto flex items-center justify-center cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                                      : 'bg-white border-[#b9ddd5]'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3 h-3" strokeWidth={3} />}
+                                </button>
+                              </td>
+                              <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] tabular-nums text-[#12343a]">
+                                {c.academicYear || '—'}
+                              </td>
+                              <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] text-[#12343a]">
+                                {c.className || 'All'}
+                              </td>
+                              <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] font-semibold text-[#075a54]">
+                                {c.label}
+                              </td>
+                              <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] font-bold text-[#12343a]">
+                                {c.code}
+                              </td>
+                              <td className="px-[16px] py-[11px] border-r border-[#e5f3ef] text-[13.5px] text-[#12343a]">
+                                {c.markSource || '—'}
+                              </td>
+                              <td className="px-[16px] py-[10px] text-center">
+                                <button
+                                  type="button"
+                                  disabled={!canEdit || saving}
+                                  onClick={() => void handleDelete(c.id)}
+                                  className="p-2 rounded-[8px] bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer disabled:opacity-40"
+                                  title="Delete"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <TealPagination
+                    totalCount={filteredCodes.length}
+                    rowsPerPage={rowsPerPage}
+                    currentPage={safePage}
+                    onRowsPerPageChange={(next) => {
+                      setRowsPerPage(next);
+                      setCurrentPage(1);
+                    }}
+                    onPageChange={setCurrentPage}
+                  />
+                </>
+              )}
+            </div>
+          </FloatingSectionCard>
+        </div>
+      )}
+
+      {/* Bulk Update Modal */}
+      {showUpdateModal && (
+        <div className="fixed inset-0 z-[200] bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#b9ddd5] rounded-[14px] w-full max-w-[440px] shadow-xl overflow-hidden">
+            <div
+              className="px-4 py-3 flex items-center justify-between text-white"
+              style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+            >
+              <span className="font-semibold text-[15px]">
+                Update selected ({selectedCodeIds.size})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(false)}
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3.5">
+              <div>
+                <div className="text-[13.5px] text-[#12343a] mb-1">New code (optional)</div>
+                <input
+                  type="text"
+                  value={bulkCode}
+                  onChange={(e) => setBulkCode(e.target.value)}
+                  placeholder="Leave blank to keep existing"
+                  className="w-full h-[43px] rounded-[8px] border border-[#b9ddd5] px-3 text-[14px] text-[#12343a] outline-none focus:border-[#5dcbbb]"
+                />
+              </div>
+              <TealSelect
+                label="Mark source (optional)"
+                value={bulkMarkSource}
+                placeholder="Keep existing mark source"
+                options={MARK_SOURCE_OPTIONS}
+                onChange={setBulkMarkSource}
+              />
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowUpdateModal(false)}
+                  className="px-4 min-h-[40px] rounded-[8px] border border-[#b9ddd5] text-[#12343a] text-[13.5px] font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleBulkUpdate()}
+                  className="px-5 min-h-[40px] rounded-[8px] text-white text-[13.5px] font-semibold disabled:opacity-60 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+                >
+                  {saving ? 'Updating...' : 'Update'}
+                </button>
+              </div>
             </div>
           </div>
-        </FloatingSectionCard>
+        </div>
+      )}
+
+      {/* Copy To Year Modal */}
+      {showCopyModal && (
+        <div className="fixed inset-0 z-[200] bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#b9ddd5] rounded-[14px] w-full max-w-[420px] shadow-xl overflow-hidden">
+            <div
+              className="px-4 py-3 flex items-center justify-between text-white"
+              style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+            >
+              <span className="font-semibold text-[15px]">
+                Copy selected ({selectedCodeIds.size}) to year
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowCopyModal(false)}
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-4">
+              <TealSelect
+                label="Target Academic Year"
+                required
+                value={copyTargetYear}
+                placeholder="Select target year"
+                options={yearOptions}
+                onChange={setCopyTargetYear}
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCopyModal(false)}
+                  className="px-4 min-h-[40px] rounded-[8px] border border-[#b9ddd5] text-[#12343a] text-[13.5px] font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleCopyToYear()}
+                  className="px-5 min-h-[40px] rounded-[8px] text-white text-[13.5px] font-semibold disabled:opacity-60 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                >
+                  {saving ? 'Copying...' : 'Copy'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
