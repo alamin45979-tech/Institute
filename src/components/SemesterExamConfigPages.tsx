@@ -1105,8 +1105,63 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
         roundingMethod,
       };
       const others = (examSetup.semMarkSettings || []).filter((m) => m.id !== id);
+      // Sync selected subjects into markConfigs for this exam/class while preserving existing mark splits
+      const targetExamKey = examId || 'default';
+      const targetClassKey = className || 'All';
+      const otherMarkConfigs = (examSetup.markConfigs || []).filter(
+        (mc) => !(mc.examId === targetExamKey && mc.className === targetClassKey)
+      );
+      const existingForTarget = new Map(
+        (examSetup.markConfigs || [])
+          .filter((mc) => mc.examId === targetExamKey && mc.className === targetClassKey)
+          .map((mc) => [mc.subjectId, mc])
+      );
+      const syncedMarkConfigs: ExamMarkConfigItem[] = selectedSubjectIds.map((sid) => {
+        const prev = existingForTarget.get(sid);
+        if (prev) return prev;
+        const sub = (subjectsConfig.items || []).find((s) => s.id === sid);
+        const full = Number(sub?.fullMarks) || 100;
+        const nm = (sub?.name || '').toLowerCase();
+        let wrMax = full;
+        let mcqMax = 0;
+        let prMax = 0;
+        if (sub?.subjectType === 'Practical' || nm.includes('ict')) {
+          mcqMax = full <= 50 ? 25 : 30;
+          prMax = full - mcqMax;
+          wrMax = 0;
+        } else if (nm.includes('agriculture') || nm.includes('agri')) {
+          prMax = Math.round(full * 0.25);
+          wrMax = full - prMax;
+        } else if (full === 100 && !nm.includes('english')) {
+          mcqMax = 30;
+          wrMax = 70;
+        }
+        return {
+          id: makeMarkConfigId(targetExamKey, targetClassKey, sid),
+          examId: targetExamKey,
+          className: targetClassKey,
+          subjectId: sid,
+          subjectCode: sub?.code || '',
+          subjectName: sub?.name || sid,
+          writtenMax: wrMax,
+          writtenPass: 0,
+          mcqMax,
+          mcqPass: 0,
+          practicalMax: prMax,
+          practicalPass: 0,
+          ctMax: 0,
+          fullMarks: wrMax + mcqMax + prMax,
+          passMarks: 0,
+          passMode: 'total',
+        };
+      });
+
       const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
         semMarkSettings: [item, ...others],
+        markConfigs:
+          selectedSubjectIds.length > 0
+            ? [...otherMarkConfigs, ...syncedMarkConfigs]
+            : examSetup.markConfigs,
       });
       onExamSetupUpdated(res.examSetup, res.nextStats);
       setFeedback({ type: 'success', text: 'Exam mark settings saved successfully.' });
@@ -1430,8 +1485,39 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
         if (idx >= 0) nextConfigs[idx] = cloned;
         else nextConfigs.push(cloned);
       });
+      const targetSettingId = `sms_${updYear}_${updDept}_${copyTargetClass}_${copyTargetExamId}`
+        .replace(/\s+/g, '_')
+        .toLowerCase();
+      const targetSubjectIds = Array.from(
+        new Set([
+          ...nextConfigs
+            .filter((c) => c.examId === copyTargetExamId && c.className === copyTargetClass)
+            .map((c) => c.subjectId),
+        ])
+      );
+      const prevSettings = examSetup.semMarkSettings || [];
+      const existingTargetSetting = prevSettings.find((s) => s.id === targetSettingId);
+      const updatedTargetSetting: SemMarkSettingItem = existingTargetSetting
+        ? { ...existingTargetSetting, subjectIds: targetSubjectIds }
+        : {
+            id: targetSettingId,
+            academicYear: updYear,
+            department: updDept,
+            className: copyTargetClass,
+            examId: copyTargetExamId,
+            subjectIds: targetSubjectIds,
+            examCodeIds: [],
+            overallPassRule: 'All subjects pass',
+            overallPassMarkPct: '33',
+            roundingMethod: 'Standard',
+          };
+      const nextSettings = existingTargetSetting
+        ? prevSettings.map((s) => (s.id === targetSettingId ? updatedTargetSetting : s))
+        : [updatedTargetSetting, ...prevSettings];
+
       const res = await saveExamSetupMeta(institute, currentUid, examSetup, {
         markConfigs: nextConfigs,
+        semMarkSettings: nextSettings,
       });
       onExamSetupUpdated(res.examSetup, res.nextStats);
       setShowCopyModal(false);

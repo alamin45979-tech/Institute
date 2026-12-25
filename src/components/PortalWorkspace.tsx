@@ -128,6 +128,48 @@ const SemExamConfigurePage = lazy(() =>
 const SemMarkConfigurePage = lazy(() =>
   import('./SemesterExamConfigPages').then((m) => ({ default: m.SemMarkConfigurePage }))
 );
+const SemExamDatePage = lazy(() =>
+  import('./SemesterExamExtraPages').then((m) => ({ default: m.SemExamDatePage }))
+);
+const SemManualAttPage = lazy(() =>
+  import('./SemesterExamExtraPages').then((m) => ({ default: m.SemManualAttPage }))
+);
+const SemGraceMarkPage = lazy(() =>
+  import('./SemesterExamExtraPages').then((m) => ({ default: m.SemGraceMarkPage }))
+);
+const SemMarkInputPage = lazy(() =>
+  import('./SemesterExamMarkInputPage').then((m) => ({ default: m.SemMarkInputPage }))
+);
+const SemMarkProcessPage = lazy(() =>
+  import('./SemesterExamProcessPages').then((m) => ({ default: m.SemMarkProcessPage }))
+);
+const SemResultProcessPage = lazy(() =>
+  import('./SemesterExamProcessPages').then((m) => ({ default: m.SemResultProcessPage }))
+);
+const SemMeritProcessPage = lazy(() =>
+  import('./SemesterExamProcessPages').then((m) => ({ default: m.SemMeritProcessPage }))
+);
+const SemBlankMarkSheetPage = lazy(() =>
+  import('./SemesterExamReportSummaryPages').then((m) => ({ default: m.SemBlankMarkSheetPage }))
+);
+const SemUnassignedMarksPage = lazy(() =>
+  import('./SemesterExamReportSummaryPages').then((m) => ({ default: m.SemUnassignedMarksPage }))
+);
+const SemPassFailInfoPage = lazy(() =>
+  import('./SemesterExamReportSummaryPages').then((m) => ({ default: m.SemPassFailInfoPage }))
+);
+const SemGradingInfoPage = lazy(() =>
+  import('./SemesterExamReportSummaryPages').then((m) => ({ default: m.SemGradingInfoPage }))
+);
+const SemMeritListPage = lazy(() =>
+  import('./SemesterExamReportDetailsPages').then((m) => ({ default: m.SemMeritListPage }))
+);
+const SemResultInfoPage = lazy(() =>
+  import('./SemesterExamReportDetailsPages').then((m) => ({ default: m.SemResultInfoPage }))
+);
+const SemFailListPage = lazy(() =>
+  import('./SemesterExamReportDetailsPages').then((m) => ({ default: m.SemFailListPage }))
+);
 const FeesManager = lazy(() =>
   import('./FeesManager').then((m) => ({ default: m.FeesManager }))
 );
@@ -2479,9 +2521,21 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               initialSubTab="terms"
               defaultExamType={activeScreen === 'ct-create' ? 'Class Test' : 'Half-Yearly'}
             />
-          ) : (activeScreen === 'exam-marks' ||
-              activeScreen === 'ct-mark-section' ||
-              activeScreen === 'sem-mark-input') &&
+          ) : activeScreen === 'sem-mark-input' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemMarkInputPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : (activeScreen === 'exam-marks' || activeScreen === 'ct-mark-section') &&
             masterConfig &&
             subjectsConfig &&
             examSetup ? (
@@ -2505,13 +2559,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 )
               }
               onGoEnroll={() => navigateToScreen('stu-enrollment')}
-              examTypeFilter={
-                activeScreen === 'ct-mark-section'
-                  ? 'Class Test'
-                  : activeScreen === 'sem-mark-input'
-                    ? 'semester'
-                    : 'all'
-              }
+              examTypeFilter={activeScreen === 'ct-mark-section' ? 'Class Test' : 'all'}
             />
           ) : (activeScreen === 'exam-reports' ||
               activeScreen === 'ct-tabulation' ||
@@ -2545,12 +2593,44 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   : 'tabulation'
               }
             />
+          ) : activeScreen === 'sem-exam-date' && masterConfig && examSetup ? (
+            <SemExamDatePage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-manual-att' && masterConfig && examSetup ? (
+            <SemManualAttPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              examSetup={examSetup}
+              students={students}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
+          ) : activeScreen === 'sem-grace-mark' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemGraceMarkPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              onExamSetupUpdated={handleExamSetupUpdated}
+            />
           ) : (activeScreen === 'ct-assign' ||
               activeScreen === 'sem-add-attendance' ||
-              activeScreen === 'sem-add-cocurricular' ||
-              activeScreen === 'sem-exam-date' ||
-              activeScreen === 'sem-manual-att' ||
-              activeScreen === 'sem-grace-mark') &&
+              activeScreen === 'sem-add-cocurricular') &&
             masterConfig &&
             subjectsConfig &&
             examSetup ? (
@@ -2566,17 +2646,147 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               students={students}
               onExamSetupUpdated={handleExamSetupUpdated}
             />
+          ) : activeScreen === 'sem-mark-process' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemMarkProcessPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-result-process' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemResultProcessPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-merit-process' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemMeritProcessPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-blank-markinput' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemBlankMarkSheetPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-unassigned' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemUnassignedMarksPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-passfail' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemPassFailInfoPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-grading' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemGradingInfoPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-merit-list' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemMeritListPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-result-info' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemResultInfoPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
+          ) : activeScreen === 'sem-rep-fail-list' &&
+            masterConfig &&
+            subjectsConfig &&
+            examSetup ? (
+            <SemFailListPage
+              institute={institute}
+              currentUid={currentUid}
+              canEdit={getModulePerm('exams') === 'edit'}
+              masterConfig={masterConfig}
+              mappingsConfig={mappingsConfig}
+              subjectsConfig={subjectsConfig}
+              examSetup={examSetup}
+              students={students}
+            />
           ) : (activeScreen === 'ct-list-section' ||
-              activeScreen === 'sem-mark-process' ||
-              activeScreen === 'sem-result-process' ||
-              activeScreen === 'sem-merit-process' ||
-              activeScreen === 'sem-rep-blank-markinput' ||
-              activeScreen === 'sem-rep-unassigned' ||
-              activeScreen === 'sem-rep-passfail' ||
-              activeScreen === 'sem-rep-grading' ||
-              activeScreen === 'sem-rep-merit-list' ||
-              activeScreen === 'sem-rep-result-info' ||
-              activeScreen === 'sem-rep-fail-list' ||
               activeScreen === 'comb-create' ||
               activeScreen === 'comb-assign' ||
               activeScreen === 'comb-config' ||

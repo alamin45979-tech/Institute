@@ -824,6 +824,8 @@ export interface ExamDateConfigItem {
   publishDate: string;
   workingDays: number;
   remark: string;
+  academicYear?: string;
+  department?: string;
 }
 
 export interface ExamAdditionalAssessmentItem {
@@ -845,6 +847,8 @@ export interface ExamManualAttendanceItem {
   section: string;
   totalWorkingDays: number;
   counts: Record<string, number>;
+  academicYear?: string;
+  department?: string;
 }
 
 export interface ExamGraceMarkConfig {
@@ -855,6 +859,14 @@ export interface ExamGraceMarkConfig {
   maxSubjectsForGrace: number;
   maxTotalGrace: number;
   active: boolean;
+  academicYear?: string;
+  department?: string;
+  shift?: string;
+  section?: string;
+  subjectId?: string;
+  subjectName?: string;
+  subjectType?: string;
+  graceMark?: number;
 }
 
 export interface CombinedExamWeightItem {

@@ -845,6 +845,24 @@ export async function togglePublishExamResult(
   }
 }
 
+export async function updateExamResultMeritPositions(
+  instituteId: string,
+  uid: string,
+  resultId: string,
+  rows: ExamStudentTabulationRow[]
+): Promise<void> {
+  const path = `institutes/${instituteId}/examResults/${resultId}`;
+  try {
+    await updateDoc(doc(db, 'institutes', instituteId, 'examResults', resultId), {
+      rows,
+      processedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function computeCombinedResult(params: {
   instituteId: string;
   config: CombinedResultConfig;
