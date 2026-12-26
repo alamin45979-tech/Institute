@@ -30,6 +30,12 @@ import {
   SIDEBAR_SECTION_BN,
   useLanguage,
 } from '../lib/i18n';
+import {
+  clearLastScreen,
+  loadLastScreen,
+  saveLastScreen,
+  saveSupportInstituteId,
+} from '../lib/sessionRestore';
 import { getExamSetup } from '../services/examService';
 import { getAccountsSetup, getFeeConfig } from '../services/financeService';
 import { getAcademicConfig, listInstituteMembers } from '../services/portalService';
@@ -489,14 +495,25 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   onInstitutePatched,
 }) => {
   const { tx } = useLanguage();
-  const [activeScreen, setActiveScreen] = useState<ScreenId>(() => parseScreenFromLocation());
+  const [activeScreen, setActiveScreen] = useState<ScreenId>(() => {
+    const fromUrl = parseScreenFromLocation();
+    if (fromUrl !== 'home') return fromUrl;
+    const saved = loadLastScreen(institute.id);
+    if (saved && KNOWN_SCREEN_IDS.has(saved)) {
+      return saved as ScreenId;
+    }
+    return 'home';
+  });
   const [comingSoonLabel, setComingSoonLabel] = useState<{ label: string; phase?: string }>({
     label: '',
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(
-    () => parseScreenFromLocation() === 'home'
-  );
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
+    const fromUrl = parseScreenFromLocation();
+    if (fromUrl !== 'home') return false;
+    const saved = loadLastScreen(institute.id);
+    return !(saved && KNOWN_SCREEN_IDS.has(saved) && saved !== 'home');
+  });
   const [menuSearch, setMenuSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -506,6 +523,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const activeScreenRef = useRef<ScreenId>(activeScreen);
   activeScreenRef.current = activeScreen;
+  useEffect(() => {
+    saveLastScreen(institute.id, activeScreen);
+  }, [institute.id, activeScreen]);
   const isSupportModeRef = useRef<boolean>(isSupportMode);
   isSupportModeRef.current = isSupportMode;
   const overlayPushedRef = useRef<boolean>(false);
@@ -1004,6 +1024,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   };
 
   const handleExitSupportClean = () => {
+    clearLastScreen(institute.id);
+    saveSupportInstituteId(null);
     clearScreenQueryParam();
     onExitSupportMode();
   };

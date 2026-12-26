@@ -5,6 +5,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { createDefaultPlatformLandingConfig } from './lib/defaults';
 import { LanguageProvider, useLanguage } from './lib/i18n';
+import {
+  clearAllPortalSessionState,
+  loadSupportInstituteId,
+  saveSupportInstituteId,
+} from './lib/sessionRestore';
 import type { Institute, InstituteMember, PlatformLandingConfig } from './types/portal';
 
 const PortalWorkspace = lazy(() =>
@@ -135,7 +140,26 @@ function PortalApp() {
         writeSessionHint(true);
         // Trigger data load in background so Super Admin Console appears immediately
         void portalMod.ensureUserProfile(user).catch(() => undefined);
-        void refreshSuperAdminData();
+        const savedSupportId = loadSupportInstituteId();
+        if (savedSupportId) {
+          void portalMod
+            .getInstituteById(savedSupportId)
+            .then((inst) => {
+              if (inst) {
+                setActiveInstitute(inst);
+                setActiveMember(null);
+                setIsSupportMode(true);
+              } else {
+                saveSupportInstituteId(null);
+                void refreshSuperAdminData();
+              }
+            })
+            .catch(() => {
+              void refreshSuperAdminData();
+            });
+        } else {
+          void refreshSuperAdminData();
+        }
         return;
       }
 
@@ -165,6 +189,7 @@ function PortalApp() {
     const handlePop = (event: PopStateEvent) => {
       setPublicRoute(parsePublicRouteFromLocation());
       if (isSupportModeRef.current && !event.state?.supportMode) {
+        saveSupportInstituteId(null);
         setActiveInstitute(null);
         setIsSupportMode(false);
         stripScreenQueryFromUrl();
@@ -261,6 +286,7 @@ function PortalApp() {
               setAuthError(null);
             }
             writeSessionHint(false);
+            clearAllPortalSessionState();
             setIsSuperAdmin(false);
             setInstitutes([]);
             setActiveInstitute(null);
@@ -442,6 +468,7 @@ function PortalApp() {
       const { authMod, fbMod } = await loadFirebaseRuntime();
       await authMod.signOut(fbMod.auth);
       writeSessionHint(false);
+      clearAllPortalSessionState();
       setActiveInstitute(null);
       setActiveMember(null);
       setIsSupportMode(false);
@@ -454,6 +481,7 @@ function PortalApp() {
   };
 
   const handleOpenInstitutePortal = async (institute: Institute) => {
+    saveSupportInstituteId(institute.id);
     if (typeof window !== 'undefined') {
       window.history.replaceState({ saConsole: true }, '', '/');
       window.history.pushState(
@@ -468,6 +496,7 @@ function PortalApp() {
   };
 
   const handleExitSupportMode = () => {
+    saveSupportInstituteId(null);
     if (typeof window !== 'undefined') {
       window.history.replaceState({ saConsole: true }, '', '/');
     }
