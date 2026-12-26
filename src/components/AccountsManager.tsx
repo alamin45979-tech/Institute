@@ -640,7 +640,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                           {tx('Amount (৳) *', 'পরিমাণ (৳) *')}
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={1}
                           required
                           value={amount}
@@ -979,7 +979,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                           {tx('Cash in Hand (৳)', 'হাতে নগদ (৳)')}
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           value={openingCash}
                           onChange={(e) => setOpeningCash(e.target.value)}
@@ -991,7 +991,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                           {tx('Bank Balance (৳)', 'ব্যাংক জমা (৳)')}
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           value={openingBank}
                           onChange={(e) => setOpeningBank(e.target.value)}

@@ -1900,7 +1900,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                       <div>
                         <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Full', 'পূর্ণমান')}</label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={10}
                           disabled={!canEdit}
                           value={row.fullMarks}
@@ -1916,7 +1916,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                       <div>
                         <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Pass', 'পাশ')}</label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={row.passMarks}
@@ -1932,7 +1932,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                       <div>
                         <label className="block text-[10px] font-semibold text-slate-500 mb-1">{tx('Serial', 'সিরিয়াল')}</label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={1}
                           disabled={!canEdit}
                           value={row.serial}
@@ -1991,7 +1991,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                         </td>
                         <td className="py-2.5 px-4">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={10}
                             disabled={!canEdit}
                             value={row.fullMarks}
@@ -2008,7 +2008,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                         </td>
                         <td className="py-2.5 px-4">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             disabled={!canEdit}
                             value={row.passMarks}
@@ -2025,7 +2025,7 @@ export const SubjectSetupSettings: React.FC<SubjectSetupSettingsProps> = ({
                         </td>
                         <td className="py-2.5 px-4">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={1}
                             disabled={!canEdit}
                             value={row.serial}

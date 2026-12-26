@@ -1937,7 +1937,7 @@ export const ExamProcessAndReportsSuite: React.FC<ExamProcessAndReportsSuiteProp
                     {isBn ? 'ওয়েট (%)' : 'Weight (%)'}
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={1}
                     max={100}
                     value={addWeightPct}

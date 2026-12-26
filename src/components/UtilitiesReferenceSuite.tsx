@@ -1175,7 +1175,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                 {bn ? 'শুরুর সিট নং' : 'Start Seat #'}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={1}
                 value={seatStartNo}
                 onChange={(e) => setSeatStartNo(Math.max(1, Number(e.target.value) || 1))}
@@ -1864,7 +1864,7 @@ export const UtilitiesReferenceSuite: React.FC<UtilitiesReferenceSuiteProps> = (
                   {bn ? 'এসএমএস পরিমাণ' : 'Quantity (Min 100)'}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={100}
                   step={100}
                   required

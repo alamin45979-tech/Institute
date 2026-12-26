@@ -583,7 +583,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরিমাণ (৳)' : 'Amount (৳)'}</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={1}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
@@ -798,7 +798,7 @@ export const AccountsReferenceSuite: React.FC<AccountsReferenceSuiteProps> = ({
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরিমাণ (৳)' : 'Amount (৳)'}</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={1}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}

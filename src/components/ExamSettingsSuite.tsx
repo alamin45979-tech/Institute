@@ -977,7 +977,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   {isBn ? 'ক্রমিক' : 'Serial'}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={1}
                   value={codeSerial}
                   onChange={(e) => setCodeSerial(e.target.value)}
@@ -1159,7 +1159,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                     {isBn ? 'ওয়েট (%)' : 'Weight (%)'}
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={0}
                     max={100}
                     value={mapWeight}
@@ -1496,7 +1496,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                           {label}
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={row[field]}
@@ -1512,7 +1512,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                         Pass Marks
                       </label>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         disabled={!canEdit}
                         value={row.passMarks}
@@ -1567,7 +1567,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                       ).map((field) => (
                         <td key={field} className="px-1.5 py-1.5 text-center">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             disabled={!canEdit}
                             value={row[field]}
@@ -1583,7 +1583,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                       </td>
                       <td className="px-1.5 py-1.5 text-center">
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={row.passMarks}
@@ -1663,7 +1663,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'সর্বোচ্চ নম্বর' : 'Max Marks'}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={1}
                 value={addMaxMarks}
                 onChange={(e) => setAddMaxMarks(e.target.value)}
@@ -1708,7 +1708,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                           {isBn ? `প্রাপ্ত নম্বর (/${addMaxMarks})` : `Score (/${addMaxMarks})`}
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           max={Number(addMaxMarks) || 100}
                           disabled={!canEdit}
@@ -1791,7 +1791,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                         <td className="px-4 py-2 text-slate-900 font-medium">{st.name}</td>
                         <td className="px-4 py-2 text-center">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             max={Number(addMaxMarks) || 100}
                             disabled={!canEdit}
@@ -1903,7 +1903,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'মোট কর্মদিবস' : 'Working Days'}</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={dateWorkingDays}
                   onChange={(e) => setDateWorkingDays(e.target.value)}
@@ -2088,7 +2088,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                 {isBn ? 'মোট কর্মদিবস' : 'Total Working Days'}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={1}
                 value={totalWorkingDays}
                 onChange={(e) => setTotalWorkingDays(e.target.value)}
@@ -2130,7 +2130,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                       </div>
                     </div>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={0}
                       max={tot}
                       disabled={!canEdit}
@@ -2173,7 +2173,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                       <td className="px-4 py-2 font-medium text-slate-900">{st.name}</td>
                       <td className="px-4 py-2 text-center">
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           max={tot}
                           disabled={!canEdit}
@@ -2230,7 +2230,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   {isBn ? 'প্রতি বিষয়' : 'Per Subject'}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={gracePerSub}
                   onChange={(e) => setGracePerSub(e.target.value)}
@@ -2242,7 +2242,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   {isBn ? 'সর্বোচ্চ বিষয়' : 'Max Subjects'}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={graceMaxSubs}
                   onChange={(e) => setGraceMaxSubs(e.target.value)}
@@ -2254,7 +2254,7 @@ export const ExamSettingsSuite: React.FC<ExamSettingsSuiteProps> = ({
                   {isBn ? 'সর্বোচ্চ মোট' : 'Max Total'}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={graceMaxTotal}
                   onChange={(e) => setGraceMaxTotal(e.target.value)}

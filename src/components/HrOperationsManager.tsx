@@ -1148,7 +1148,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                   Max Allowed Days / Year
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={1}
                   max={365}
                   value={newTypeMaxDays}
@@ -1376,7 +1376,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">Bonus (৳)</label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={e.bonus}
@@ -1389,7 +1389,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">Deduct (৳)</label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={e.deductions}
@@ -1488,7 +1488,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={e.bonus}
@@ -1500,7 +1500,7 @@ export const HrOperationsManager: React.FC<HrOperationsManagerProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           disabled={!canEdit}
                           value={e.deductions}

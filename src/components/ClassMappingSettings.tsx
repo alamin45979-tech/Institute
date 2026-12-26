@@ -814,7 +814,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
                   </div>
                 </div>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={val}
                   readOnly={!isChecked || !canEdit}
@@ -886,7 +886,7 @@ export const ClassMappingSettings: React.FC<ClassMappingSettingsProps> = ({
                     <td className="py-2.5 px-4 text-slate-800">{pair.className}</td>
                     <td className="py-2.5 px-4">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         value={val}
                         readOnly={!isChecked || !canEdit}

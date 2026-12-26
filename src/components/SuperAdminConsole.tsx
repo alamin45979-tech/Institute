@@ -32,6 +32,7 @@ import {
   sanitizeNameOnly,
   sanitizePhoneInput,
 } from '../lib/inputValidation';
+import { parseEnglishNumber, sanitizeNumericInput } from '../lib/numericInput';
 import {
   createInstituteWithCredentials,
   deleteInstituteRecord,
@@ -101,9 +102,9 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
     principalName: 'Principal Office',
     planName: 'Standard Annual',
     subscriptionExpiresAt: '2027-12-31',
-    studentLimit: 1000,
-    smsBalanceMasking: 100,
-    smsBalanceNonMasking: 500,
+    studentLimit: '1000',
+    smsBalanceMasking: '100',
+    smsBalanceNonMasking: '500',
     portalUsername: '',
     portalPassword: '',
     enabledModules: [...DEFAULT_ENABLED_MODULES] as PortalModuleId[],
@@ -123,9 +124,9 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
     address: '',
     planName: '',
     subscriptionExpiresAt: '',
-    studentLimit: 1000,
-    smsBalanceMasking: 0,
-    smsBalanceNonMasking: 0,
+    studentLimit: '1000',
+    smsBalanceMasking: '0',
+    smsBalanceNonMasking: '0',
     instituteType: 'Combined' as InstituteType,
     enabledModules: [] as PortalModuleId[],
   });
@@ -279,9 +280,26 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
       );
       return;
     }
+    const parsedStudentLimit = Math.floor(parseEnglishNumber(createForm.studentLimit, 0));
+    if (parsedStudentLimit < 1) {
+      setErrorMsg(
+        tx(
+          'Student limit must be a valid English number (at least 1).',
+          'ছাত্র-ছাত্রী সংখ্যা লিমিট অবশ্যই ইংরেজি সংখ্যায় (কমপক্ষে 1) দিতে হবে।'
+        )
+      );
+      return;
+    }
+    const parsedMasking = Math.max(0, Math.floor(parseEnglishNumber(createForm.smsBalanceMasking, 0)));
+    const parsedNonMasking = Math.max(0, Math.floor(parseEnglishNumber(createForm.smsBalanceNonMasking, 0)));
     setBusyId('create');
     try {
-      const created = await createInstituteWithCredentials(superAdminUid, createForm);
+      const created = await createInstituteWithCredentials(superAdminUid, {
+        ...createForm,
+        studentLimit: parsedStudentLimit,
+        smsBalanceMasking: parsedMasking,
+        smsBalanceNonMasking: parsedNonMasking,
+      });
       const issuedPassword = createForm.portalPassword;
       setVaultMap((prev) => ({
         ...prev,
@@ -310,9 +328,9 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
         principalName: 'Principal Office',
         planName: 'Standard Annual',
         subscriptionExpiresAt: '2027-12-31',
-        studentLimit: 1000,
-        smsBalanceMasking: 100,
-        smsBalanceNonMasking: 500,
+        studentLimit: '1000',
+        smsBalanceMasking: '100',
+        smsBalanceNonMasking: '500',
         portalUsername: '',
         portalPassword: '',
         enabledModules: [...DEFAULT_ENABLED_MODULES],
@@ -354,9 +372,9 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
       address: inst.address,
       planName: inst.planName,
       subscriptionExpiresAt: inst.subscriptionExpiresAt,
-      studentLimit: inst.studentLimit,
-      smsBalanceMasking: inst.smsBalanceMasking,
-      smsBalanceNonMasking: inst.smsBalanceNonMasking,
+      studentLimit: String(inst.studentLimit ?? 0),
+      smsBalanceMasking: String(inst.smsBalanceMasking ?? 0),
+      smsBalanceNonMasking: String(inst.smsBalanceNonMasking ?? 0),
       instituteType: inst.instituteType,
       enabledModules: [...inst.enabledModules],
     });
@@ -408,9 +426,9 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
         logoInitials: manageTarget.logoInitials || initials,
         planName: manageForm.planName,
         subscriptionExpiresAt: manageForm.subscriptionExpiresAt,
-        studentLimit: Number(manageForm.studentLimit),
-        smsBalanceMasking: Number(manageForm.smsBalanceMasking),
-        smsBalanceNonMasking: Number(manageForm.smsBalanceNonMasking),
+        studentLimit: Math.max(0, Math.floor(parseEnglishNumber(manageForm.studentLimit, 0))),
+        smsBalanceMasking: Math.max(0, Math.floor(parseEnglishNumber(manageForm.smsBalanceMasking, 0))),
+        smsBalanceNonMasking: Math.max(0, Math.floor(parseEnglishNumber(manageForm.smsBalanceNonMasking, 0))),
         instituteType: manageForm.instituteType,
         enabledModules: manageForm.enabledModules,
       });
@@ -1364,12 +1382,18 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Student Limit</label>
                   <input
-                    type="number"
-                    min={50}
+                    type="text"
+                    inputMode="numeric"
+                    data-en-num="int"
+                    lang="en"
                     required
+                    placeholder="e.g. 1000"
                     value={createForm.studentLimit}
                     onChange={(e) =>
-                      setCreateForm({ ...createForm, studentLimit: Number(e.target.value) })
+                      setCreateForm({
+                        ...createForm,
+                        studentLimit: sanitizeNumericInput(e.target.value, { allowDecimal: false }),
+                      })
                     }
                     className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg"
                   />
@@ -1377,12 +1401,18 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Non-Masking SMS</label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    data-en-num="int"
+                    lang="en"
                     required
+                    placeholder="e.g. 500"
                     value={createForm.smsBalanceNonMasking}
                     onChange={(e) =>
-                      setCreateForm({ ...createForm, smsBalanceNonMasking: Number(e.target.value) })
+                      setCreateForm({
+                        ...createForm,
+                        smsBalanceNonMasking: sanitizeNumericInput(e.target.value, { allowDecimal: false }),
+                      })
                     }
                     className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg"
                   />
@@ -1606,12 +1636,18 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Student Limit</label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    data-en-num="int"
+                    lang="en"
                     required
+                    placeholder="e.g. 1000"
                     value={manageForm.studentLimit}
                     onChange={(e) =>
-                      setManageForm({ ...manageForm, studentLimit: Number(e.target.value) })
+                      setManageForm({
+                        ...manageForm,
+                        studentLimit: sanitizeNumericInput(e.target.value, { allowDecimal: false }),
+                      })
                     }
                     className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg"
                   />
@@ -1640,12 +1676,18 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                     SMS Balance (Masking)
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    data-en-num="int"
+                    lang="en"
                     required
+                    placeholder="e.g. 0"
                     value={manageForm.smsBalanceMasking}
                     onChange={(e) =>
-                      setManageForm({ ...manageForm, smsBalanceMasking: Number(e.target.value) })
+                      setManageForm({
+                        ...manageForm,
+                        smsBalanceMasking: sanitizeNumericInput(e.target.value, { allowDecimal: false }),
+                      })
                     }
                     className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg"
                   />
@@ -1655,14 +1697,17 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                     SMS Balance (Non-Masking)
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    data-en-num="int"
+                    lang="en"
                     required
+                    placeholder="e.g. 500"
                     value={manageForm.smsBalanceNonMasking}
                     onChange={(e) =>
                       setManageForm({
                         ...manageForm,
-                        smsBalanceNonMasking: Number(e.target.value),
+                        smsBalanceNonMasking: sanitizeNumericInput(e.target.value, { allowDecimal: false }),
                       })
                     }
                     className="w-full px-3 py-2 text-sm font-mono-num border border-slate-300 rounded-lg"

@@ -676,7 +676,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                       </div>
                     </div>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={0}
                       disabled={!canEdit}
                       value={amountDrafts[m.id] ?? String(m.amount)}
@@ -712,7 +712,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
                         <td className="px-4 py-2 font-medium text-slate-800">{m.feeHeadName}</td>
                         <td className="px-4 py-2 text-center">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             disabled={!canEdit}
                             value={amountDrafts[m.id] ?? String(m.amount)}
@@ -795,7 +795,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'বিলম্ব জরিমানা (৳)' : 'Late Fine (৳)'}</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 value={dsFine}
                 onChange={(e) => setDsFine(e.target.value)}
@@ -1018,7 +1018,7 @@ export const FeesReferenceSuite: React.FC<FeesReferenceSuiteProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ডিফল্ট পরিমাণ (৳)' : 'Default Amount (৳)'}</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 value={newSubHeadAmt}
                 onChange={(e) => setNewSubHeadAmt(e.target.value)}

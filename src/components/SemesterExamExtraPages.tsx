@@ -554,7 +554,7 @@ export const SemExamDatePage: React.FC<
                             </td>
                             <td className="p-2 border-r border-[#e5f3ef]">
                               <input
-                                type="number"
+                                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                                 min="0"
                                 value={d.workingDays}
                                 onChange={(e) =>
@@ -803,7 +803,7 @@ export const SemExamDatePage: React.FC<
               </div>
               <div>
                 <label className="text-[13px] text-[#12343a] block mb-1">Working Days</label>
-                <input type="number" min="0" value={editWorkingDays} onChange={(e) => setEditWorkingDays(e.target.value)} className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px]" />
+                <input type="text" inputMode="decimal" data-en-num="dec" lang="en" min="0" value={editWorkingDays} onChange={(e) => setEditWorkingDays(e.target.value)} className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px]" />
               </div>
               <div>
                 <label className="text-[13px] text-[#12343a] block mb-1">Remark</label>
@@ -1079,7 +1079,7 @@ export const SemManualAttPage: React.FC<
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
-              type="number"
+              type="text" inputMode="decimal" data-en-num="dec" lang="en"
               min="0"
               value={workingDaysInput}
               onChange={(e) => setWorkingDaysInput(e.target.value)}
@@ -1139,7 +1139,7 @@ export const SemManualAttPage: React.FC<
                         </td>
                         <td className="px-3 py-[8px] text-center">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min="0"
                             max={appliedWorkingDays || undefined}
                             value={counts[stu.id] ?? ''}
@@ -1623,7 +1623,7 @@ export const SemGraceMarkPage: React.FC<
                           </td>
                           <td className="px-3 py-[8px] text-center">
                             <input
-                              type="number"
+                              type="text" inputMode="decimal" data-en-num="dec" lang="en"
                               min="0"
                               value={graceDrafts[sub.id] ?? ''}
                               onChange={(e) =>
@@ -1873,7 +1873,7 @@ export const SemGraceMarkPage: React.FC<
               <div>
                 <label className="text-[13px] text-[#12343a] block mb-1">New Grace Mark</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min="0"
                   value={bulkGraceVal}
                   onChange={(e) => setBulkGraceVal(e.target.value)}

@@ -782,7 +782,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                 {tx('Written Max', 'লিখিত পূর্ণমান')}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 disabled={!canEdit}
                 value={writtenMax}
@@ -799,7 +799,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                 {tx('MCQ Max', 'নৈর্ব্যক্তিক পূর্ণমান')}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 disabled={!canEdit}
                 value={mcqMax}
@@ -816,7 +816,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                 {tx('Practical Max', 'ব্যবহারিক পূর্ণমান')}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 disabled={!canEdit}
                 value={practicalMax}
@@ -833,7 +833,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                 {tx('Full Marks', 'মোট পূর্ণমান')}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={1}
                 disabled={!canEdit}
                 value={fullMarks}
@@ -846,7 +846,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                 {tx('Pass Marks', 'পাস নম্বর')}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 disabled={!canEdit}
                 value={passMarks}
@@ -983,7 +983,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           {tx('Written', 'লিখিত')} ({writtenMax})
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           max={writtenMax}
                           disabled={!canEdit || d.absent || writtenMax === 0}
@@ -998,7 +998,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           {tx('MCQ', 'নৈর্ব্যক্তিক')} ({mcqMax})
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           max={mcqMax}
                           disabled={!canEdit || d.absent || mcqMax === 0}
@@ -1013,7 +1013,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                           {tx('Practical', 'ব্যবহারিক')} ({practicalMax})
                         </label>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           max={practicalMax}
                           disabled={!canEdit || d.absent || practicalMax === 0}
@@ -1129,7 +1129,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                         </td>
                         <td className="py-2 px-3">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             max={writtenMax}
                             disabled={!canEdit || d.absent || writtenMax === 0}
@@ -1141,7 +1141,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                         </td>
                         <td className="py-2 px-3">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             max={mcqMax}
                             disabled={!canEdit || d.absent || mcqMax === 0}
@@ -1153,7 +1153,7 @@ export const ExamMarksManager: React.FC<ExamMarksManagerProps> = ({
                         </td>
                         <td className="py-2 px-3">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             max={practicalMax}
                             disabled={!canEdit || d.absent || practicalMax === 0}

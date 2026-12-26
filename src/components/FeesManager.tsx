@@ -1103,7 +1103,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                     {tx('Amount (৳ BDT)', 'পরিমাণ (৳ টাকা)')}
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={1}
                     required
                     value={mapAmount}
@@ -1417,7 +1417,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                       {tx('Discount Value', 'ছাড়ের মান')}
                     </label>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={1}
                       required
                       value={waiverValue}
@@ -2165,7 +2165,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                         )}
                       </div>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         value={payDrafts[b.feeHeadId] ?? ''}
                         onChange={(e) =>
@@ -2189,7 +2189,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                         </div>
                       </div>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         value={payDrafts['late-fee'] ?? '0'}
                         onChange={(e) =>
@@ -2210,7 +2210,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                           </div>
                         </div>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal" data-en-num="dec" lang="en"
                           min={0}
                           value={payDrafts['prev-unpaid'] ?? '0'}
                           onChange={(e) =>
@@ -2249,7 +2249,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                         </td>
                         <td className="py-2 px-3 text-right">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             value={payDrafts[b.feeHeadId] ?? ''}
                             onChange={(e) =>
@@ -2293,7 +2293,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                         </td>
                         <td className="py-2 px-3 text-right">
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             value={payDrafts['late-fee'] ?? '0'}
                             onChange={(e) =>
@@ -2324,7 +2324,7 @@ export const FeesManager: React.FC<FeesManagerProps> = ({
                           </td>
                           <td className="py-2 px-3 text-right">
                             <input
-                              type="number"
+                              type="text" inputMode="decimal" data-en-num="dec" lang="en"
                               min={0}
                               value={payDrafts['prev-unpaid'] ?? '0'}
                               onChange={(e) =>

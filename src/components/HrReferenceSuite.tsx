@@ -684,7 +684,7 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     {tx('Working Hours / Day', 'দৈনিক কর্মঘণ্টা')}
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={1}
                     max={16}
                     disabled={!canEdit}
@@ -1104,7 +1104,7 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                   <div>
                     <label className="block text-[10px] text-slate-500 mb-0.5">{tx('Basic', 'মূল বেতন')}</label>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={0}
                       disabled={!canEdit}
                       value={getVal(s, 'basicSalary')}
@@ -1277,7 +1277,7 @@ export const HrReferenceSuite: React.FC<HrReferenceSuiteProps> = ({
                     </td>
                     <td className="px-2 py-1.5">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         disabled={!canEdit}
                         value={getVal(s, 'basicSalary')}

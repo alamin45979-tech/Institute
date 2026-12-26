@@ -529,7 +529,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'ডিফল্ট টাকা (৳)' : 'Default (৳)'}</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={linkDefaultAmt}
                   onChange={(e) => setLinkDefaultAmt(e.target.value)}
@@ -756,7 +756,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'পরিমাণ (৳)' : 'Amount (৳)'}</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 value={cfgFeeAmt}
                 onChange={(e) => setCfgFeeAmt(e.target.value)}
@@ -992,7 +992,7 @@ export const OpenPaymentSuite: React.FC<OpenPaymentSuiteProps> = ({
               <div className="w-[calc(50%-0.375rem)] sm:w-24">
                 <label className="block text-xs font-medium text-slate-600 mb-1">{isBn ? 'টাকা (৳)' : 'Amount'}</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={0}
                   value={trxAmt}
                   onChange={(e) => setTrxAmt(e.target.value)}

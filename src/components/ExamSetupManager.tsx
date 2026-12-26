@@ -796,7 +796,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                     </td>
                     <td className="py-2 px-3 sm:px-4">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         max={100}
                         disabled={!canEdit}
@@ -807,7 +807,7 @@ export const ExamSetupManager: React.FC<ExamSetupManagerProps> = ({
                     </td>
                     <td className="py-2 px-3 sm:px-4">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         max={5}
                         step="0.05"

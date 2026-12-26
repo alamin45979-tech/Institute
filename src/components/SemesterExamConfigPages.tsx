@@ -323,7 +323,7 @@ export const SemCtMappingPage: React.FC<Omit<SemExamConfigPageProps, 'subjectsCo
                 <div>
                   <div className="text-[13px] text-[#12343a] mb-1">Weight (%)</div>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={0}
                     max={100}
                     value={weightPct}
@@ -2106,7 +2106,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">WR Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editWrMax}
                     onChange={(e) => setEditWrMax(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2115,7 +2115,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">WR Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editWrPass}
                     onChange={(e) => setEditWrPass(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2124,7 +2124,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">MCQ Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editMcqMax}
                     onChange={(e) => setEditMcqMax(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2133,7 +2133,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">MCQ Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editMcqPass}
                     onChange={(e) => setEditMcqPass(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2142,7 +2142,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">PR Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editPrMax}
                     onChange={(e) => setEditPrMax(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2151,7 +2151,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">PR Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     value={editPrPass}
                     onChange={(e) => setEditPrPass(e.target.value)}
                     className="w-full h-[40px] rounded-[8px] border border-[#b9ddd5] px-3 text-[13.5px] outline-none focus:border-[#5dcbbb]"
@@ -2323,7 +2323,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">WR Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addWrMax}
                     onChange={(e) => setAddWrMax(e.target.value)}
@@ -2333,7 +2333,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">WR Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addWrPass}
                     onChange={(e) => setAddWrPass(e.target.value)}
@@ -2343,7 +2343,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">MCQ Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addMcqMax}
                     onChange={(e) => setAddMcqMax(e.target.value)}
@@ -2353,7 +2353,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">MCQ Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addMcqPass}
                     onChange={(e) => setAddMcqPass(e.target.value)}
@@ -2363,7 +2363,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">PR Total</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addPrMax}
                     onChange={(e) => setAddPrMax(e.target.value)}
@@ -2373,7 +2373,7 @@ export const SemMarkConfigurePage: React.FC<SemExamConfigPageProps> = ({
                 <div>
                   <label className="text-[13px] text-[#12343a] block mb-1">PR Pass</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min="0"
                     value={addPrPass}
                     onChange={(e) => setAddPrPass(e.target.value)}

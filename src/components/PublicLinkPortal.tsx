@@ -576,7 +576,7 @@ export const PublicLinkPortal: React.FC<PublicLinkPortalProps> = ({
                       {tx('Amount (BDT)', 'টাকার পরিমাণ (৳)')} *
                     </label>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={1}
                       required
                       readOnly={!link.allowCustomAmount && feeItemsTotal === null}

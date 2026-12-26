@@ -1431,7 +1431,7 @@ export const StudentAttendanceSuite: React.FC<StudentAttendanceSuiteProps> = ({
               <div className="inline-flex items-center gap-1.5">
                 <span className="text-slate-500">{tx('Rows:', 'সারি:')}</span>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={5}
                   max={80}
                   value={blankRowCount}

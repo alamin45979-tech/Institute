@@ -1512,7 +1512,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Basic Salary (৳)</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={0}
                     value={formState.basicSalary}
                     onChange={(e) =>
@@ -1524,7 +1524,7 @@ export const HrStaffManager: React.FC<HrStaffManagerProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Allowances (৳)</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-en-num="dec" lang="en"
                     min={0}
                     value={formState.allowances}
                     onChange={(e) =>

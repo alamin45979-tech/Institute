@@ -1752,7 +1752,7 @@ export const AttendanceManager: React.FC<AttendanceManagerProps> = ({
                   {tx('Max Allowed Days / Year', 'সর্বোচ্চ অনুমোদিত দিন / বছর')}
                 </label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-en-num="dec" lang="en"
                   min={1}
                   max={365}
                   value={newTypeMaxDays}

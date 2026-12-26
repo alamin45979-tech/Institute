@@ -1798,7 +1798,7 @@ export const SmsAndAdmissionManager: React.FC<SmsAndAdmissionManagerProps> = ({
                 Form / Application Fee (৳)
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 value={admSettingsDraft.applicationFee}
                 onChange={(e) =>

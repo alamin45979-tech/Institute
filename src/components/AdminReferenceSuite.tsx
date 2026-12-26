@@ -859,7 +859,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                 {bn ? 'পূর্ণমান' : 'Full Marks'}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={10}
                 value={mapFullMarks}
                 onChange={(e) => setMapFullMarks(Number(e.target.value) || 100)}
@@ -871,7 +871,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                 {bn ? 'পাস নম্বর' : 'Pass Marks'}
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-en-num="dec" lang="en"
                 min={0}
                 value={mapPassMarks}
                 onChange={(e) => setMapPassMarks(Number(e.target.value) || 33)}
@@ -1090,7 +1090,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                       {bn ? 'ফর্ম ফি (৳)' : 'Form Fee (BDT)'}
                     </label>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={0}
                       value={row.formFee}
                       onChange={(e) =>
@@ -1108,7 +1108,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                       {bn ? 'ভর্তি ফি (৳)' : 'Admission Fee (BDT)'}
                     </label>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal" data-en-num="dec" lang="en"
                       min={0}
                       value={row.admissionFee}
                       onChange={(e) =>
@@ -1144,7 +1144,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                     <td className="px-3 py-2 font-bold text-slate-900">{row.className}</td>
                     <td className="px-3 py-2">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         value={row.formFee}
                         onChange={(e) =>
@@ -1159,7 +1159,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                     </td>
                     <td className="px-3 py-2">
                       <input
-                        type="number"
+                        type="text" inputMode="decimal" data-en-num="dec" lang="en"
                         min={0}
                         value={row.admissionFee}
                         onChange={(e) =>
@@ -1298,7 +1298,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
               ))}
             </select>
             <input
-              type="number"
+              type="text" inputMode="decimal" data-en-num="dec" lang="en"
               min={0}
               value={defaultPassMark}
               onChange={(e) => setDefaultPassMark(Number(e.target.value) || 0)}
@@ -1402,7 +1402,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                             {bn ? 'নম্বর' : 'Mark'}
                           </label>
                           <input
-                            type="number"
+                            type="text" inputMode="decimal" data-en-num="dec" lang="en"
                             min={0}
                             max={effectiveFullMark}
                             value={d.mark}
@@ -1499,7 +1499,7 @@ export const AdminReferenceSuite: React.FC<AdminReferenceSuiteProps> = ({
                           </td>
                           <td className="px-3 py-2">
                             <input
-                              type="number"
+                              type="text" inputMode="decimal" data-en-num="dec" lang="en"
                               min={0}
                               max={effectiveFullMark}
                               value={d.mark}
