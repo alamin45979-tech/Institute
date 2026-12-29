@@ -2597,6 +2597,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               masterConfig={masterConfig}
               mappingsConfig={mappingsConfig}
               examSetup={examSetup}
+              students={students}
               onGoMarks={() =>
                 navigateToScreen(
                   activeScreen.startsWith('ct-') ? 'ct-mark-section' : 'sem-mark-input'

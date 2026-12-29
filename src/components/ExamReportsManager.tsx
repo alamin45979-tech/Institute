@@ -1,18 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
   FileText,
+  Loader2,
   Printer,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
+import html2canvas from 'html2canvas-pro';
+import { jsPDF } from 'jspdf';
 import { getExamResult, makeResultId, togglePublishExamResult } from '../services/examService';
 import { useLanguage } from '../lib/i18n';
+import {
+  AcademicTranscriptSheet,
+  type TranscriptDisplayOptions,
+} from './AcademicTranscriptSheet';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -20,6 +30,7 @@ import type {
   ExamSetupPayload,
   ExamStudentTabulationRow,
   Institute,
+  StudentRecord,
 } from '../types/portal';
 
 interface ExamReportsManagerProps {
@@ -29,9 +40,34 @@ interface ExamReportsManagerProps {
   masterConfig: AcademicMasterPayload;
   mappingsConfig: ClassMappingsPayload | null;
   examSetup: ExamSetupPayload;
+  students?: StudentRecord[];
   onGoMarks: () => void;
   examTypeFilter?: 'Class Test' | 'semester' | 'all';
   defaultFocus?: 'tabulation' | 'marksheet';
+}
+
+const TRANSCRIPT_OPTS_KEY = 'ip_transcript_opts_v1';
+
+const DEFAULT_TRANSCRIPT_OPTS: Omit<TranscriptDisplayOptions, 'customRemark'> = {
+  template: 'classic',
+  showGradeScale: true,
+  showHighest: true,
+  showChart: false,
+  showWatermark: true,
+  showPhoto: true,
+  showVerification: true,
+  showPromotion: true,
+};
+
+function loadSavedTranscriptOpts(): Omit<TranscriptDisplayOptions, 'customRemark'> {
+  try {
+    const raw = window.localStorage.getItem(TRANSCRIPT_OPTS_KEY);
+    if (!raw) return DEFAULT_TRANSCRIPT_OPTS;
+    const parsed = JSON.parse(raw) as Partial<Omit<TranscriptDisplayOptions, 'customRemark'>>;
+    return { ...DEFAULT_TRANSCRIPT_OPTS, ...parsed };
+  } catch {
+    return DEFAULT_TRANSCRIPT_OPTS;
+  }
 }
 
 export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
@@ -41,6 +77,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   masterConfig,
   mappingsConfig,
   examSetup,
+  students = [],
   onGoMarks,
   examTypeFilter = 'all',
   defaultFocus = 'tabulation',
@@ -114,6 +151,85 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     null
   );
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [transcriptOpts, setTranscriptOpts] = useState<Omit<TranscriptDisplayOptions, 'customRemark'>>(
+    () => loadSavedTranscriptOpts()
+  );
+  const [customRemarksByStudent, setCustomRemarksByStudent] = useState<Record<string, string>>({});
+  const [showCustomizeBar, setShowCustomizeBar] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const transcriptSheetRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TRANSCRIPT_OPTS_KEY, JSON.stringify(transcriptOpts));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [transcriptOpts]);
+
+  const studentLookup = useMemo(() => {
+    const byId = new Map<string, StudentRecord>();
+    const byCode = new Map<string, StudentRecord>();
+    for (const stu of students) {
+      byId.set(stu.id, stu);
+      if (stu.studentCode) byCode.set(stu.studentCode.trim().toLowerCase(), stu);
+    }
+    return { byId, byCode };
+  }, [students]);
+
+  const selectedStudentRecord = useMemo(() => {
+    if (!selectedStudentRow) return null;
+    return (
+      studentLookup.byId.get(selectedStudentRow.studentId) ||
+      studentLookup.byCode.get(selectedStudentRow.studentCode.trim().toLowerCase()) ||
+      null
+    );
+  }, [selectedStudentRow, studentLookup]);
+
+  const handleDownloadTranscriptPdf = async () => {
+    if (!transcriptSheetRef.current || !selectedStudentRow || !resultDoc) return;
+    setDownloadingPdf(true);
+    try {
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      const canvas = await html2canvas(transcriptSheetRef.current, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+      });
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
+      const imgW = canvas.width;
+      const imgH = canvas.height;
+      const ratio = Math.min(maxW / imgW, maxH / imgH);
+      const drawW = imgW * ratio;
+      const drawH = imgH * ratio;
+      const x = (pageW - drawW) / 2;
+      const y = margin;
+      const imgData = canvas.toDataURL('image/png');
+      pdf.addImage(imgData, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+      const safeName = `${selectedStudentRow.roll}_${selectedStudentRow.name}_${resultDoc.examTitle}`
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .slice(0, 64);
+      pdf.save(`Transcript_${safeName}.pdf`);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to export PDF.', 'PDF ডাউনলোড করা যায়নি।'),
+      });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   useEffect(() => {
     if (!selectedExam) {
@@ -162,6 +278,11 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         r.roll.toLowerCase().includes(q)
     );
   }, [resultDoc, searchQuery]);
+
+  const selectedRowIndex = useMemo(() => {
+    if (!selectedStudentRow) return -1;
+    return filteredRows.findIndex((r) => r.studentId === selectedStudentRow.studentId);
+  }, [filteredRows, selectedStudentRow]);
 
   const handleTogglePublish = async () => {
     if (!canEdit || !resultDoc) return;
@@ -889,216 +1010,222 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
       {/* Printable Individual Academic Transcript / Marksheet Modal */}
       {selectedStudentRow && resultDoc && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/50 print:static print:bg-white flex items-center justify-center p-2 sm:p-4 print:p-0">
-          <div className="ip-anim-modal bg-white border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none max-w-3xl w-full shadow-lg print:shadow-none max-h-[90dvh] overflow-y-auto print:max-h-none print:overflow-visible my-auto">
-            <div className="print:hidden sticky top-0 z-10 bg-white px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="text-sm font-bold text-slate-900">
-                {tx('Academic Transcript / Marksheet', 'একাডেমিক ট্রান্সক্রিপ্ট / মার্কশীট')}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedStudentRow(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-8 space-y-5 text-xs">
-              <div className="text-center border-b border-slate-200 pb-4">
-                <div className="text-lg font-bold text-slate-900">{institute.name}</div>
-                <div className="text-slate-500 mt-0.5">
-                  {institute.address} {institute.code ? `· EIIN / Code: ${institute.code}` : ''}
-                </div>
-                <div className="text-sm font-bold text-[#2563eb] mt-2 uppercase tracking-wide">
-                  {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')} — {resultDoc.examTitle}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
-                <div>
-                  <div className="text-[10px] text-slate-500">{tx('Student Name', 'শিক্ষার্থীর নাম')}</div>
-                  <div className="font-bold text-slate-900 mt-0.5">{selectedStudentRow.name}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">{tx('Roll & Student ID', 'রোল ও আইডি')}</div>
-                  <div className="font-mono-num font-bold text-slate-900 mt-0.5">
-                    {selectedStudentRow.roll} · {selectedStudentRow.studentCode}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">{tx('Class / Wing', 'শ্রেণি / বিভাগ')}</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">
-                    {resultDoc.department} · {resultDoc.className} ({resultDoc.section})
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">{tx('Group / Shift / Year', 'গ্রুপ / শিফট / বছর')}</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">
-                    {selectedStudentRow.group} · {resultDoc.shift} · {resultDoc.academicYear}
-                  </div>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full border border-slate-200 border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
-                      <th className="py-2 px-3 text-left">{tx('Code', 'কোড')}</th>
-                      <th className="py-2 px-3 text-left">{tx('Subject Name', 'বিষয়ের নাম')}</th>
-                      <th className="py-2 px-3 text-right">{tx('Full', 'পূর্ণমান')}</th>
-                      <th className="py-2 px-3 text-right">{tx('Written', 'লিখিত')}</th>
-                      <th className="py-2 px-3 text-right">{tx('MCQ', 'নৈর্ব্যক্তিক')}</th>
-                      <th className="py-2 px-3 text-right">{tx('Practical', 'ব্যবহারিক')}</th>
-                      <th className="py-2 px-3 text-right">{tx('CT', 'সিটি')}</th>
-                      <th className="py-2 px-3 text-right">{tx('Total', 'মোট')}</th>
-                      <th className="py-2 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                      <th className="py-2 px-3 text-right">GP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {resultDoc.subjectColumns.map((col) => {
-                      const sub = selectedStudentRow.subjects[col.subjectId];
-                      if (!sub) return null;
-                      return (
-                        <tr key={col.subjectId}>
-                          <td className="py-2 px-3 font-mono-num text-slate-600">{col.subjectCode}</td>
-                          <td className="py-2 px-3 font-medium text-slate-900">
-                            {col.subjectName}
-                            {(sub.fourthSubject || col.subjectType === 'Optional (4th)') && (
-                              <span className="text-[10px] text-slate-500 ml-1.5">
-                                ({tx('4th Subject', '৪র্থ বিষয়')})
-                              </span>
-                            )}
-                            {sub.graceApplied ? (
-                              <span className="text-[10px] text-indigo-700 font-semibold ml-1.5">
-                                (+{sub.graceApplied} {tx('Grace', 'গ্রেস')})
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num text-slate-600">
-                            {sub.fullMarks || col.fullMarks}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num">
-                            {sub.absent ? 'AB' : sub.written}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num">
-                            {sub.absent ? 'AB' : sub.mcq}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num">
-                            {sub.absent ? 'AB' : sub.practical}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num text-slate-700">
-                            {sub.absent ? '—' : sub.ctMark !== undefined ? sub.ctMark : '—'}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">
-                            {sub.total}
-                          </td>
-                          <td
-                            className={`py-2 px-3 text-center font-bold ${
-                              sub.passed ? 'text-slate-900' : 'text-rose-700'
-                            }`}
-                          >
-                            {sub.grade}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono-num font-semibold">
-                            {sub.gpa.toFixed(2)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                <div className="p-3 border border-slate-200 rounded-lg">
-                  <div className="text-[10px] text-slate-500">
-                    {tx('Total Marks Obtained', 'মোট প্রাপ্ত নম্বর')}
-                  </div>
-                  <div className="text-sm font-bold font-mono-num text-slate-900 mt-0.5">
-                    {selectedStudentRow.totalObtained.toLocaleString('en-US')} /{' '}
-                    {selectedStudentRow.totalFull.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="p-3 border border-slate-200 rounded-lg">
-                  <div className="text-[10px] text-slate-500">
-                    {resultDoc.gradingScale === 'cgpa4'
-                      ? tx('Final CGPA', 'চূড়ান্ত CGPA')
-                      : tx('Final GPA', 'চূড়ান্ত GPA')}
-                  </div>
-                  <div className="text-sm font-bold font-mono-num text-[#1e3a8a] mt-0.5">
-                    {selectedStudentRow.gpa.toFixed(2)}
-                  </div>
-                </div>
-                <div className="p-3 border border-slate-200 rounded-lg">
-                  <div className="text-[10px] text-slate-500">{tx('Overall Grade', 'সামগ্রিক গ্রেড')}</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">
-                    {selectedStudentRow.letterGrade}
-                  </div>
-                </div>
-                <div className="p-3 border border-slate-200 rounded-lg">
-                  <div className="text-[10px] text-slate-500">{tx('Merit & Status', 'মেধাক্রম ও ফলাফল')}</div>
-                  <div
-                    className={`text-sm font-bold mt-0.5 ${
-                      selectedStudentRow.passed ? 'text-emerald-700' : 'text-rose-700'
-                    }`}
-                  >
-                    {selectedStudentRow.passed
-                      ? `${tx('Passed', 'উত্তীর্ণ')} (${tx('Rank', 'মেধাক্রম')} #${selectedStudentRow.meritPosition})`
-                      : tx('Failed', 'অনুত্তীর্ণ')}
-                  </div>
-                </div>
-              </div>
-
-              {(selectedStudentRow.attendanceScore !== undefined ||
-                selectedStudentRow.cocurricularScore !== undefined ||
-                selectedStudentRow.presentDays !== undefined) && (
-                <div className="flex flex-wrap gap-3 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-700">
-                  {selectedStudentRow.presentDays !== undefined && (
-                    <span>
-                      <strong>{tx('Attendance Days', 'উপস্থিতি')}:</strong>{' '}
-                      {selectedStudentRow.presentDays}
-                      {selectedStudentRow.workingDays ? ` / ${selectedStudentRow.workingDays}` : ''}
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/55 print:static print:bg-white flex items-center justify-center p-2 sm:p-4 print:p-0">
+          <div className="ip-anim-modal bg-white border border-slate-200 print:border-0 rounded-2xl print:rounded-none max-w-4xl w-full shadow-2xl print:shadow-none max-h-[92dvh] overflow-y-auto print:max-h-none print:overflow-visible my-auto">
+            {/* Sticky Modal Header */}
+            <div className="print:hidden sticky top-0 z-20 bg-white/95 backdrop-blur-sm px-3.5 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-bold text-slate-900 truncate">
+                  {tx('Academic Transcript / Marksheet', 'একাডেমিক ট্রান্সক্রিপ্ট / মার্কশীট')}
+                </span>
+                {selectedRowIndex >= 0 && (
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      disabled={selectedRowIndex <= 0}
+                      onClick={() => setSelectedStudentRow(filteredRows[selectedRowIndex - 1])}
+                      title={tx('Previous student', 'আগের শিক্ষার্থী')}
+                      className="p-1 text-slate-600 hover:bg-slate-200 disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="px-1.5 text-[11px] font-mono-num font-semibold text-slate-700">
+                      {selectedRowIndex + 1}/{filteredRows.length}
                     </span>
-                  )}
-                  {selectedStudentRow.attendanceScore !== undefined && (
-                    <span>
-                      <strong>{tx('Attendance Mark', 'উপস্থিতি নম্বর')}:</strong>{' '}
-                      {selectedStudentRow.attendanceScore}
-                    </span>
-                  )}
-                  {selectedStudentRow.cocurricularScore !== undefined && (
-                    <span>
-                      <strong>{tx('Co-Curricular', 'সহ-শিক্ষা কার্যক্রম')}:</strong>{' '}
-                      {selectedStudentRow.cocurricularScore}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 pt-8 sm:pt-10 text-center text-[11px] text-slate-600">
-                <div className="border-t border-slate-300 pt-2">{tx('Class Teacher', 'শ্রেণি শিক্ষক')}</div>
-                <div className="border-t border-slate-300 pt-2">
-                  {tx('Controller of Examinations', 'পরীক্ষা নিয়ন্ত্রক')}
-                </div>
-                <div className="border-t border-slate-300 pt-2">
-                  {tx('Principal / Head of Institute', 'অধ্যক্ষ / প্রতিষ্ঠান প্রধান')}
-                </div>
+                    <button
+                      type="button"
+                      disabled={selectedRowIndex >= filteredRows.length - 1}
+                      onClick={() => setSelectedStudentRow(filteredRows[selectedRowIndex + 1])}
+                      title={tx('Next student', 'পরের শিক্ষার্থী')}
+                      className="p-1 text-slate-600 hover:bg-slate-200 disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="print:hidden flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizeBar((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                    showCustomizeBar
+                      ? 'bg-[#0f4c5c] text-white border-[#0f4c5c]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{tx('Customize', 'কাস্টমাইজ')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingPdf}
+                  onClick={() => void handleDownloadTranscriptPdf()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{tx('PDF', 'পিডিএফ')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{tx('Print', 'প্রিন্ট')}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedStudentRow(null)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Customization Toolbar (Screen Only) */}
+            {showCustomizeBar && (
+              <div className="print:hidden bg-slate-50 border-b border-slate-200 px-3.5 sm:px-5 py-3 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'classic' }))}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        transcriptOpts.template === 'classic'
+                          ? 'bg-[#0f4c5c] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tx('Board Classic', 'বোর্ড ক্লাসিক')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'modern' }))}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        transcriptOpts.template === 'modern'
+                          ? 'bg-[#0f4c5c] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tx('Modern Clean', 'মডার্ন ক্লিন')}
+                    </button>
+                  </div>
+
+                  {(
+                    [
+                      ['showGradeScale', tx('Grading Scale', 'গ্রেডিং স্কেল')],
+                      ['showHighest', tx('Highest Mark', 'সর্বোচ্চ নম্বর')],
+                      ['showPhoto', tx('Photo', 'ছবি')],
+                      ['showWatermark', tx('Watermark', 'ওয়াটারমার্ক')],
+                      ['showChart', tx('Mini Chart', 'বার চার্ট')],
+                      ['showPromotion', tx('Promotion', 'প্রমোশন')],
+                      ['showVerification', tx('Seal & Verify', 'সিল ও যাচাই')],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = transcriptOpts[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          setTranscriptOpts((o) => ({ ...o, [key]: !o[key] }))
+                        }
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                            : 'bg-white border-slate-300 text-slate-600 hover:border-[#0f8f7f]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                    {tx('Custom Remark:', 'কাস্টম মন্তব্য:')}
+                  </label>
+                  <input
+                    type="text"
+                    value={customRemarksByStudent[selectedStudentRow.studentId] || ''}
+                    onChange={(e) =>
+                      setCustomRemarksByStudent((prev) => ({
+                        ...prev,
+                        [selectedStudentRow.studentId]: e.target.value,
+                      }))
+                    }
+                    placeholder={tx(
+                      'Leave blank to use auto-generated remark...',
+                      'ফাঁকা রাখলে স্বয়ংক্রিয় মন্তব্য বসবে...'
+                    )}
+                    className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Transcript Body */}
+            <div className="p-3 sm:p-5 print:p-0">
+              <AcademicTranscriptSheet
+                sheetRef={transcriptSheetRef}
+                institute={institute}
+                resultDoc={resultDoc}
+                row={selectedStudentRow}
+                student={selectedStudentRecord}
+                gradeRules={examSetup.gradeRules}
+                classOrder={masterConfig.classes}
+                options={{
+                  ...transcriptOpts,
+                  customRemark: customRemarksByStudent[selectedStudentRow.studentId] || '',
+                }}
+              />
+            </div>
+
+            {/* Bottom Modal Action Bar */}
+            <div className="print:hidden flex flex-wrap justify-between items-center gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setShowCustomizeBar((v) => !v)}
+                className="text-xs font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
+              >
+                {showCustomizeBar
+                  ? tx('Hide Customize Options', 'কাস্টমাইজ লুকান')
+                  : tx('Customize Layout, Chart & Remark', 'লেআউট, চার্ট ও মন্তব্য পরিবর্তন করুন')}
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudentRow(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
                 >
                   {tx('Close', 'বন্ধ করুন')}
                 </button>
                 <button
                   type="button"
+                  disabled={downloadingPdf}
+                  onClick={() => void handleDownloadTranscriptPdf()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{tx('Download PDF', 'PDF ডাউনলোড')}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{tx('Print Marksheet', 'মার্কশীট প্রিন্ট করুন')}</span>
