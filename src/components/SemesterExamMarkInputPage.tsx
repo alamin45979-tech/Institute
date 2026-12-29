@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, LayoutGrid, Loader2, RotateCcw, Save, Table2, Trash2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
@@ -100,6 +100,108 @@ interface StudentMarkDraftRow {
   savedMcq: string;
   savedPr: string;
   absent: boolean;
+  savedAbsent: boolean;
+}
+
+type QuickFilterId = 'all' | 'pending' | 'entered' | 'absent' | 'passed' | 'failed' | 'edited';
+type ViewMode = 'cards' | 'table';
+
+interface MarkDraftEntry {
+  wr: string;
+  mcq: string;
+  pr: string;
+  absent: boolean;
+}
+
+interface StoredMarkDraft {
+  savedAt: number;
+  changes: Record<string, MarkDraftEntry>;
+}
+
+const DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
+
+function getDraftKey(instituteId: string, sheetId: string, tab: ActiveTab): string {
+  return `ip_mark_draft_v1_${instituteId}_${sheetId}_${tab}`;
+}
+
+function isRowEdited(r: StudentMarkDraftRow): boolean {
+  return (
+    r.wr !== r.savedWr ||
+    r.mcq !== r.savedMcq ||
+    r.pr !== r.savedPr ||
+    r.absent !== r.savedAbsent
+  );
+}
+
+function isRowEntered(r: StudentMarkDraftRow): boolean {
+  return r.absent || r.wr.trim() !== '' || r.mcq.trim() !== '' || r.pr.trim() !== '';
+}
+
+function buildDraftChanges(rows: StudentMarkDraftRow[]): Record<string, MarkDraftEntry> {
+  const changes: Record<string, MarkDraftEntry> = {};
+  for (const r of rows) {
+    if (isRowEdited(r)) {
+      changes[r.studentId] = { wr: r.wr, mcq: r.mcq, pr: r.pr, absent: r.absent };
+    }
+  }
+  return changes;
+}
+
+function saveMarkDraft(key: string, rows: StudentMarkDraftRow[]): void {
+  try {
+    const changes = buildDraftChanges(rows);
+    if (Object.keys(changes).length === 0) {
+      window.localStorage.removeItem(key);
+      return;
+    }
+    const payload: StoredMarkDraft = { savedAt: Date.now(), changes };
+    window.localStorage.setItem(key, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or privacy mode errors
+  }
+}
+
+function loadMarkDraft(key: string): StoredMarkDraft | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredMarkDraft;
+    if (!parsed || typeof parsed.savedAt !== 'number' || !parsed.changes) return null;
+    if (Date.now() - parsed.savedAt > DRAFT_TTL_MS) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    if (Object.keys(parsed.changes).length === 0) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearMarkDraft(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore
+  }
+}
+
+function formatRollBadge(roll: string): string {
+  const trimmed = roll.trim();
+  if (!trimmed) return '-';
+  if (/^\d+$/.test(trimmed) && trimmed.length === 1) return `0${trimmed}`;
+  return trimmed;
+}
+
+function formatDraftAge(savedAt: number): string {
+  const diffMin = Math.max(0, Math.round((Date.now() - savedAt) / 60000));
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  return `${diffHr}h ago`;
 }
 
 const SEP = '||';
@@ -387,6 +489,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
   const [entryRows, setEntryRows] = useState<StudentMarkDraftRow[]>([]);
   const [entrySelectedIds, setEntrySelectedIds] = useState<Set<string>>(new Set());
   const [entryKeyword, setEntryKeyword] = useState('');
+  const [entryQuickFilter, setEntryQuickFilter] = useState<QuickFilterId>('all');
   const [entryPage, setEntryPage] = useState(1);
   const [entryRowsPerPage, setEntryRowsPerPage] = useState(50);
 
@@ -394,8 +497,20 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
   const [updateRows, setUpdateRows] = useState<StudentMarkDraftRow[]>([]);
   const [updateSelectedIds, setUpdateSelectedIds] = useState<Set<string>>(new Set());
   const [updateKeyword, setUpdateKeyword] = useState('');
+  const [updateQuickFilter, setUpdateQuickFilter] = useState<QuickFilterId>('all');
   const [updatePage, setUpdatePage] = useState(1);
   const [updateRowsPerPage, setUpdateRowsPerPage] = useState(50);
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
+  );
+  const [pendingDraft, setPendingDraft] = useState<{
+    tab: ActiveTab;
+    key: string;
+    count: number;
+    savedAt: number;
+    changes: Record<string, MarkDraftEntry>;
+  } | null>(null);
 
   const [loadedSheet, setLoadedSheet] = useState<ExamMarkSheetDoc | null>(null);
   const [activeQueryContext, setActiveQueryContext] = useState<{
@@ -412,9 +527,22 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setFeedback({ type, text });
+  };
+
+  const getCurrentDraftKey = (tab: ActiveTab): string | null => {
+    if (!activeQueryContext) return null;
+    const sheetId = makeMarkSheetId(
+      activeQueryContext.examId,
+      activeQueryContext.className,
+      activeQueryContext.shift,
+      activeQueryContext.section,
+      activeQueryContext.subject.id
+    );
+    return getDraftKey(institute.id, sheetId, tab);
   };
 
   const resetSearchState = () => {
@@ -426,8 +554,11 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
     setUpdateSelectedIds(new Set());
     setEntryKeyword('');
     setUpdateKeyword('');
+    setEntryQuickFilter('all');
+    setUpdateQuickFilter('all');
     setEntryPage(1);
     setUpdatePage(1);
+    setPendingDraft(null);
     setLoadedSheet(null);
     setActiveQueryContext(null);
   };
@@ -747,6 +878,9 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
         .sort((a, b) => (Number(a.roll) || 999999) - (Number(b.roll) || 999999));
 
       const entries = sheet?.entries || {};
+      const draftKey = getDraftKey(institute.id, sheetId, activeTab);
+      const savedDraft = loadMarkDraft(draftKey);
+      setPendingDraft(null);
 
       if (activeTab === 'entry') {
         const rows: StudentMarkDraftRow[] = matchingStudents.map((stu) => {
@@ -754,6 +888,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
           const wrVal = ex ? (ex.absent ? '' : String(ex.written ?? '')) : '';
           const mcqVal = ex ? (ex.absent ? '' : String(ex.mcq ?? '')) : '';
           const prVal = ex ? (ex.absent ? '' : String(ex.practical ?? '')) : '';
+          const absVal = Boolean(ex?.absent);
           return {
             studentId: stu.id,
             studentCode: stu.studentCode || stu.id,
@@ -766,13 +901,29 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
             savedWr: wrVal,
             savedMcq: mcqVal,
             savedPr: prVal,
-            absent: Boolean(ex?.absent),
+            absent: absVal,
+            savedAbsent: absVal,
           };
         });
         setEntryRows(rows);
         setEntrySelectedIds(new Set(rows.map((r) => r.studentId)));
+        setEntryQuickFilter('all');
         setEntryPage(1);
         setEntrySearched(true);
+        if (savedDraft) {
+          const matchingCount = rows.filter((r) => Boolean(savedDraft.changes[r.studentId])).length;
+          if (matchingCount > 0) {
+            setPendingDraft({
+              tab: 'entry',
+              key: draftKey,
+              count: matchingCount,
+              savedAt: savedDraft.savedAt,
+              changes: savedDraft.changes,
+            });
+          } else {
+            clearMarkDraft(draftKey);
+          }
+        }
         if (rows.length === 0) {
           showToast('error', 'No active students found for the selected filters.');
         }
@@ -784,6 +935,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
             const wrVal = ex.absent ? '0' : String(ex.written ?? 0);
             const mcqVal = ex.absent ? '0' : String(ex.mcq ?? 0);
             const prVal = ex.absent ? '0' : String(ex.practical ?? 0);
+            const absVal = Boolean(ex.absent);
             return {
               studentId: stu.id,
               studentCode: stu.studentCode || stu.id,
@@ -796,13 +948,31 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
               savedWr: wrVal,
               savedMcq: mcqVal,
               savedPr: prVal,
-              absent: Boolean(ex.absent),
+              absent: absVal,
+              savedAbsent: absVal,
             };
           });
         setUpdateRows(rowsWithSaved);
         setUpdateSelectedIds(new Set(rowsWithSaved.map((r) => r.studentId)));
+        setUpdateQuickFilter('all');
         setUpdatePage(1);
         setUpdateSearched(true);
+        if (savedDraft) {
+          const matchingCount = rowsWithSaved.filter((r) =>
+            Boolean(savedDraft.changes[r.studentId])
+          ).length;
+          if (matchingCount > 0) {
+            setPendingDraft({
+              tab: 'update',
+              key: draftKey,
+              count: matchingCount,
+              savedAt: savedDraft.savedAt,
+              changes: savedDraft.changes,
+            });
+          } else {
+            clearMarkDraft(draftKey);
+          }
+        }
       }
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to load mark sheet.');
@@ -811,18 +981,102 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
     }
   };
 
+  const handleRestoreDraft = () => {
+    if (!pendingDraft) return;
+    const { tab, changes } = pendingDraft;
+    const applyChanges = (prev: StudentMarkDraftRow[]) =>
+      prev.map((r) => {
+        const ch = changes[r.studentId];
+        if (!ch) return r;
+        return { ...r, wr: ch.wr, mcq: ch.mcq, pr: ch.pr, absent: ch.absent };
+      });
+    if (tab === 'entry') {
+      setEntryRows(applyChanges);
+    } else {
+      setUpdateRows(applyChanges);
+    }
+    showToast('success', `Restored unsaved draft for ${pendingDraft.count} student(s).`);
+    setPendingDraft(null);
+  };
+
+  const handleDiscardDraft = () => {
+    if (!pendingDraft) return;
+    clearMarkDraft(pendingDraft.key);
+    setPendingDraft(null);
+  };
+
+  const activeScaleForStats = activeQueryContext?.scale || null;
+
+  const computeStats = (rows: StudentMarkDraftRow[]) => {
+    let entered = 0;
+    let absent = 0;
+    let pass = 0;
+    let fail = 0;
+    let edited = 0;
+    for (const r of rows) {
+      if (isRowEdited(r)) edited += 1;
+      if (r.absent) {
+        absent += 1;
+        entered += 1;
+        fail += 1;
+        continue;
+      }
+      if (isRowEntered(r)) {
+        entered += 1;
+        if (activeScaleForStats) {
+          const disp = computeRowDisplay(r, activeScaleForStats);
+          if (disp.passed) pass += 1;
+          else fail += 1;
+        }
+      }
+    }
+    return {
+      total: rows.length,
+      entered,
+      pending: Math.max(0, rows.length - entered),
+      absent,
+      pass,
+      fail,
+      edited,
+    };
+  };
+
+  const entryStats = useMemo(() => computeStats(entryRows), [entryRows, activeScaleForStats]);
+  const updateStats = useMemo(() => computeStats(updateRows), [updateRows, activeScaleForStats]);
+
+  const matchesQuickFilter = (r: StudentMarkDraftRow, filter: QuickFilterId): boolean => {
+    if (filter === 'all') return true;
+    if (filter === 'pending') return !isRowEntered(r);
+    if (filter === 'entered') return isRowEntered(r);
+    if (filter === 'absent') return r.absent;
+    if (filter === 'edited') return isRowEdited(r);
+    if (filter === 'passed') {
+      if (!activeScaleForStats) return false;
+      const disp = computeRowDisplay(r, activeScaleForStats);
+      return disp.hasInput && disp.passed;
+    }
+    if (filter === 'failed') {
+      if (!activeScaleForStats) return false;
+      const disp = computeRowDisplay(r, activeScaleForStats);
+      return disp.hasInput && disp.isFailed;
+    }
+    return true;
+  };
+
   // Filtered + paginated lists
   const filteredEntryRows = useMemo(() => {
     const kw = entryKeyword.trim().toLowerCase();
-    if (!kw) return entryRows;
-    return entryRows.filter(
-      (r) =>
+    return entryRows.filter((r) => {
+      if (!matchesQuickFilter(r, entryQuickFilter)) return false;
+      if (!kw) return true;
+      return (
         r.name.toLowerCase().includes(kw) ||
         r.studentCode.toLowerCase().includes(kw) ||
         r.roll.toLowerCase().includes(kw) ||
         r.group.toLowerCase().includes(kw)
-    );
-  }, [entryRows, entryKeyword]);
+      );
+    });
+  }, [entryRows, entryKeyword, entryQuickFilter, activeScaleForStats]);
 
   const paginatedEntryRows = useMemo(() => {
     const start = (entryPage - 1) * entryRowsPerPage;
@@ -831,15 +1085,17 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
 
   const filteredUpdateRows = useMemo(() => {
     const kw = updateKeyword.trim().toLowerCase();
-    if (!kw) return updateRows;
-    return updateRows.filter(
-      (r) =>
+    return updateRows.filter((r) => {
+      if (!matchesQuickFilter(r, updateQuickFilter)) return false;
+      if (!kw) return true;
+      return (
         r.name.toLowerCase().includes(kw) ||
         r.studentCode.toLowerCase().includes(kw) ||
         r.roll.toLowerCase().includes(kw) ||
         r.group.toLowerCase().includes(kw)
-    );
-  }, [updateRows, updateKeyword]);
+      );
+    });
+  }, [updateRows, updateKeyword, updateQuickFilter, activeScaleForStats]);
 
   const paginatedUpdateRows = useMemo(() => {
     const start = (updatePage - 1) * updateRowsPerPage;
@@ -876,19 +1132,81 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
     value: string
   ) => {
     const clean = sanitizeMarkInput(value);
-    const updater = (prev: StudentMarkDraftRow[]) =>
-      prev.map((r) => (r.studentId === studentId ? { ...r, [field]: clean, absent: false } : r));
+    const updater = (prev: StudentMarkDraftRow[]) => {
+      const next = prev.map((r) =>
+        r.studentId === studentId ? { ...r, [field]: clean, absent: false } : r
+      );
+      const dk = getCurrentDraftKey(tab);
+      if (dk) saveMarkDraft(dk, next);
+      return next;
+    };
     if (tab === 'entry') setEntryRows(updater);
     else setUpdateRows(updater);
   };
 
   const toggleRowAbsent = (tab: ActiveTab, studentId: string) => {
-    const updater = (prev: StudentMarkDraftRow[]) =>
-      prev.map((r) =>
+    const updater = (prev: StudentMarkDraftRow[]) => {
+      const next = prev.map((r) =>
         r.studentId === studentId ? { ...r, absent: !r.absent } : r
       );
+      const dk = getCurrentDraftKey(tab);
+      if (dk) saveMarkDraft(dk, next);
+      return next;
+    };
     if (tab === 'entry') setEntryRows(updater);
     else setUpdateRows(updater);
+  };
+
+  const setInputRef = (
+    tab: ActiveTab,
+    studentId: string,
+    compKey: 'wr' | 'mcq' | 'pr',
+    el: HTMLInputElement | null
+  ) => {
+    const k = `${tab}:${studentId}:${compKey}`;
+    if (el) inputRefs.current.set(k, el);
+    else inputRefs.current.delete(k);
+  };
+
+  const handleMarkKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    tab: ActiveTab,
+    visibleRows: StudentMarkDraftRow[],
+    studentId: string,
+    compKey: 'wr' | 'mcq' | 'pr'
+  ) => {
+    if (e.key !== 'Enter') return;
+    const comps = activeQueryContext?.scale.components || [];
+    if (comps.length === 0) return;
+    e.preventDefault();
+
+    const compIdx = comps.findIndex((c) => c.key === compKey);
+    const rowIdx = visibleRows.findIndex((r) => r.studentId === studentId);
+    if (rowIdx === -1) return;
+
+    // Next component on same student
+    if (compIdx >= 0 && compIdx < comps.length - 1) {
+      const nextComp = comps[compIdx + 1];
+      const nextEl = inputRefs.current.get(`${tab}:${studentId}:${nextComp.key}`);
+      if (nextEl && !nextEl.disabled) {
+        nextEl.focus();
+        nextEl.select();
+        return;
+      }
+    }
+
+    // First component of next non-absent student
+    for (let i = rowIdx + 1; i < visibleRows.length; i += 1) {
+      const nextRow = visibleRows[i];
+      if (nextRow.absent) continue;
+      const firstComp = comps[0];
+      const nextEl = inputRefs.current.get(`${tab}:${nextRow.studentId}:${firstComp.key}`);
+      if (nextEl && !nextEl.disabled) {
+        nextEl.focus();
+        nextEl.select();
+        return;
+      }
+    }
   };
 
   const buildEntryPayload = (
@@ -1011,23 +1329,27 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       setLoadedSheet(savedDoc);
 
       if (mode === 'entry') {
-        setEntryRows((prev) =>
-          prev.map((r) =>
-            selected.has(r.studentId) &&
-            (r.absent || r.wr.trim() !== '' || r.mcq.trim() !== '' || r.pr.trim() !== '')
-              ? { ...r, savedWr: r.wr, savedMcq: r.mcq, savedPr: r.pr }
-              : r
-          )
+        const nextRows = entryRows.map((r) =>
+          selected.has(r.studentId) &&
+          (r.absent || r.wr.trim() !== '' || r.mcq.trim() !== '' || r.pr.trim() !== '')
+            ? { ...r, savedWr: r.wr, savedMcq: r.mcq, savedPr: r.pr, savedAbsent: r.absent }
+            : r
         );
+        setEntryRows(nextRows);
+        const dk = getDraftKey(institute.id, sheetId, 'entry');
+        saveMarkDraft(dk, nextRows);
+        setPendingDraft((prev) => (prev && prev.tab === 'entry' ? null : prev));
         showToast('success', `Saved marks for ${targetRows.length} student(s).`);
       } else {
-        setUpdateRows((prev) =>
-          prev.map((r) =>
-            selected.has(r.studentId)
-              ? { ...r, savedWr: r.wr, savedMcq: r.mcq, savedPr: r.pr }
-              : r
-          )
+        const nextRows = updateRows.map((r) =>
+          selected.has(r.studentId)
+            ? { ...r, savedWr: r.wr, savedMcq: r.mcq, savedPr: r.pr, savedAbsent: r.absent }
+            : r
         );
+        setUpdateRows(nextRows);
+        const dk = getDraftKey(institute.id, sheetId, 'update');
+        saveMarkDraft(dk, nextRows);
+        setPendingDraft((prev) => (prev && prev.tab === 'update' ? null : prev));
         showToast('success', `Updated marks for ${targetRows.length} student(s).`);
       }
     } catch (err) {
@@ -1088,7 +1410,10 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
 
       setLoadedSheet(savedDoc);
       const removeSet = new Set(idsToRemove);
-      setUpdateRows((prev) => prev.filter((r) => !removeSet.has(r.studentId)));
+      const remaining = updateRows.filter((r) => !removeSet.has(r.studentId));
+      setUpdateRows(remaining);
+      const dk = getDraftKey(institute.id, sheetId, 'update');
+      saveMarkDraft(dk, remaining);
       setUpdateSelectedIds(new Set());
       setConfirmDeleteOpen(false);
       showToast('success', `Deleted marks for ${idsToRemove.length} student(s).`);
@@ -1182,6 +1507,8 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       });
 
       setEntryRows(updated);
+      const dk = getCurrentDraftKey('entry');
+      if (dk) saveMarkDraft(dk, updated);
       setEntrySelectedIds(new Set(updated.map((r) => r.studentId)));
       showToast(
         matchedCount > 0 ? 'success' : 'error',
@@ -1525,313 +1852,693 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
 
       {/* TAB 1: Mark entry */}
       {activeTab === 'entry' && (
-        <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px] mt-[12px]">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-            <button
-              type="button"
-              disabled={!entrySearched || entryRows.length === 0}
-              onClick={handleDownloadSampleExcel}
-              style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
-              className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M14 2V8H20"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M8 13H16M8 17H16M12 10V20"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>1. Download sample Excel</span>
-            </button>
+        <div className="mt-[12px] space-y-3 pb-4">
+          <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+              <button
+                type="button"
+                disabled={!entrySearched || entryRows.length === 0}
+                onClick={handleDownloadSampleExcel}
+                style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
+                className="w-full min-h-[42px] rounded-[8px] text-white font-semibold text-[13.5px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"
+                    stroke="#ffffff"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M14 2V8H20"
+                    stroke="#ffffff"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M8 13H16M8 17H16M12 10V20"
+                    stroke="#ffffff"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>1. Download sample Excel</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={!entrySearched || entryRows.length === 0 || !canEdit}
-              onClick={() => fileInputRef.current?.click()}
-              style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
-              className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="#ffffff" strokeWidth="1.9" />
-                <path
-                  d="M12 8V16M8 12H16"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span>2. Upload the filled Excel</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleUploadExcel(file);
-                e.target.value = '';
-              }}
-            />
-          </div>
+              <button
+                type="button"
+                disabled={!entrySearched || entryRows.length === 0 || !canEdit}
+                onClick={() => fileInputRef.current?.click()}
+                style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                className="w-full min-h-[42px] rounded-[8px] text-white font-semibold text-[13.5px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="9" stroke="#ffffff" strokeWidth="1.9" />
+                  <path
+                    d="M12 8V16M8 12H16"
+                    stroke="#ffffff"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>2. Upload the filled Excel</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleUploadExcel(file);
+                  e.target.value = '';
+                }}
+              />
+            </div>
 
-          <div className="text-[13.5px] font-bold text-[#12343a] mb-2">
-            Total records: {filteredEntryRows.length}
-          </div>
+            {/* Draft Recovery Banner */}
+            {pendingDraft && pendingDraft.tab === 'entry' && (
+              <div className="mb-3 rounded-[10px] border border-amber-300 bg-amber-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[12.5px] font-medium text-amber-900">
+                  <RotateCcw className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Unsaved draft found for <strong>{pendingDraft.count}</strong> student(s) (
+                    {formatDraftAge(pendingDraft.savedAt)}).
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleRestoreDraft}
+                    className="h-[30px] px-3 rounded-[7px] bg-amber-600 text-white text-[12px] font-semibold hover:bg-amber-700 cursor-pointer"
+                  >
+                    Restore Draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardDraft}
+                    className="h-[30px] px-2.5 rounded-[7px] border border-amber-300 bg-white text-amber-900 text-[12px] font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
 
-          <input
-            type="text"
-            value={entryKeyword}
-            onChange={(e) => {
-              setEntryKeyword(e.target.value);
-              setEntryPage(1);
-            }}
-            placeholder="Search"
-            className="w-full h-[43px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[14px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15 mb-3"
-          />
+            {/* Live Progress Summary Strip */}
+            {entrySearched && entryRows.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-3">
+                {[
+                  { id: 'all' as QuickFilterId, label: 'Total', value: entryStats.total, cls: 'bg-slate-50 border-slate-200 text-slate-800' },
+                  { id: 'entered' as QuickFilterId, label: 'Entered', value: entryStats.entered, cls: 'bg-teal-50 border-teal-200 text-teal-800' },
+                  { id: 'pending' as QuickFilterId, label: 'Pending', value: entryStats.pending, cls: 'bg-amber-50 border-amber-200 text-amber-800' },
+                  { id: 'absent' as QuickFilterId, label: 'Absent', value: entryStats.absent, cls: 'bg-rose-50 border-rose-200 text-rose-700' },
+                  { id: 'passed' as QuickFilterId, label: 'Pass', value: entryStats.pass, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
+                  { id: 'failed' as QuickFilterId, label: 'Fail', value: entryStats.fail, cls: 'bg-red-50 border-red-200 text-red-700' },
+                ].map((stat) => (
+                  <button
+                    key={stat.label}
+                    type="button"
+                    onClick={() => {
+                      setEntryQuickFilter(stat.id);
+                      setEntryPage(1);
+                    }}
+                    className={`rounded-[9px] border px-2 py-1.5 text-center transition-all cursor-pointer hover:brightness-95 ${stat.cls}`}
+                  >
+                    <div className="text-[15px] font-extrabold leading-tight tabular-nums">
+                      {stat.value}
+                    </div>
+                    <div className="text-[10.5px] font-semibold opacity-80 leading-tight mt-0.5">
+                      {stat.label}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
 
-          <div className="border border-[#e2e8f0] rounded-[16px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.04)] bg-white">
-            {!entrySearched || filteredEntryRows.length === 0 || !activeScale ? (
-              <TealEmptyBox title="No data found" subtitle="There are no records to display." />
-            ) : (
-              <>
-                <div className="p-[10px] space-y-[10px]">
-                  {/* Select All Bar */}
-                  <div className="bg-[#e1f5f0] border border-[#98d9cc] rounded-[12px] px-3 py-2.5 flex items-center gap-2.5">
-                    <TealCheckbox
-                      checked={allEntryChecked}
-                      onChange={toggleAllEntry}
-                      ariaLabel="Select all students"
-                    />
-                    <span className="text-[13px] font-semibold text-[#12343a]">Select All</span>
-                  </div>
-
-                  {/* Student Entry Cards */}
-                  {paginatedEntryRows.map((row) => {
-                    const checked = entrySelectedIds.has(row.studentId);
-                    const disp = computeRowDisplay(row, activeScale);
-                    return (
-                      <div
-                        key={row.studentId}
-                        className="border border-[#98d9cc] rounded-[12px] bg-white overflow-hidden"
-                      >
-                        <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2.5 flex items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <TealCheckbox
-                              checked={checked}
-                              onChange={() => {
-                                setEntrySelectedIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(row.studentId)) next.delete(row.studentId);
-                                  else next.add(row.studentId);
-                                  return next;
-                                });
-                              }}
-                              ariaLabel={`Select ${row.name}`}
-                            />
-                            <span className="text-[13px] text-[#12343a] truncate">{row.name}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => toggleRowAbsent('entry', row.studentId)}
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer shrink-0 transition-colors ${
-                              row.absent
-                                ? 'bg-[#ef4444] text-white border-[#ef4444]'
-                                : 'bg-white text-[#64748b] border-[#b9ddd5] hover:border-[#ef4444] hover:text-[#ef4444]'
+            {/* Quick Filter Chips + Search + View Toggle */}
+            <div className="flex flex-col gap-2 mb-3">
+              {entrySearched && entryRows.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: entryStats.total },
+                        { id: 'pending', label: 'Pending', count: entryStats.pending },
+                        { id: 'entered', label: 'Entered', count: entryStats.entered },
+                        { id: 'absent', label: 'Absent', count: entryStats.absent },
+                        { id: 'failed', label: 'Failed', count: entryStats.fail },
+                        { id: 'edited', label: 'Edited', count: entryStats.edited },
+                      ] as { id: QuickFilterId; label: string; count: number }[]
+                    ).map((chip) => {
+                      const active = entryQuickFilter === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => {
+                            setEntryQuickFilter(chip.id);
+                            setEntryPage(1);
+                          }}
+                          className={`shrink-0 h-[30px] px-2.5 rounded-full border text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                              : 'bg-white border-[#cbd5e1] text-[#334155] hover:border-[#0f8f7f]'
+                          }`}
+                        >
+                          <span>{chip.label}</span>
+                          <span
+                            className={`text-[10.5px] tabular-nums px-1.5 rounded-full ${
+                              active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {row.absent ? 'Absent' : 'Present'}
-                          </button>
-                        </div>
+                            {chip.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                        <div className="px-3 py-1.5">
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Student ID</span>
-                            <span className="text-[13px] text-[#12343a]">{row.studentCode}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Group</span>
-                            <span className="text-[13px] text-[#12343a]">{row.group}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Roll no.</span>
-                            <span className="text-[13px] text-[#12343a]">{row.roll}</span>
-                          </div>
-
-                          {activeScale.components.map((comp) => {
-                            const val =
-                              comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
-                            const numVal = Number(val);
-                            const isOverMax =
-                              !row.absent &&
-                              val.trim() !== '' &&
-                              Number.isFinite(numVal) &&
-                              numVal > getComponentMax(activeScale, comp.key);
-                            return (
-                              <div key={comp.key} className="py-1">
-                                <div className="flex items-center justify-between gap-3">
-                                  <span className="text-[12px] font-bold text-black">
-                                    {comp.label}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    data-en-num="dec"
-                                    lang="en"
-                                    disabled={!canEdit || row.absent}
-                                    value={row.absent ? '' : val}
-                                    placeholder={`0 - ${comp.max}`}
-                                    onChange={(e) =>
-                                      updateRowField('entry', row.studentId, comp.key, e.target.value)
-                                    }
-                                    className={`h-[38px] w-[192px] max-w-[55%] rounded-[8px] border bg-white px-[10.5px] text-[13.5px] text-[#12343a] placeholder:text-[#94a3b8] outline-none focus:ring-2 disabled:bg-slate-50 ${
-                                      isOverMax
-                                        ? 'border-[#ef4444] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
-                                        : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
-                                    }`}
-                                  />
-                                </div>
-                                {isOverMax && (
-                                  <div className="text-[11px] font-medium text-[#dc2626] text-right mt-0.5">
-                                    Max allowed: {comp.max}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Total mark</span>
-                            <span className="text-[13px] text-[#12343a]">
-                              {disp.hasInput ? formatNum2(disp.total) : '-'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Grade point</span>
-                            <span className="text-[13px] text-[#12343a]">
-                              {disp.hasInput ? formatGpaShort(disp.gpa) : '-'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Grade</span>
-                            <span className="text-[13px] text-[#12343a]">{disp.grade}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black shrink-0">
-                              Remark
-                            </span>
-                            <span
-                              className={`text-[13px] text-right ${
-                                disp.isFailed ? 'text-[#dc2626]' : 'text-[#12343a]'
-                              }`}
-                            >
-                              {disp.remark}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <div className="inline-flex rounded-[8px] border border-[#b9ddd5] bg-[#f8fafc] p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('cards')}
+                      title="Card view"
+                      aria-label="Card view"
+                      className={`h-[28px] w-[30px] rounded-[6px] flex items-center justify-center cursor-pointer transition-colors ${
+                        viewMode === 'cards'
+                          ? 'bg-[#0f8f7f] text-white'
+                          : 'text-[#64748b] hover:text-[#12343a]'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('table')}
+                      title="Table view"
+                      aria-label="Table view"
+                      className={`h-[28px] w-[30px] rounded-[6px] flex items-center justify-center cursor-pointer transition-colors ${
+                        viewMode === 'table'
+                          ? 'bg-[#0f8f7f] text-white'
+                          : 'text-[#64748b] hover:text-[#12343a]'
+                      }`}
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
+              )}
 
-                <TealPagination
-                  totalCount={filteredEntryRows.length}
-                  rowsPerPage={entryRowsPerPage}
-                  currentPage={entryPage}
-                  onRowsPerPageChange={(n) => {
-                    setEntryRowsPerPage(n);
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={entryKeyword}
+                  onChange={(e) => {
+                    setEntryKeyword(e.target.value);
                     setEntryPage(1);
                   }}
-                  onPageChange={setEntryPage}
+                  placeholder="Search by name, ID, roll or group..."
+                  className="flex-1 h-[40px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[13.5px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15"
                 />
-              </>
-            )}
+                <span className="text-[12px] font-bold text-[#12343a] shrink-0 tabular-nums">
+                  {filteredEntryRows.length} rows
+                </span>
+              </div>
+            </div>
+
+            <div className="border border-[#e2e8f0] rounded-[14px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.03)] bg-white">
+              {!entrySearched || filteredEntryRows.length === 0 || !activeScale ? (
+                <TealEmptyBox title="No data found" subtitle="There are no records to display." />
+              ) : (
+                <>
+                  {/* Select All Bar */}
+                  <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <TealCheckbox
+                        checked={allEntryChecked}
+                        onChange={toggleAllEntry}
+                        ariaLabel="Select all students"
+                      />
+                      <span className="text-[12.5px] font-bold text-[#12343a]">Select All</span>
+                    </div>
+                    <span className="text-[12px] font-semibold text-[#0e687f] tabular-nums">
+                      Selected: {entrySelectedIds.size} / {entryRows.length}
+                    </span>
+                  </div>
+
+                  {viewMode === 'table' ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[680px] border-collapse text-left">
+                        <thead>
+                          <tr className="bg-[#f0faf7] border-b border-[#b9ddd5] text-[11.5px] font-bold text-[#12343a]">
+                            <th className="py-2 px-2.5 w-[38px]"></th>
+                            <th className="py-2 px-2 w-[54px]">Roll</th>
+                            <th className="py-2 px-2">Student</th>
+                            {activeScale.components.map((comp) => (
+                              <th key={comp.key} className="py-2 px-2 w-[96px] text-center">
+                                {comp.label}{' '}
+                                <span className="font-normal text-[#64748b]">({comp.max})</span>
+                              </th>
+                            ))}
+                            <th className="py-2 px-2 w-[84px] text-center">Status</th>
+                            <th className="py-2 px-2 w-[66px] text-right">Total</th>
+                            <th className="py-2 px-2 w-[50px] text-center">GP</th>
+                            <th className="py-2 px-2 w-[56px] text-center">Grade</th>
+                            <th className="py-2 px-2.5 min-w-[110px]">Remark</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#e2e8f0]">
+                          {paginatedEntryRows.map((row) => {
+                            const checked = entrySelectedIds.has(row.studentId);
+                            const disp = computeRowDisplay(row, activeScale);
+                            const edited = isRowEdited(row);
+                            const savedOnSheet = Boolean(loadedSheet?.entries?.[row.studentId]);
+                            return (
+                              <tr
+                                key={row.studentId}
+                                className={`transition-colors ${
+                                  row.absent
+                                    ? 'bg-rose-50/40'
+                                    : edited
+                                      ? 'bg-amber-50/35'
+                                      : 'hover:bg-[#f8fcfb]'
+                                }`}
+                              >
+                                <td className="py-2 px-2.5">
+                                  <TealCheckbox
+                                    checked={checked}
+                                    onChange={() => {
+                                      setEntrySelectedIds((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(row.studentId)) next.delete(row.studentId);
+                                        else next.add(row.studentId);
+                                        return next;
+                                      });
+                                    }}
+                                    ariaLabel={`Select ${row.name}`}
+                                  />
+                                </td>
+                                <td className="py-2 px-2">
+                                  <span className="inline-flex items-center justify-center min-w-[30px] h-[24px] px-1.5 rounded-[6px] bg-[#e1f5f0] text-[#0e687f] text-[12px] font-extrabold tabular-nums">
+                                    {formatRollBadge(row.roll)}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[13px] font-bold text-[#12343a] truncate max-w-[190px]">
+                                      {row.name}
+                                    </span>
+                                    {edited ? (
+                                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Edited" />
+                                    ) : savedOnSheet ? (
+                                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Saved" />
+                                    ) : null}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748b] tabular-nums">
+                                    ID: {row.studentCode} · {row.group}
+                                  </div>
+                                </td>
+                                {activeScale.components.map((comp) => {
+                                  const val =
+                                    comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
+                                  const numVal = Number(val);
+                                  const isOverMax =
+                                    !row.absent &&
+                                    val.trim() !== '' &&
+                                    Number.isFinite(numVal) &&
+                                    numVal > getComponentMax(activeScale, comp.key);
+                                  return (
+                                    <td key={comp.key} className="py-1.5 px-1.5 text-center">
+                                      <input
+                                        ref={(el) => setInputRef('entry', row.studentId, comp.key, el)}
+                                        type="text"
+                                        inputMode="decimal"
+                                        enterKeyHint="next"
+                                        data-en-num="dec"
+                                        lang="en"
+                                        disabled={!canEdit || row.absent}
+                                        value={row.absent ? '' : val}
+                                        placeholder={row.absent ? 'AB' : `0-${comp.max}`}
+                                        onChange={(e) =>
+                                          updateRowField('entry', row.studentId, comp.key, e.target.value)
+                                        }
+                                        onKeyDown={(e) =>
+                                          handleMarkKeyDown(
+                                            e,
+                                            'entry',
+                                            paginatedEntryRows,
+                                            row.studentId,
+                                            comp.key
+                                          )
+                                        }
+                                        className={`h-[34px] w-[76px] rounded-[7px] border bg-white px-2 text-center text-[13px] font-semibold text-[#12343a] placeholder:text-[#94a3b8] placeholder:font-normal outline-none focus:ring-2 tabular-nums disabled:bg-slate-100 ${
+                                          isOverMax
+                                            ? 'border-[#ef4444] text-[#dc2626] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                            : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                        }`}
+                                      />
+                                      {isOverMax && (
+                                        <div className="text-[10px] font-semibold text-[#dc2626] leading-tight mt-0.5">
+                                          Max: {comp.max}
+                                        </div>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-2 px-2 text-center">
+                                  <button
+                                    type="button"
+                                    disabled={!canEdit}
+                                    onClick={() => toggleRowAbsent('entry', row.studentId)}
+                                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer transition-colors disabled:opacity-50 ${
+                                      row.absent
+                                        ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                                    }`}
+                                  >
+                                    {row.absent ? 'Absent' : 'Present'}
+                                  </button>
+                                </td>
+                                <td
+                                  className={`py-2 px-2 text-right text-[13px] font-bold tabular-nums ${
+                                    !disp.hasInput
+                                      ? 'text-slate-400'
+                                      : disp.isFailed
+                                        ? 'text-rose-600'
+                                        : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {disp.hasInput ? formatNum2(disp.total) : '-'}
+                                </td>
+                                <td className="py-2 px-2 text-center text-[12.5px] font-semibold text-[#12343a] tabular-nums">
+                                  {disp.hasInput ? formatGpaShort(disp.gpa) : '-'}
+                                </td>
+                                <td className="py-2 px-2 text-center">
+                                  <span
+                                    className={`inline-block min-w-[30px] text-[12px] font-bold px-1.5 py-0.5 rounded-[5px] ${
+                                      !disp.hasInput
+                                        ? 'text-slate-400'
+                                        : disp.isFailed
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    {disp.grade}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2.5 text-[11.5px] text-rose-600 font-medium">
+                                  {disp.isFailed ? disp.remark : ''}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-2 space-y-2">
+                      {paginatedEntryRows.map((row) => {
+                        const checked = entrySelectedIds.has(row.studentId);
+                        const disp = computeRowDisplay(row, activeScale);
+                        const edited = isRowEdited(row);
+                        const savedOnSheet = Boolean(loadedSheet?.entries?.[row.studentId]);
+                        const colClass =
+                          activeScale.components.length >= 3
+                            ? 'grid-cols-3'
+                            : activeScale.components.length === 2
+                              ? 'grid-cols-2'
+                              : 'grid-cols-1';
+                        return (
+                          <div
+                            key={row.studentId}
+                            className={`border rounded-[11px] bg-white overflow-hidden transition-colors ${
+                              row.absent
+                                ? 'border-rose-200'
+                                : edited
+                                  ? 'border-amber-300'
+                                  : 'border-[#b9ddd5]'
+                            }`}
+                          >
+                            {/* Compact Card Header */}
+                            <div
+                              className={`px-2.5 py-2 flex items-center justify-between gap-2 border-b ${
+                                row.absent
+                                  ? 'bg-rose-50/70 border-rose-200'
+                                  : edited
+                                    ? 'bg-amber-50/60 border-amber-200'
+                                    : 'bg-[#edf9f6] border-[#cbe8e1]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <TealCheckbox
+                                  checked={checked}
+                                  onChange={() => {
+                                    setEntrySelectedIds((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(row.studentId)) next.delete(row.studentId);
+                                      else next.add(row.studentId);
+                                      return next;
+                                    });
+                                  }}
+                                  ariaLabel={`Select ${row.name}`}
+                                />
+                                <span className="inline-flex items-center justify-center min-w-[28px] h-[24px] px-1.5 rounded-[6px] bg-[#0f8f7f] text-white text-[11.5px] font-extrabold shrink-0 tabular-nums">
+                                  {formatRollBadge(row.roll)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[13px] font-bold text-[#12343a] truncate leading-tight">
+                                      {row.name}
+                                    </span>
+                                    {edited ? (
+                                      <span className="text-[9.5px] font-bold px-1.5 py-[1px] rounded bg-amber-200/80 text-amber-900 shrink-0">
+                                        Edited
+                                      </span>
+                                    ) : savedOnSheet ? (
+                                      <span className="text-[9.5px] font-bold px-1.5 py-[1px] rounded bg-emerald-100 text-emerald-800 shrink-0">
+                                        Saved
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="text-[10.5px] text-[#526d71] leading-tight mt-0.5 tabular-nums truncate">
+                                    ID: {row.studentCode} · {row.group}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!canEdit}
+                                onClick={() => toggleRowAbsent('entry', row.studentId)}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer shrink-0 transition-colors disabled:opacity-50 ${
+                                  row.absent
+                                    ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                                }`}
+                              >
+                                {row.absent ? 'Absent' : 'Present'}
+                              </button>
+                            </div>
+
+                            {/* Side-by-side Marks Grid */}
+                            <div className="px-2.5 py-2 space-y-1.5">
+                              <div className={`grid ${colClass} gap-2`}>
+                                {activeScale.components.map((comp) => {
+                                  const val =
+                                    comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
+                                  const numVal = Number(val);
+                                  const isOverMax =
+                                    !row.absent &&
+                                    val.trim() !== '' &&
+                                    Number.isFinite(numVal) &&
+                                    numVal > getComponentMax(activeScale, comp.key);
+                                  return (
+                                    <div key={comp.key}>
+                                      <label className="block text-[10.5px] font-bold text-[#334155] mb-0.5 leading-tight">
+                                        {comp.label}{' '}
+                                        <span className="font-medium text-[#64748b]">
+                                          ({comp.max})
+                                        </span>
+                                      </label>
+                                      <input
+                                        ref={(el) =>
+                                          setInputRef('entry', row.studentId, comp.key, el)
+                                        }
+                                        type="text"
+                                        inputMode="decimal"
+                                        enterKeyHint="next"
+                                        data-en-num="dec"
+                                        lang="en"
+                                        disabled={!canEdit || row.absent}
+                                        value={row.absent ? '' : val}
+                                        placeholder={row.absent ? 'AB' : `0 - ${comp.max}`}
+                                        onChange={(e) =>
+                                          updateRowField(
+                                            'entry',
+                                            row.studentId,
+                                            comp.key,
+                                            e.target.value
+                                          )
+                                        }
+                                        onKeyDown={(e) =>
+                                          handleMarkKeyDown(
+                                            e,
+                                            'entry',
+                                            paginatedEntryRows,
+                                            row.studentId,
+                                            comp.key
+                                          )
+                                        }
+                                        className={`h-[36px] w-full rounded-[8px] border bg-white px-2.5 text-[13.5px] font-bold text-[#12343a] placeholder:text-[#94a3b8] placeholder:font-normal outline-none focus:ring-2 tabular-nums disabled:bg-slate-100 ${
+                                          isOverMax
+                                            ? 'border-[#ef4444] text-[#dc2626] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                            : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                        }`}
+                                      />
+                                      {isOverMax && (
+                                        <div className="text-[10px] font-semibold text-[#dc2626] mt-0.5 leading-tight">
+                                          Max: {comp.max}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Compact 3-Column Result Strip */}
+                              <div
+                                className={`grid grid-cols-3 divide-x rounded-[7px] border px-1 py-1 text-center ${
+                                  !disp.hasInput
+                                    ? 'bg-slate-50 border-slate-200 divide-slate-200 text-slate-500'
+                                    : disp.isFailed
+                                      ? 'bg-rose-50/70 border-rose-200 divide-rose-200 text-rose-700'
+                                      : 'bg-emerald-50/70 border-emerald-200 divide-emerald-200 text-emerald-800'
+                                }`}
+                              >
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    Total
+                                  </span>
+                                  <span className="text-[12px] font-extrabold tabular-nums">
+                                    {disp.hasInput ? formatNum2(disp.total) : '-'}
+                                  </span>
+                                </div>
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    GP
+                                  </span>
+                                  <span className="text-[12px] font-extrabold tabular-nums">
+                                    {disp.hasInput ? formatGpaShort(disp.gpa) : '-'}
+                                  </span>
+                                </div>
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    Grade
+                                  </span>
+                                  <span className="text-[12px] font-extrabold">{disp.grade}</span>
+                                </div>
+                              </div>
+
+                              {/* Remark shown only when failed or absent */}
+                              {disp.isFailed && (
+                                <div className="text-[11px] font-semibold text-rose-600 px-0.5 leading-snug">
+                                  {disp.remark}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <TealPagination
+                    totalCount={filteredEntryRows.length}
+                    rowsPerPage={entryRowsPerPage}
+                    currentPage={entryPage}
+                    onRowsPerPageChange={(n) => {
+                      setEntryRowsPerPage(n);
+                      setEntryPage(1);
+                    }}
+                    onPageChange={setEntryPage}
+                  />
+                </>
+              )}
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={saving || !canEdit || !entrySearched || entryRows.length === 0}
-            onClick={() => void handleSaveMarks('entry')}
-            style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
-            className="mt-3 w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {saving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M17 21v-8H7v8M7 3v5h8"
-                  stroke="#ffffff"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
-            <span>Save</span>
-          </button>
+          {/* Sticky Floating Save Bar */}
+          {entrySearched && entryRows.length > 0 && (
+            <div className="sticky bottom-[68px] md:bottom-3 z-30 rounded-[12px] border border-[#0f8f7f]/45 bg-white/95 backdrop-blur-md shadow-[0_8px_24px_rgba(15,143,127,0.16)] px-3 py-2.5 flex items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] font-semibold text-[#12343a]">
+                <span className="tabular-nums">
+                  Selected: <strong>{entrySelectedIds.size}</strong>
+                </span>
+                <span
+                  className={`tabular-nums px-2 py-0.5 rounded-full text-[11.5px] font-bold ${
+                    entryStats.edited > 0
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  Unsaved: {entryStats.edited}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={saving || !canEdit || entrySelectedIds.size === 0}
+                onClick={() => void handleSaveMarks('entry')}
+                style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                className="h-[40px] px-5 rounded-[8px] text-white font-bold text-[13.5px] flex items-center justify-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>Save</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* TAB 2: Mark update */}
       {activeTab === 'update' && (
-        <>
+        <div className="mt-[12px] space-y-3 pb-4">
           {/* Marking scale & Overall pass rules Card */}
           {updateSearched && activeScale && (
-            <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px] mt-[12px] space-y-3">
+            <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px] space-y-3">
               <div>
                 <div className="text-[13.5px] font-bold text-[#12343a] mb-1.5">Marking scale</div>
-                <div className="border border-[#e2e8f0] rounded-[16px] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.04)] p-[10px]">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[10px]">
+                <div className="border border-[#e2e8f0] rounded-[14px] bg-white p-[10px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {activeScale.components.map((comp) => (
                       <div
                         key={comp.key}
-                        className="border border-[#98d9cc] rounded-[12px] bg-white overflow-hidden"
+                        className="border border-[#98d9cc] rounded-[10px] bg-white overflow-hidden"
                       >
-                        <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2.5">
-                          <span className="text-[13px] font-bold text-[#12343a]">{comp.label}</span>
+                        <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-1.5">
+                          <span className="text-[12.5px] font-bold text-[#12343a]">{comp.label}</span>
                         </div>
-                        <div className="px-3 py-1.5">
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Total mark</span>
-                            <span className="text-[13px] text-[#12343a]">
+                        <div className="px-3 py-1.5 grid grid-cols-3 gap-2 text-center">
+                          <div>
+                            <div className="text-[10.5px] font-semibold text-[#64748b]">Total</div>
+                            <div className="text-[12.5px] font-bold text-[#12343a] tabular-nums">
                               {formatNum2(comp.max)}
-                            </span>
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Pass mark</span>
-                            <span className="text-[13px] text-[#12343a]">
+                          <div>
+                            <div className="text-[10.5px] font-semibold text-[#64748b]">Pass</div>
+                            <div className="text-[12.5px] font-bold text-[#12343a] tabular-nums">
                               {formatNum2(comp.pass)}
-                            </span>
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-3 py-1.5">
-                            <span className="text-[12px] font-bold text-black">Conversion</span>
-                            <span className="text-[13px] text-[#12343a]">
+                          <div>
+                            <div className="text-[10.5px] font-semibold text-[#64748b]">Conv.</div>
+                            <div className="text-[12.5px] font-bold text-[#12343a] tabular-nums">
                               {formatNum2(comp.conversion)}
-                            </span>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -1840,237 +2547,27 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                 </div>
               </div>
 
-              <div>
-                <div className="text-[13.5px] font-bold text-[#12343a] mb-1.5">
-                  Overall pass rules (after conversion)
-                </div>
-                <div className="border border-[#e2e8f0] rounded-[16px] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.04)] p-[10px]">
-                  <div className="border border-[#98d9cc] rounded-[12px] bg-white overflow-hidden">
-                    <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2.5">
-                      <span className="text-[13px] font-bold text-[#12343a]">
-                        {activeScale.components.map((c) => c.label).join(', ')}
-                      </span>
-                    </div>
-                    <div className="px-3 py-1.5">
-                      <div className="flex items-center justify-between gap-3 py-1.5">
-                        <span className="text-[12px] font-bold text-black">
-                          Overall pass mark (%)
-                        </span>
-                        <span className="text-[13px] text-[#12343a]">
-                          {formatNum2(activeScale.overallPassMarkPct)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-3 py-1.5">
-                        <span className="text-[12px] font-bold text-black">Rounding method</span>
-                        <span className="text-[13px] text-[#12343a]">
-                          {activeScale.roundingLabel}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#98d9cc] bg-[#f4fbf9] px-3 py-2 text-[12.5px] text-[#12343a]">
+                <span>
+                  <strong>Overall pass mark:</strong> {formatNum2(activeScale.overallPassMarkPct)}%
+                </span>
+                <span>
+                  <strong>Rounding:</strong> {activeScale.roundingLabel}
+                </span>
               </div>
             </div>
           )}
 
           {/* Update Records Card */}
-          <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px] mt-[12px]">
-            <div className="text-[13.5px] font-bold text-[#12343a] mb-2">
-              Total records: {filteredUpdateRows.length}
-            </div>
-
-            <input
-              type="text"
-              value={updateKeyword}
-              onChange={(e) => {
-                setUpdateKeyword(e.target.value);
-                setUpdatePage(1);
-              }}
-              placeholder="Search"
-              className="w-full h-[43px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[14px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15 mb-3"
-            />
-
-            <div className="border border-[#e2e8f0] rounded-[16px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.04)] bg-white">
-              {!updateSearched || filteredUpdateRows.length === 0 || !activeScale ? (
-                <TealEmptyBox title="No data found" subtitle="There are no records to display." />
-              ) : (
-                <>
-                  <div className="p-[10px] space-y-[10px]">
-                    {/* Select All Bar */}
-                    <div className="bg-[#e1f5f0] border border-[#98d9cc] rounded-[12px] px-3 py-2.5 flex items-center gap-2.5">
-                      <TealCheckbox
-                        checked={allUpdateChecked}
-                        onChange={toggleAllUpdate}
-                        ariaLabel="Select all students"
-                      />
-                      <span className="text-[13px] font-semibold text-[#12343a]">Select All</span>
-                    </div>
-
-                    {/* Student Update Cards */}
-                    {paginatedUpdateRows.map((row) => {
-                      const checked = updateSelectedIds.has(row.studentId);
-                      const disp = computeRowDisplay(row, activeScale);
-                      return (
-                        <div
-                          key={row.studentId}
-                          className="border border-[#98d9cc] rounded-[12px] bg-white overflow-hidden"
-                        >
-                          <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2.5 flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <TealCheckbox
-                                checked={checked}
-                                onChange={() => {
-                                  setUpdateSelectedIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(row.studentId)) next.delete(row.studentId);
-                                    else next.add(row.studentId);
-                                    return next;
-                                  });
-                                }}
-                                ariaLabel={`Select ${row.name}`}
-                              />
-                              <span className="text-[13px] text-[#12343a] truncate">
-                                {row.name}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={!canEdit}
-                              onClick={() => toggleRowAbsent('update', row.studentId)}
-                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                                row.absent
-                                  ? 'bg-[#ef4444] text-white border-[#ef4444]'
-                                  : 'bg-white text-[#64748b] border-[#b9ddd5] hover:border-[#ef4444] hover:text-[#ef4444]'
-                              }`}
-                            >
-                              {row.absent ? 'Absent' : 'Present'}
-                            </button>
-                          </div>
-
-                          <div className="px-3 py-1.5">
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Student ID</span>
-                              <span className="text-[13px] text-[#12343a]">{row.studentCode}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Group</span>
-                              <span className="text-[13px] text-[#12343a]">{row.group}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Roll no.</span>
-                              <span className="text-[13px] text-[#12343a]">{row.roll}</span>
-                            </div>
-
-                            {activeScale.components.map((comp) => {
-                              const val =
-                                comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
-                              const placeholder =
-                                comp.key === 'wr'
-                                  ? row.savedWr
-                                  : comp.key === 'mcq'
-                                    ? row.savedMcq
-                                    : row.savedPr;
-                              const numVal = Number(val);
-                              const isOverMax =
-                                !row.absent &&
-                                val.trim() !== '' &&
-                                Number.isFinite(numVal) &&
-                                numVal > getComponentMax(activeScale, comp.key);
-                              return (
-                                <div key={comp.key} className="py-1">
-                                  <div className="flex items-center justify-between gap-3">
-                                    <span className="text-[12px] font-bold text-black">
-                                      {comp.label}
-                                    </span>
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      data-en-num="dec"
-                                      lang="en"
-                                      disabled={!canEdit || row.absent}
-                                      value={row.absent ? '' : val}
-                                      placeholder={row.absent ? 'AB' : placeholder}
-                                      onChange={(e) =>
-                                        updateRowField(
-                                          'update',
-                                          row.studentId,
-                                          comp.key,
-                                          e.target.value
-                                        )
-                                      }
-                                      className={`h-[38px] w-[192px] max-w-[55%] rounded-[8px] border bg-white px-[10.5px] text-[13.5px] text-[#12343a] outline-none focus:ring-2 disabled:bg-slate-50 ${
-                                        isOverMax
-                                          ? 'border-[#ef4444] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
-                                          : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
-                                      }`}
-                                      style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
-                                    />
-                                  </div>
-                                  {isOverMax && (
-                                    <div className="text-[11px] font-medium text-[#dc2626] text-right mt-0.5">
-                                      Max allowed: {comp.max}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Total mark</span>
-                              <span className="text-[13px] text-[#12343a]">
-                                {formatNum2(disp.total)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Grade point</span>
-                              <span className="text-[13px] text-[#12343a]">
-                                {formatGpaShort(disp.gpa)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black">Grade</span>
-                              <span className="text-[13px] text-[#12343a]">{disp.grade}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-[12px] font-bold text-black shrink-0">
-                                Remark
-                              </span>
-                              <span
-                                className={`text-[13px] text-right ${
-                                  disp.isFailed ? 'text-[#dc2626]' : 'text-[#12343a]'
-                                }`}
-                              >
-                                {disp.remark}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <TealPagination
-                    totalCount={filteredUpdateRows.length}
-                    rowsPerPage={updateRowsPerPage}
-                    currentPage={updatePage}
-                    onRowsPerPageChange={(n) => {
-                      setUpdateRowsPerPage(n);
-                      setUpdatePage(1);
-                    }}
-                    onPageChange={setUpdatePage}
-                  />
-                </>
-              )}
-            </div>
-
-            {/* 4 Action Buttons */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
+          <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[16px]">
+            {/* Export Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
               <button
                 type="button"
                 disabled={!updateSearched || filteredUpdateRows.length === 0}
                 onClick={handleDownloadMarksExcel}
                 style={{ background: 'linear-gradient(135deg, #22a06b 0%, #146c43 100%)' }}
-                className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[42px] rounded-[8px] text-white font-semibold text-[13.5px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                   <path
@@ -2103,7 +2600,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                 disabled={exportingPdf || !updateSearched || filteredUpdateRows.length === 0}
                 onClick={() => void handleDownloadMarksPdf()}
                 style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
-                className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[42px] rounded-[8px] text-white font-semibold text-[13.5px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {exportingPdf ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -2134,58 +2631,612 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                 )}
                 <span>2. Download PDF</span>
               </button>
+            </div>
 
-              <button
-                type="button"
-                disabled={deleting || !canEdit || updateSelectedIds.size === 0}
-                onClick={() => setConfirmDeleteOpen(true)}
-                style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
-                className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M3 6H21M8 6V4h8v2M19 6l-1 14H6L5 6"
-                    stroke="#ffffff"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M10 11V16M14 11V16"
-                    stroke="#ffffff"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>Delete</span>
-              </button>
+            {/* Draft Recovery Banner */}
+            {pendingDraft && pendingDraft.tab === 'update' && (
+              <div className="mb-3 rounded-[10px] border border-amber-300 bg-amber-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[12.5px] font-medium text-amber-900">
+                  <RotateCcw className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Unsaved draft found for <strong>{pendingDraft.count}</strong> student(s) (
+                    {formatDraftAge(pendingDraft.savedAt)}).
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleRestoreDraft}
+                    className="h-[30px] px-3 rounded-[7px] bg-amber-600 text-white text-[12px] font-semibold hover:bg-amber-700 cursor-pointer"
+                  >
+                    Restore Draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardDraft}
+                    className="h-[30px] px-2.5 rounded-[7px] border border-amber-300 bg-white text-amber-900 text-[12px] font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
 
-              <button
-                type="button"
-                disabled={saving || !canEdit || updateSelectedIds.size === 0}
-                onClick={() => void handleSaveMarks('update')}
-                style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
-                className="w-full min-h-[43px] rounded-[8px] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M20 6L9 17L4 12"
-                      stroke="#ffffff"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-                <span>Update</span>
-              </button>
+            {/* Live Progress Summary Strip */}
+            {updateSearched && updateRows.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-3">
+                {[
+                  { id: 'all' as QuickFilterId, label: 'Total', value: updateStats.total, cls: 'bg-slate-50 border-slate-200 text-slate-800' },
+                  { id: 'entered' as QuickFilterId, label: 'Entered', value: updateStats.entered, cls: 'bg-teal-50 border-teal-200 text-teal-800' },
+                  { id: 'edited' as QuickFilterId, label: 'Edited', value: updateStats.edited, cls: 'bg-amber-50 border-amber-200 text-amber-800' },
+                  { id: 'absent' as QuickFilterId, label: 'Absent', value: updateStats.absent, cls: 'bg-rose-50 border-rose-200 text-rose-700' },
+                  { id: 'passed' as QuickFilterId, label: 'Pass', value: updateStats.pass, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
+                  { id: 'failed' as QuickFilterId, label: 'Fail', value: updateStats.fail, cls: 'bg-red-50 border-red-200 text-red-700' },
+                ].map((stat) => (
+                  <button
+                    key={stat.label}
+                    type="button"
+                    onClick={() => {
+                      setUpdateQuickFilter(stat.id);
+                      setUpdatePage(1);
+                    }}
+                    className={`rounded-[9px] border px-2 py-1.5 text-center transition-all cursor-pointer hover:brightness-95 ${stat.cls}`}
+                  >
+                    <div className="text-[15px] font-extrabold leading-tight tabular-nums">
+                      {stat.value}
+                    </div>
+                    <div className="text-[10.5px] font-semibold opacity-80 leading-tight mt-0.5">
+                      {stat.label}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Quick Filter Chips + Search + View Toggle */}
+            <div className="flex flex-col gap-2 mb-3">
+              {updateSearched && updateRows.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: updateStats.total },
+                        { id: 'edited', label: 'Edited', count: updateStats.edited },
+                        { id: 'absent', label: 'Absent', count: updateStats.absent },
+                        { id: 'failed', label: 'Failed', count: updateStats.fail },
+                        { id: 'entered', label: 'Entered', count: updateStats.entered },
+                      ] as { id: QuickFilterId; label: string; count: number }[]
+                    ).map((chip) => {
+                      const active = updateQuickFilter === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => {
+                            setUpdateQuickFilter(chip.id);
+                            setUpdatePage(1);
+                          }}
+                          className={`shrink-0 h-[30px] px-2.5 rounded-full border text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                              : 'bg-white border-[#cbd5e1] text-[#334155] hover:border-[#0f8f7f]'
+                          }`}
+                        >
+                          <span>{chip.label}</span>
+                          <span
+                            className={`text-[10.5px] tabular-nums px-1.5 rounded-full ${
+                              active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {chip.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="inline-flex rounded-[8px] border border-[#b9ddd5] bg-[#f8fafc] p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('cards')}
+                      title="Card view"
+                      aria-label="Card view"
+                      className={`h-[28px] w-[30px] rounded-[6px] flex items-center justify-center cursor-pointer transition-colors ${
+                        viewMode === 'cards'
+                          ? 'bg-[#0f8f7f] text-white'
+                          : 'text-[#64748b] hover:text-[#12343a]'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('table')}
+                      title="Table view"
+                      aria-label="Table view"
+                      className={`h-[28px] w-[30px] rounded-[6px] flex items-center justify-center cursor-pointer transition-colors ${
+                        viewMode === 'table'
+                          ? 'bg-[#0f8f7f] text-white'
+                          : 'text-[#64748b] hover:text-[#12343a]'
+                      }`}
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={updateKeyword}
+                  onChange={(e) => {
+                    setUpdateKeyword(e.target.value);
+                    setUpdatePage(1);
+                  }}
+                  placeholder="Search by name, ID, roll or group..."
+                  className="flex-1 h-[40px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[13.5px] text-[#12343a] placeholder:text-[#86aaa6] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15"
+                />
+                <span className="text-[12px] font-bold text-[#12343a] shrink-0 tabular-nums">
+                  {filteredUpdateRows.length} rows
+                </span>
+              </div>
+            </div>
+
+            <div className="border border-[#e2e8f0] rounded-[14px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.03)] bg-white">
+              {!updateSearched || filteredUpdateRows.length === 0 || !activeScale ? (
+                <TealEmptyBox title="No data found" subtitle="There are no records to display." />
+              ) : (
+                <>
+                  {/* Select All Bar */}
+                  <div className="bg-[#e1f5f0] border-b border-[#98d9cc] px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <TealCheckbox
+                        checked={allUpdateChecked}
+                        onChange={toggleAllUpdate}
+                        ariaLabel="Select all students"
+                      />
+                      <span className="text-[12.5px] font-bold text-[#12343a]">Select All</span>
+                    </div>
+                    <span className="text-[12px] font-semibold text-[#0e687f] tabular-nums">
+                      Selected: {updateSelectedIds.size} / {updateRows.length}
+                    </span>
+                  </div>
+
+                  {viewMode === 'table' ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[680px] border-collapse text-left">
+                        <thead>
+                          <tr className="bg-[#f0faf7] border-b border-[#b9ddd5] text-[11.5px] font-bold text-[#12343a]">
+                            <th className="py-2 px-2.5 w-[38px]"></th>
+                            <th className="py-2 px-2 w-[54px]">Roll</th>
+                            <th className="py-2 px-2">Student</th>
+                            {activeScale.components.map((comp) => (
+                              <th key={comp.key} className="py-2 px-2 w-[96px] text-center">
+                                {comp.label}{' '}
+                                <span className="font-normal text-[#64748b]">({comp.max})</span>
+                              </th>
+                            ))}
+                            <th className="py-2 px-2 w-[84px] text-center">Status</th>
+                            <th className="py-2 px-2 w-[66px] text-right">Total</th>
+                            <th className="py-2 px-2 w-[50px] text-center">GP</th>
+                            <th className="py-2 px-2 w-[56px] text-center">Grade</th>
+                            <th className="py-2 px-2.5 min-w-[110px]">Remark</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#e2e8f0]">
+                          {paginatedUpdateRows.map((row) => {
+                            const checked = updateSelectedIds.has(row.studentId);
+                            const disp = computeRowDisplay(row, activeScale);
+                            const edited = isRowEdited(row);
+                            return (
+                              <tr
+                                key={row.studentId}
+                                className={`transition-colors ${
+                                  row.absent
+                                    ? 'bg-rose-50/40'
+                                    : edited
+                                      ? 'bg-amber-50/35'
+                                      : 'hover:bg-[#f8fcfb]'
+                                }`}
+                              >
+                                <td className="py-2 px-2.5">
+                                  <TealCheckbox
+                                    checked={checked}
+                                    onChange={() => {
+                                      setUpdateSelectedIds((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(row.studentId)) next.delete(row.studentId);
+                                        else next.add(row.studentId);
+                                        return next;
+                                      });
+                                    }}
+                                    ariaLabel={`Select ${row.name}`}
+                                  />
+                                </td>
+                                <td className="py-2 px-2">
+                                  <span className="inline-flex items-center justify-center min-w-[30px] h-[24px] px-1.5 rounded-[6px] bg-[#e1f5f0] text-[#0e687f] text-[12px] font-extrabold tabular-nums">
+                                    {formatRollBadge(row.roll)}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[13px] font-bold text-[#12343a] truncate max-w-[190px]">
+                                      {row.name}
+                                    </span>
+                                    {edited ? (
+                                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Edited" />
+                                    ) : (
+                                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Saved" />
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748b] tabular-nums">
+                                    ID: {row.studentCode} · {row.group}
+                                  </div>
+                                </td>
+                                {activeScale.components.map((comp) => {
+                                  const val =
+                                    comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
+                                  const savedPlaceholder =
+                                    comp.key === 'wr'
+                                      ? row.savedWr
+                                      : comp.key === 'mcq'
+                                        ? row.savedMcq
+                                        : row.savedPr;
+                                  const numVal = Number(val);
+                                  const isOverMax =
+                                    !row.absent &&
+                                    val.trim() !== '' &&
+                                    Number.isFinite(numVal) &&
+                                    numVal > getComponentMax(activeScale, comp.key);
+                                  return (
+                                    <td key={comp.key} className="py-1.5 px-1.5 text-center">
+                                      <input
+                                        ref={(el) => setInputRef('update', row.studentId, comp.key, el)}
+                                        type="text"
+                                        inputMode="decimal"
+                                        enterKeyHint="next"
+                                        data-en-num="dec"
+                                        lang="en"
+                                        disabled={!canEdit || row.absent}
+                                        value={row.absent ? '' : val}
+                                        placeholder={row.absent ? 'AB' : savedPlaceholder}
+                                        onChange={(e) =>
+                                          updateRowField(
+                                            'update',
+                                            row.studentId,
+                                            comp.key,
+                                            e.target.value
+                                          )
+                                        }
+                                        onKeyDown={(e) =>
+                                          handleMarkKeyDown(
+                                            e,
+                                            'update',
+                                            paginatedUpdateRows,
+                                            row.studentId,
+                                            comp.key
+                                          )
+                                        }
+                                        className={`h-[34px] w-[76px] rounded-[7px] border bg-white px-2 text-center text-[13px] font-semibold text-[#12343a] placeholder:text-[#94a3b8] placeholder:font-normal outline-none focus:ring-2 tabular-nums disabled:bg-slate-100 ${
+                                          isOverMax
+                                            ? 'border-[#ef4444] text-[#dc2626] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                            : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                        }`}
+                                      />
+                                      {isOverMax && (
+                                        <div className="text-[10px] font-semibold text-[#dc2626] leading-tight mt-0.5">
+                                          Max: {comp.max}
+                                        </div>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-2 px-2 text-center">
+                                  <button
+                                    type="button"
+                                    disabled={!canEdit}
+                                    onClick={() => toggleRowAbsent('update', row.studentId)}
+                                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer transition-colors disabled:opacity-50 ${
+                                      row.absent
+                                        ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                                    }`}
+                                  >
+                                    {row.absent ? 'Absent' : 'Present'}
+                                  </button>
+                                </td>
+                                <td
+                                  className={`py-2 px-2 text-right text-[13px] font-bold tabular-nums ${
+                                    disp.isFailed ? 'text-rose-600' : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {formatNum2(disp.total)}
+                                </td>
+                                <td className="py-2 px-2 text-center text-[12.5px] font-semibold text-[#12343a] tabular-nums">
+                                  {formatGpaShort(disp.gpa)}
+                                </td>
+                                <td className="py-2 px-2 text-center">
+                                  <span
+                                    className={`inline-block min-w-[30px] text-[12px] font-bold px-1.5 py-0.5 rounded-[5px] ${
+                                      disp.isFailed
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    {disp.grade}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2.5 text-[11.5px] text-rose-600 font-medium">
+                                  {disp.isFailed ? disp.remark : ''}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-2 space-y-2">
+                      {paginatedUpdateRows.map((row) => {
+                        const checked = updateSelectedIds.has(row.studentId);
+                        const disp = computeRowDisplay(row, activeScale);
+                        const edited = isRowEdited(row);
+                        const colClass =
+                          activeScale.components.length >= 3
+                            ? 'grid-cols-3'
+                            : activeScale.components.length === 2
+                              ? 'grid-cols-2'
+                              : 'grid-cols-1';
+                        return (
+                          <div
+                            key={row.studentId}
+                            className={`border rounded-[11px] bg-white overflow-hidden transition-colors ${
+                              row.absent
+                                ? 'border-rose-200'
+                                : edited
+                                  ? 'border-amber-300'
+                                  : 'border-[#b9ddd5]'
+                            }`}
+                          >
+                            {/* Compact Card Header */}
+                            <div
+                              className={`px-2.5 py-2 flex items-center justify-between gap-2 border-b ${
+                                row.absent
+                                  ? 'bg-rose-50/70 border-rose-200'
+                                  : edited
+                                    ? 'bg-amber-50/60 border-amber-200'
+                                    : 'bg-[#edf9f6] border-[#cbe8e1]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <TealCheckbox
+                                  checked={checked}
+                                  onChange={() => {
+                                    setUpdateSelectedIds((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(row.studentId)) next.delete(row.studentId);
+                                      else next.add(row.studentId);
+                                      return next;
+                                    });
+                                  }}
+                                  ariaLabel={`Select ${row.name}`}
+                                />
+                                <span className="inline-flex items-center justify-center min-w-[28px] h-[24px] px-1.5 rounded-[6px] bg-[#0f8f7f] text-white text-[11.5px] font-extrabold shrink-0 tabular-nums">
+                                  {formatRollBadge(row.roll)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[13px] font-bold text-[#12343a] truncate leading-tight">
+                                      {row.name}
+                                    </span>
+                                    {edited ? (
+                                      <span className="text-[9.5px] font-bold px-1.5 py-[1px] rounded bg-amber-200/80 text-amber-900 shrink-0">
+                                        Edited
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9.5px] font-bold px-1.5 py-[1px] rounded bg-emerald-100 text-emerald-800 shrink-0">
+                                        Saved
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10.5px] text-[#526d71] leading-tight mt-0.5 tabular-nums truncate">
+                                    ID: {row.studentCode} · {row.group}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!canEdit}
+                                onClick={() => toggleRowAbsent('update', row.studentId)}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer shrink-0 transition-colors disabled:opacity-50 ${
+                                  row.absent
+                                    ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                                }`}
+                              >
+                                {row.absent ? 'Absent' : 'Present'}
+                              </button>
+                            </div>
+
+                            {/* Side-by-side Marks Grid */}
+                            <div className="px-2.5 py-2 space-y-1.5">
+                              <div className={`grid ${colClass} gap-2`}>
+                                {activeScale.components.map((comp) => {
+                                  const val =
+                                    comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
+                                  const savedPlaceholder =
+                                    comp.key === 'wr'
+                                      ? row.savedWr
+                                      : comp.key === 'mcq'
+                                        ? row.savedMcq
+                                        : row.savedPr;
+                                  const numVal = Number(val);
+                                  const isOverMax =
+                                    !row.absent &&
+                                    val.trim() !== '' &&
+                                    Number.isFinite(numVal) &&
+                                    numVal > getComponentMax(activeScale, comp.key);
+                                  return (
+                                    <div key={comp.key}>
+                                      <label className="block text-[10.5px] font-bold text-[#334155] mb-0.5 leading-tight">
+                                        {comp.label}{' '}
+                                        <span className="font-medium text-[#64748b]">
+                                          ({comp.max})
+                                        </span>
+                                      </label>
+                                      <input
+                                        ref={(el) =>
+                                          setInputRef('update', row.studentId, comp.key, el)
+                                        }
+                                        type="text"
+                                        inputMode="decimal"
+                                        enterKeyHint="next"
+                                        data-en-num="dec"
+                                        lang="en"
+                                        disabled={!canEdit || row.absent}
+                                        value={row.absent ? '' : val}
+                                        placeholder={row.absent ? 'AB' : savedPlaceholder}
+                                        onChange={(e) =>
+                                          updateRowField(
+                                            'update',
+                                            row.studentId,
+                                            comp.key,
+                                            e.target.value
+                                          )
+                                        }
+                                        onKeyDown={(e) =>
+                                          handleMarkKeyDown(
+                                            e,
+                                            'update',
+                                            paginatedUpdateRows,
+                                            row.studentId,
+                                            comp.key
+                                          )
+                                        }
+                                        className={`h-[36px] w-full rounded-[8px] border bg-white px-2.5 text-[13.5px] font-bold text-[#12343a] placeholder:text-[#94a3b8] placeholder:font-normal outline-none focus:ring-2 tabular-nums disabled:bg-slate-100 ${
+                                          isOverMax
+                                            ? 'border-[#ef4444] text-[#dc2626] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                            : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                        }`}
+                                      />
+                                      {isOverMax && (
+                                        <div className="text-[10px] font-semibold text-[#dc2626] mt-0.5 leading-tight">
+                                          Max: {comp.max}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Compact 3-Column Result Strip */}
+                              <div
+                                className={`grid grid-cols-3 divide-x rounded-[7px] border px-1 py-1 text-center ${
+                                  disp.isFailed
+                                    ? 'bg-rose-50/70 border-rose-200 divide-rose-200 text-rose-700'
+                                    : 'bg-emerald-50/70 border-emerald-200 divide-emerald-200 text-emerald-800'
+                                }`}
+                              >
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    Total
+                                  </span>
+                                  <span className="text-[12px] font-extrabold tabular-nums">
+                                    {formatNum2(disp.total)}
+                                  </span>
+                                </div>
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    GP
+                                  </span>
+                                  <span className="text-[12px] font-extrabold tabular-nums">
+                                    {formatGpaShort(disp.gpa)}
+                                  </span>
+                                </div>
+                                <div className="px-1">
+                                  <span className="text-[10px] font-semibold opacity-75 mr-1">
+                                    Grade
+                                  </span>
+                                  <span className="text-[12px] font-extrabold">{disp.grade}</span>
+                                </div>
+                              </div>
+
+                              {/* Remark shown only when failed or absent */}
+                              {disp.isFailed && (
+                                <div className="text-[11px] font-semibold text-rose-600 px-0.5 leading-snug">
+                                  {disp.remark}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <TealPagination
+                    totalCount={filteredUpdateRows.length}
+                    rowsPerPage={updateRowsPerPage}
+                    currentPage={updatePage}
+                    onRowsPerPageChange={(n) => {
+                      setUpdateRowsPerPage(n);
+                      setUpdatePage(1);
+                    }}
+                    onPageChange={setUpdatePage}
+                  />
+                </>
+              )}
             </div>
           </div>
-        </>
+
+          {/* Sticky Floating Action Bar */}
+          {updateSearched && updateRows.length > 0 && (
+            <div className="sticky bottom-[68px] md:bottom-3 z-30 rounded-[12px] border border-[#0f8f7f]/45 bg-white/95 backdrop-blur-md shadow-[0_8px_24px_rgba(15,143,127,0.16)] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-[#12343a]">
+                <span className="tabular-nums">
+                  Selected: <strong>{updateSelectedIds.size}</strong>
+                </span>
+                <span
+                  className={`tabular-nums px-2 py-0.5 rounded-full text-[11.5px] font-bold ${
+                    updateStats.edited > 0
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  Unsaved: {updateStats.edited}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deleting || !canEdit || updateSelectedIds.size === 0}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+                  className="h-[40px] px-3.5 rounded-[8px] text-white font-bold text-[13px] flex items-center justify-center gap-1.5 hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || !canEdit || updateSelectedIds.size === 0}
+                  onClick={() => void handleSaveMarks('update')}
+                  style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+                  className="h-[40px] px-4 rounded-[8px] text-white font-bold text-[13px] flex items-center justify-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4" strokeWidth={2.6} />
+                  )}
+                  <span>Update</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Inline Delete Confirmation Modal */}
