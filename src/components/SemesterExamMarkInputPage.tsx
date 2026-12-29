@@ -11,6 +11,7 @@ import {
   makeMarkSheetId,
   saveExamMarkSheet,
 } from '../services/examService';
+import { sanitizeNumericInput } from '../lib/numericInput';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -130,10 +131,54 @@ function parseRoundingMethod(raw?: string): {
 }
 
 function sanitizeMarkInput(raw: string): string {
-  const cleaned = raw.replace(/[^0-9.]/g, '');
-  const parts = cleaned.split('.');
-  if (parts.length <= 2) return cleaned;
-  return `${parts[0]}.${parts.slice(1).join('')}`;
+  return sanitizeNumericInput(raw, { allowDecimal: true, allowNegative: false });
+}
+
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeSubjectCode(subject: SubjectItem): string {
+  const code = (subject.code || '').trim() || (subject.shortName || '').trim() || (subject.id || '').trim();
+  return (code || 'SUB').slice(0, 32);
+}
+
+function safeSubjectType(subject: SubjectItem): ExamMarkSheetDoc['subjectType'] {
+  const allowed: ExamMarkSheetDoc['subjectType'][] = [
+    'Compulsory',
+    'Group',
+    'Optional (4th)',
+    'Practical',
+  ];
+  return allowed.includes(subject.subjectType) ? subject.subjectType : 'Compulsory';
+}
+
+function getComponentMax(scale: ResolvedScaleConfig, key: 'wr' | 'mcq' | 'pr'): number {
+  if (key === 'wr') return scale.writtenMax;
+  if (key === 'mcq') return scale.mcqMax;
+  return scale.practicalMax;
+}
+
+function getRowOverflowComponents(
+  draft: StudentMarkDraftRow,
+  scale: ResolvedScaleConfig
+): Array<{ key: 'wr' | 'mcq' | 'pr'; label: string; value: number; max: number }> {
+  if (draft.absent) return [];
+  const over: Array<{ key: 'wr' | 'mcq' | 'pr'; label: string; value: number; max: number }> = [];
+  for (const comp of scale.components) {
+    const raw = comp.key === 'wr' ? draft.wr : comp.key === 'mcq' ? draft.mcq : draft.pr;
+    if (raw.trim() === '') continue;
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > comp.max) {
+      over.push({ key: comp.key, label: comp.label, value: num, max: comp.max });
+    }
+  }
+  return over;
 }
 
 function computeRowDisplay(
@@ -370,6 +415,21 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setFeedback({ type, text });
+  };
+
+  const resetSearchState = () => {
+    setEntrySearched(false);
+    setUpdateSearched(false);
+    setEntryRows([]);
+    setUpdateRows([]);
+    setEntrySelectedIds(new Set());
+    setUpdateSelectedIds(new Set());
+    setEntryKeyword('');
+    setUpdateKeyword('');
+    setEntryPage(1);
+    setUpdatePage(1);
+    setLoadedSheet(null);
+    setActiveQueryContext(null);
   };
 
   // Options: Academic Year
@@ -896,6 +956,18 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       );
     }
 
+    // Block saving if any selected student has a mark above the allowed max
+    for (const row of targetRows) {
+      const over = getRowOverflowComponents(row, activeQueryContext.scale);
+      if (over.length > 0) {
+        const first = over[0];
+        return showToast(
+          'error',
+          `${row.name}: ${first.label} mark (${first.value}) cannot exceed max (${first.max}).`
+        );
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -925,9 +997,9 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
         shift: ctx.shift,
         section: ctx.section,
         subjectId: ctx.subject.id,
-        subjectCode: ctx.subject.code || '',
+        subjectCode: safeSubjectCode(ctx.subject),
         subjectName: ctx.subject.name,
-        subjectType: ctx.subject.subjectType,
+        subjectType: safeSubjectType(ctx.subject),
         fullMarks: ctx.scale.fullMarks,
         passMarks: ctx.scale.passMarks,
         writtenMax: ctx.scale.writtenMax,
@@ -1003,9 +1075,9 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
         shift: ctx.shift,
         section: ctx.section,
         subjectId: ctx.subject.id,
-        subjectCode: ctx.subject.code || '',
+        subjectCode: safeSubjectCode(ctx.subject),
         subjectName: ctx.subject.name,
-        subjectType: ctx.subject.subjectType,
+        subjectType: safeSubjectType(ctx.subject),
         fullMarks: ctx.scale.fullMarks,
         passMarks: ctx.scale.passMarks,
         writtenMax: ctx.scale.writtenMax,
@@ -1175,7 +1247,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       const compHeaders = scale.components
         .map(
           (c) =>
-            `<th style="border:1px solid #98d9cc;padding:7px 8px;text-align:center;">${c.label}<br/><span style="font-weight:400;font-size:10px;">(${c.max}/${c.pass})</span></th>`
+            `<th style="border:1px solid #98d9cc;padding:7px 8px;text-align:center;">${escapeHtml(c.label)}<br/><span style="font-weight:400;font-size:10px;">(${escapeHtml(c.max)}/${escapeHtml(c.pass)})</span></th>`
         )
         .join('');
 
@@ -1186,31 +1258,31 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
             .map((c) => {
               const val = c.key === 'wr' ? r.wr : c.key === 'mcq' ? r.mcq : r.pr;
               return `<td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;">${
-                r.absent ? 'AB' : val || '0'
+                r.absent ? 'AB' : escapeHtml(val || '0')
               }</td>`;
             })
             .join('');
           return `<tr>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;">${r.roll}</td>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;">${r.studentCode}</td>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;font-weight:600;">${r.name}</td>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;">${r.group}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;">${escapeHtml(r.roll)}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;">${escapeHtml(r.studentCode)}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;font-weight:600;">${escapeHtml(r.name)}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;">${escapeHtml(r.group)}</td>
             ${compCells}
-            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;font-weight:700;">${formatNum2(disp.total)}</td>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;">${formatGpaShort(disp.gpa)}</td>
-            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;font-weight:700;">${disp.grade}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;font-weight:700;">${escapeHtml(formatNum2(disp.total))}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;">${escapeHtml(formatGpaShort(disp.gpa))}</td>
+            <td style="border:1px solid #d7ece6;padding:6px 8px;text-align:center;font-weight:700;">${escapeHtml(disp.grade)}</td>
             <td style="border:1px solid #d7ece6;padding:6px 8px;font-size:11px;color:${
               disp.isFailed ? '#b91c1c' : '#12343a'
-            };">${disp.remark}</td>
+            };">${escapeHtml(disp.remark)}</td>
           </tr>`;
         })
         .join('');
 
       holder.innerHTML = `
         <div style="text-align:center;margin-bottom:14px;">
-          <div style="font-size:20px;font-weight:700;color:#03312f;">${institute.name}</div>
-          <div style="font-size:13px;font-weight:600;color:#0f8f7f;margin-top:2px;">${examTitle} — ${yr} | Subject: ${subject.name}</div>
-          <div style="font-size:12px;color:#475569;margin-top:2px;">Class: ${className} - ${shift} - ${section} | Overall Pass: ${formatNum2(scale.overallPassMarkPct)}% | Rounding: ${scale.roundingLabel}</div>
+          <div style="font-size:20px;font-weight:700;color:#03312f;">${escapeHtml(institute.name)}</div>
+          <div style="font-size:13px;font-weight:600;color:#0f8f7f;margin-top:2px;">${escapeHtml(examTitle)} — ${escapeHtml(yr)} | Subject: ${escapeHtml(subject.name)}</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">Class: ${escapeHtml(className)} - ${escapeHtml(shift)} - ${escapeHtml(section)} | Overall Pass: ${escapeHtml(formatNum2(scale.overallPassMarkPct))}% | Rounding: ${escapeHtml(scale.roundingLabel)}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;">
           <thead>
@@ -1231,10 +1303,15 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       `;
       document.body.appendChild(holder);
 
+      if (document.fonts && 'ready' in document.fonts) {
+        await document.fonts.ready;
+      }
+
       const canvas = await html2canvas(holder, {
         scale: 2,
         backgroundColor: '#ffffff',
         useCORS: true,
+        logging: false,
       });
 
       const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
@@ -1242,20 +1319,33 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
       const pageH = pdf.internal.pageSize.getHeight();
       const margin = 24;
       const contentW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
       const imgH = (canvas.height * contentW) / canvas.width;
-      const sliceH = pageH - margin * 2;
 
-      let remainingH = imgH;
-      let yOffset = 0;
-      let pageIndex = 0;
-      const imgData = canvas.toDataURL('image/png');
-
-      while (remainingH > 0) {
-        if (pageIndex > 0) pdf.addPage();
-        pdf.addImage(imgData, 'PNG', margin, margin - yOffset, contentW, imgH);
-        remainingH -= sliceH;
-        yOffset += sliceH;
-        pageIndex += 1;
+      if (imgH <= usableH) {
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, contentW, imgH);
+      } else {
+        const pxPerPt = canvas.width / contentW;
+        const pageSlicePx = Math.floor(usableH * pxPerPt);
+        let offsetY = 0;
+        let pageIndex = 0;
+        while (offsetY < canvas.height) {
+          const sliceH = Math.min(pageSlicePx, canvas.height - offsetY);
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = sliceH;
+          const ctx = sliceCanvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+            ctx.drawImage(canvas, 0, offsetY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+          }
+          if (pageIndex > 0) pdf.addPage();
+          const renderH = (sliceH * contentW) / sliceCanvas.width;
+          pdf.addImage(sliceCanvas.toDataURL('image/png'), 'PNG', margin, margin, contentW, renderH);
+          offsetY += sliceH;
+          pageIndex += 1;
+        }
       }
 
       pdf.save(
@@ -1289,8 +1379,11 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
               key={tab.id}
               type="button"
               onClick={() => {
-                setActiveTab(tab.id);
-                setFeedback(null);
+                if (tab.id !== activeTab) {
+                  setActiveTab(tab.id);
+                  setFeedback(null);
+                  resetSearchState();
+                }
               }}
               className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                 isActive
@@ -1320,6 +1413,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                 setSelectedGroups([]);
                 setExamId('');
                 setSubjectId('');
+                resetSearchState();
               }}
             />
 
@@ -1335,6 +1429,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                 setSelectedGroups([]);
                 setExamId('');
                 setSubjectId('');
+                resetSearchState();
               }}
             />
 
@@ -1353,6 +1448,7 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                   setSelectedGroups([]);
                 }
                 setSubjectId('');
+                resetSearchState();
               }}
             />
 
@@ -1362,7 +1458,10 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
               placeholder="Select group(s)"
               options={groupOptions}
               values={selectedGroups}
-              onChange={setSelectedGroups}
+              onChange={(next) => {
+                setSelectedGroups(next);
+                resetSearchState();
+              }}
             />
 
             <TealSelect
@@ -1371,7 +1470,10 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
               value={examId}
               placeholder="Select exam"
               options={semesterExamOptions}
-              onChange={setExamId}
+              onChange={(val) => {
+                setExamId(val);
+                resetSearchState();
+              }}
             />
 
             <TealSelect
@@ -1380,7 +1482,10 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
               value={subjectId}
               placeholder="Select subject"
               options={subjectOptions}
-              onChange={setSubjectId}
+              onChange={(val) => {
+                setSubjectId(val);
+                resetSearchState();
+              }}
             />
           </div>
 
@@ -1572,25 +1677,41 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                           {activeScale.components.map((comp) => {
                             const val =
                               comp.key === 'wr' ? row.wr : comp.key === 'mcq' ? row.mcq : row.pr;
+                            const numVal = Number(val);
+                            const isOverMax =
+                              !row.absent &&
+                              val.trim() !== '' &&
+                              Number.isFinite(numVal) &&
+                              numVal > getComponentMax(activeScale, comp.key);
                             return (
-                              <div
-                                key={comp.key}
-                                className="flex items-center justify-between gap-3 py-1"
-                              >
-                                <span className="text-[12px] font-bold text-black">
-                                  {comp.label}
-                                </span>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  disabled={!canEdit || row.absent}
-                                  value={row.absent ? '' : val}
-                                  placeholder={`0 - ${comp.max}`}
-                                  onChange={(e) =>
-                                    updateRowField('entry', row.studentId, comp.key, e.target.value)
-                                  }
-                                  className="h-[38px] w-[192px] max-w-[55%] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[13.5px] text-[#12343a] placeholder:text-[#94a3b8] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15 disabled:bg-slate-50"
-                                />
+                              <div key={comp.key} className="py-1">
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-[12px] font-bold text-black">
+                                    {comp.label}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    data-en-num="dec"
+                                    lang="en"
+                                    disabled={!canEdit || row.absent}
+                                    value={row.absent ? '' : val}
+                                    placeholder={`0 - ${comp.max}`}
+                                    onChange={(e) =>
+                                      updateRowField('entry', row.studentId, comp.key, e.target.value)
+                                    }
+                                    className={`h-[38px] w-[192px] max-w-[55%] rounded-[8px] border bg-white px-[10.5px] text-[13.5px] text-[#12343a] placeholder:text-[#94a3b8] outline-none focus:ring-2 disabled:bg-slate-50 ${
+                                      isOverMax
+                                        ? 'border-[#ef4444] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                        : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                    }`}
+                                  />
+                                </div>
+                                {isOverMax && (
+                                  <div className="text-[11px] font-medium text-[#dc2626] text-right mt-0.5">
+                                    Max allowed: {comp.max}
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -1812,6 +1933,18 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                                 {row.name}
                               </span>
                             </div>
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => toggleRowAbsent('update', row.studentId)}
+                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                row.absent
+                                  ? 'bg-[#ef4444] text-white border-[#ef4444]'
+                                  : 'bg-white text-[#64748b] border-[#b9ddd5] hover:border-[#ef4444] hover:text-[#ef4444]'
+                              }`}
+                            >
+                              {row.absent ? 'Absent' : 'Present'}
+                            </button>
                           </div>
 
                           <div className="px-3 py-1.5">
@@ -1837,31 +1970,47 @@ export const SemMarkInputPage: React.FC<SemMarkInputPageProps> = ({
                                   : comp.key === 'mcq'
                                     ? row.savedMcq
                                     : row.savedPr;
+                              const numVal = Number(val);
+                              const isOverMax =
+                                !row.absent &&
+                                val.trim() !== '' &&
+                                Number.isFinite(numVal) &&
+                                numVal > getComponentMax(activeScale, comp.key);
                               return (
-                                <div
-                                  key={comp.key}
-                                  className="flex items-center justify-between gap-3 py-1"
-                                >
-                                  <span className="text-[12px] font-bold text-black">
-                                    {comp.label}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    disabled={!canEdit}
-                                    value={val}
-                                    placeholder={placeholder}
-                                    onChange={(e) =>
-                                      updateRowField(
-                                        'update',
-                                        row.studentId,
-                                        comp.key,
-                                        e.target.value
-                                      )
-                                    }
-                                    className="h-[38px] w-[192px] max-w-[55%] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-[13.5px] text-[#12343a] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#0f8f7f]/15 disabled:bg-slate-50"
-                                    style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
-                                  />
+                                <div key={comp.key} className="py-1">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[12px] font-bold text-black">
+                                      {comp.label}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      data-en-num="dec"
+                                      lang="en"
+                                      disabled={!canEdit || row.absent}
+                                      value={row.absent ? '' : val}
+                                      placeholder={row.absent ? 'AB' : placeholder}
+                                      onChange={(e) =>
+                                        updateRowField(
+                                          'update',
+                                          row.studentId,
+                                          comp.key,
+                                          e.target.value
+                                        )
+                                      }
+                                      className={`h-[38px] w-[192px] max-w-[55%] rounded-[8px] border bg-white px-[10.5px] text-[13.5px] text-[#12343a] outline-none focus:ring-2 disabled:bg-slate-50 ${
+                                        isOverMax
+                                          ? 'border-[#ef4444] focus:border-[#ef4444] focus:ring-[#ef4444]/15'
+                                          : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-[#0f8f7f]/15'
+                                      }`}
+                                      style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
+                                    />
+                                  </div>
+                                  {isOverMax && (
+                                    <div className="text-[11px] font-medium text-[#dc2626] text-right mt-0.5">
+                                      Max allowed: {comp.max}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
