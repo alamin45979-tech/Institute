@@ -509,11 +509,22 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
-    const fromUrl = parseScreenFromLocation();
-    if (fromUrl !== 'home') return false;
-    const saved = loadLastScreen(institute.id);
-    return !(saved && KNOWN_SCREEN_IDS.has(saved) && saved !== 'home');
+    try {
+      const stored = window.localStorage.getItem('ip_desktop_sidebar_open_v1');
+      if (stored === '0') return false;
+      if (stored === '1') return true;
+    } catch {
+      // Ignore storage errors
+    }
+    return true;
   });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('ip_desktop_sidebar_open_v1', desktopSidebarOpen ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [desktopSidebarOpen]);
   const [menuSearch, setMenuSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -934,7 +945,6 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const changed = activeScreenRef.current !== next;
       setActiveScreen(next);
       setSidebarOpen(false);
-      setDesktopSidebarOpen(next === 'home');
       setNotifOpen(false);
       setProfileOpen(false);
       setChangePasswordOpen(false);
@@ -988,7 +998,6 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const screenChanged = activeScreenRef.current !== resolved;
       setActiveScreen(resolved);
       if (screenChanged) {
-        setDesktopSidebarOpen(resolved === 'home');
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     };
@@ -1531,7 +1540,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => {
-            setDesktopSidebarOpen(false);
+            if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+              setDesktopSidebarOpen(false);
+            }
             closeOverlaysWithHistory();
           }}
           className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
