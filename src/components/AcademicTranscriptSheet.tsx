@@ -57,6 +57,7 @@ export interface AcademicTranscriptSheetProps {
   previousTerm?: PreviousTermInfo | null;
   options: TranscriptDisplayOptions;
   sheetRef?: React.Ref<HTMLDivElement>;
+  forceDesktopLayout?: boolean;
 }
 
 const DEFAULT_GPA5_RULES: GradeRuleItem[] = [
@@ -154,11 +155,13 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   previousTerm,
   options,
   sheetRef,
+  forceDesktopLayout = false,
 }) => {
   const { tx, lang } = useLanguage();
   const isBn = lang === 'bn';
   const isClassic = options.template === 'classic';
   const bw = options.bwMode;
+  const desk = forceDesktopLayout;
   const num = (v: string | number) => localizeDigits(v, options.bnDigits);
 
   const rawRules = useMemo(
@@ -388,8 +391,8 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       ref={sheetRef}
       className={`relative bg-white text-slate-900 overflow-hidden ${bw ? 'grayscale' : ''} ${
         isClassic
-          ? `p-2 sm:p-3.5 ${frameOuterBorder}`
-          : `${bw ? 'border-2 border-black' : 'border border-slate-200'} rounded-xl print:rounded-none`
+          ? `${desk ? 'p-3.5' : 'p-2 sm:p-3.5'} ${frameOuterBorder}`
+          : `${bw ? 'border-2 border-black' : 'border border-slate-200'} ${desk ? 'rounded-none' : 'rounded-xl print:rounded-none'}`
       }`}
     >
       {/* Top Accent Bar for Modern Template */}
@@ -400,7 +403,15 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         />
       )}
 
-      <div className={`relative ${isClassic ? `${frameInnerBorder} p-3.5 sm:p-5` : 'p-3.5 sm:p-6'}`}>
+      <div
+        className={`relative ${
+          isClassic
+            ? `${frameInnerBorder} ${desk ? 'p-5' : 'p-3.5 sm:p-5'}`
+            : desk
+              ? 'p-6'
+              : 'p-3.5 sm:p-6'
+        }`}
+      >
         {/* Classic Corner Flourishes */}
         {isClassic && (
           <>
@@ -434,20 +445,26 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         <div className="relative z-10 space-y-3">
           {/* Header Section */}
           <div className={`pb-3 ${bw ? 'border-b-2 border-black' : 'border-b-2 border-[#0f4c5c]/25'}`}>
-            <div className="flex flex-col sm:flex-row print:flex-row items-center sm:items-start print:items-start justify-between gap-3">
+            <div
+              className={`flex ${
+                desk
+                  ? 'flex-row items-start'
+                  : 'flex-col sm:flex-row print:flex-row items-center sm:items-start print:items-start'
+              } justify-between gap-3`}
+            >
               {/* Left: Institute Logo */}
               <div className="shrink-0 flex items-center justify-center">
                 {institute.logoDataUrl ? (
                   <img
                     src={institute.logoDataUrl}
                     alt={institute.name}
-                    className={`w-[60px] h-[60px] sm:w-[66px] sm:h-[66px] object-contain rounded-lg border bg-white p-0.5 ${
+                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[60px] h-[60px] sm:w-[66px] sm:h-[66px]'} object-contain rounded-lg border bg-white p-0.5 ${
                       bw ? 'border-black' : 'border-slate-200'
                     }`}
                   />
                 ) : (
                   <div
-                    className={`w-[60px] h-[60px] sm:w-[66px] sm:h-[66px] rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-2 ${
+                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[60px] h-[60px] sm:w-[66px] sm:h-[66px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-2 ${
                       bw
                         ? 'bg-white text-black border-black'
                         : 'bg-[#0f4c5c] text-white border-[#b48a3e]'
@@ -461,7 +478,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               {/* Center: Institute Title & Transcript Banner */}
               <div className="flex-1 text-center min-w-0">
                 <h2
-                  className={`text-lg sm:text-[20px] font-extrabold leading-tight tracking-tight ${
+                  className={`${desk ? 'text-[20px]' : 'text-lg sm:text-[20px]'} font-extrabold leading-tight tracking-tight ${
                     bw ? 'text-black' : 'text-[#0f2f38]'
                   } ${isClassic ? 'font-serif' : ''}`}
                 >
@@ -476,7 +493,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </div>
 
                 <div
-                  className={`mt-1.5 inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider ${badgeBannerClass}`}
+                  className={`mt-1.5 inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full ${
+                    desk ? 'text-[11px]' : 'text-[10.5px] sm:text-[11px]'
+                  } font-bold uppercase tracking-wider ${badgeBannerClass}`}
                 >
                   <Award className={`w-3.5 h-3.5 ${bw ? 'text-black' : 'text-[#f0d08a]'}`} />
                   <span>
@@ -533,15 +552,21 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </table>
                 </div>
               ) : (
-                <div className="hidden sm:block print:block w-[66px] shrink-0" />
+                <div className={`${desk ? 'block' : 'hidden sm:block print:block'} w-[66px] shrink-0`} />
               )}
             </div>
           </div>
 
           {/* Student Identity Card + Passport Photo */}
-          <div className="flex flex-col-reverse sm:flex-row print:flex-row items-stretch gap-2.5">
+          <div
+            className={`flex ${
+              desk ? 'flex-row' : 'flex-col-reverse sm:flex-row print:flex-row'
+            } items-stretch gap-2.5`}
+          >
             <div
-              className={`flex-1 grid grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-x-3 gap-y-1.5 p-2.5 rounded-[7px] border text-[10.5px] ${softBoxClass}`}
+              className={`flex-1 grid ${
+                desk ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
+              } gap-x-3 gap-y-1.5 p-2.5 rounded-[7px] border text-[10.5px] ${softBoxClass}`}
             >
               <div>
                 <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
@@ -626,7 +651,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
 
             {options.showPhoto && (
-              <div className="shrink-0 self-center sm:self-stretch print:self-stretch flex items-center justify-center">
+              <div
+                className={`shrink-0 ${
+                  desk ? 'self-stretch' : 'self-center sm:self-stretch print:self-stretch'
+                } flex items-center justify-center`}
+              >
                 <div
                   className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
                     bw ? 'border-black/70' : 'border-[#0f4c5c]/35'
@@ -659,7 +688,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
           {/* Marks Table */}
           <div
-            className={`overflow-x-auto print:overflow-visible rounded-[7px] border ${
+            className={`${desk ? 'overflow-visible' : 'overflow-x-auto print:overflow-visible'} rounded-[7px] border ${
               bw ? 'border-black' : 'border-[#0f4c5c]/40'
             }`}
           >
@@ -947,7 +976,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
           )}
 
           {/* Summary KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 print:grid-cols-5 gap-1.5">
+          <div
+            className={`grid ${
+              desk ? 'grid-cols-5' : 'grid-cols-2 sm:grid-cols-5 print:grid-cols-5'
+            } gap-1.5`}
+          >
             <div className={`p-2 rounded-[7px] border text-center ${softBoxClass}`}>
               <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
                 {tx('Marks Obtained', 'প্রাপ্ত নম্বর')}
@@ -1004,7 +1037,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
 
             <div
-              className={`col-span-2 sm:col-span-1 print:col-span-1 p-2 rounded-[7px] border text-center ${
+              className={`${desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'} p-2 rounded-[7px] border text-center ${
                 bw
                   ? 'border-black bg-white'
                   : row.passed
@@ -1166,7 +1199,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
           {/* Footer: QR + Verification Seal + 3 Signatures */}
           <div className="pt-2 grid grid-cols-12 gap-2.5 items-end">
-            <div className="col-span-12 sm:col-span-5 print:col-span-5">
+            <div className={desk ? 'col-span-5' : 'col-span-12 sm:col-span-5 print:col-span-5'}>
               {(options.showVerification || options.showQr) && (
                 <div
                   className={`flex items-center gap-2 rounded-[7px] border p-1.5 ${
@@ -1250,7 +1283,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
 
             {/* 3 Signatures with optional uploaded PNG signatures */}
-            <div className="col-span-12 sm:col-span-7 print:col-span-7 grid grid-cols-3 gap-2.5 text-center text-[9.5px] text-slate-700 pt-2 sm:pt-0">
+            <div
+              className={`${
+                desk ? 'col-span-7 pt-0' : 'col-span-12 sm:col-span-7 print:col-span-7 pt-2 sm:pt-0'
+              } grid grid-cols-3 gap-2.5 text-center text-[9.5px] text-slate-700`}
+            >
               <div className="flex flex-col items-center justify-end">
                 <div className="h-[34px] flex items-end justify-center mb-0.5">
                   {assets?.teacherSignUrl && (

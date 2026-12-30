@@ -363,19 +363,61 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     );
   }, [selectedStudentRow, studentLookup]);
 
+  const waitForSheetImages = async (el: HTMLElement) => {
+    const imgs = Array.from(el.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        if (!img.complete) {
+          await new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          });
+        }
+        if (typeof img.decode === 'function') {
+          try {
+            await img.decode();
+          } catch {
+            // Ignore decode issues on cross-origin or already-decoded images
+          }
+        }
+      })
+    );
+  };
+
+  const renderOffscreenSheetToCanvas = async (
+    stuRow: ExamStudentTabulationRow,
+    scale: number
+  ): Promise<HTMLCanvasElement | null> => {
+    await new Promise<void>((resolve) => {
+      bulkCaptureDoneRef.current = resolve;
+      setBulkCaptureRow(stuRow);
+    });
+    const el = bulkSheetRef.current;
+    if (!el) return null;
+    if (document.fonts?.ready) {
+      await document.fonts.ready;
+    }
+    await waitForSheetImages(el);
+    return html2canvas(el, {
+      scale,
+      width: 794,
+      windowWidth: 1024,
+      scrollX: 0,
+      scrollY: 0,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false,
+    });
+  };
+
   const handleDownloadTranscriptPdf = async () => {
-    if (!transcriptSheetRef.current || !selectedStudentRow || !resultDoc) return;
+    if (!selectedStudentRow || !resultDoc || bulkPdfProgress) return;
     setDownloadingPdf(true);
     try {
-      if (document.fonts?.ready) {
-        await document.fonts.ready;
+      const canvas = await renderOffscreenSheetToCanvas(selectedStudentRow, 2);
+      if (!canvas) {
+        throw new Error(tx('Could not prepare A4 marksheet view.', 'A4 মার্কশীট প্রস্তুত করা যায়নি।'));
       }
-      const canvas = await html2canvas(transcriptSheetRef.current, {
-        scale: 2,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-      });
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
@@ -404,6 +446,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             : tx('Failed to export PDF.', 'PDF ডাউনলোড করা যায়নি।'),
       });
     } finally {
+      bulkCaptureDoneRef.current = null;
+      setBulkCaptureRow(null);
       setDownloadingPdf(false);
     }
   };
@@ -438,17 +482,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       for (let i = 0; i < rowsToExport.length; i += 1) {
         const stuRow = rowsToExport[i];
         setBulkPdfProgress({ current: i + 1, total: rowsToExport.length });
-        await new Promise<void>((resolve) => {
-          bulkCaptureDoneRef.current = resolve;
-          setBulkCaptureRow(stuRow);
-        });
-        if (!bulkSheetRef.current) continue;
-        const canvas = await html2canvas(bulkSheetRef.current, {
-          scale: 1.75,
-          backgroundColor: '#ffffff',
-          useCORS: true,
-          logging: false,
-        });
+        const canvas = await renderOffscreenSheetToCanvas(stuRow, 1.75);
+        if (!canvas) continue;
         if (i > 0) pdf.addPage();
         const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
         const drawW = canvas.width * ratio;
@@ -1739,6 +1774,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   assets={assets}
                   conduct={conductMap[stuRow.studentId] || ''}
                   previousTerm={getPreviousTermForStudent(stuRow.studentId)}
+                  forceDesktopLayout
                   options={{
                     ...transcriptOpts,
                     customRemark: customRemarksByStudent[stuRow.studentId] || '',
@@ -1750,11 +1786,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         </div>
       )}
 
-      {/* Offscreen Single-Student Capture Node for Combined All-Class PDF Export */}
+      {/* Offscreen Fixed A4 Capture Node for Single & Combined All-Class PDF Export */}
       {bulkCaptureRow && resultDoc && (
         <div
           aria-hidden="true"
-          className="fixed left-[-9999px] top-0 w-[794px] bg-white pointer-events-none"
+          className="fixed left-[-9999px] top-0 bg-white pointer-events-none"
+          style={{ width: '794px' }}
         >
           <AcademicTranscriptSheet
             sheetRef={bulkSheetRef}
@@ -1771,6 +1808,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             assets={assets}
             conduct={conductMap[bulkCaptureRow.studentId] || ''}
             previousTerm={getPreviousTermForStudent(bulkCaptureRow.studentId)}
+            forceDesktopLayout
             options={{
               ...transcriptOpts,
               customRemark: customRemarksByStudent[bulkCaptureRow.studentId] || '',
