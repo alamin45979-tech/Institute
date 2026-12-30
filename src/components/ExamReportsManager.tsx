@@ -1,18 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
   FileText,
+  ImagePlus,
   Loader2,
   Printer,
   Search,
+  Share2,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
 import html2canvas from 'html2canvas-pro';
@@ -20,7 +25,21 @@ import { jsPDF } from 'jspdf';
 import { getExamResult, makeResultId, togglePublishExamResult } from '../services/examService';
 import { useLanguage } from '../lib/i18n';
 import {
+  CONDUCT_OPTIONS,
+  buildTranscriptSerial,
+  buildVerifyUrl,
+  compressSignatureImage,
+  computeTranscriptVerificationCode,
+  loadConductMap,
+  loadTranscriptAssets,
+  saveConductMap,
+  saveTranscriptAssets,
+  type ConductRating,
+  type TranscriptAssets,
+} from '../lib/transcriptUtils';
+import {
   AcademicTranscriptSheet,
+  type PreviousTermInfo,
   type TranscriptDisplayOptions,
 } from './AcademicTranscriptSheet';
 import type {
@@ -57,6 +76,12 @@ const DEFAULT_TRANSCRIPT_OPTS: Omit<TranscriptDisplayOptions, 'customRemark'> = 
   showPhoto: true,
   showVerification: true,
   showPromotion: true,
+  showQr: true,
+  showInWords: true,
+  combinePapers: false,
+  bwMode: false,
+  bnDigits: false,
+  showPrevComparison: true,
 };
 
 function loadSavedTranscriptOpts(): Omit<TranscriptDisplayOptions, 'customRemark'> {
@@ -156,8 +181,32 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   );
   const [customRemarksByStudent, setCustomRemarksByStudent] = useState<Record<string, string>>({});
   const [showCustomizeBar, setShowCustomizeBar] = useState(false);
+  const [showSignPanel, setShowSignPanel] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [assets, setAssets] = useState<TranscriptAssets>(() => loadTranscriptAssets(institute.id));
+  const [conductMap, setConductMap] = useState<Record<string, ConductRating>>({});
+  const [prevTermDoc, setPrevTermDoc] = useState<ExamResultDoc | null>(null);
+  const [bulkPrintMode, setBulkPrintMode] = useState(false);
+  const [bulkPdfProgress, setBulkPdfProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
+  const [bulkCaptureRow, setBulkCaptureRow] = useState<ExamStudentTabulationRow | null>(null);
   const transcriptSheetRef = useRef<HTMLDivElement | null>(null);
+  const bulkSheetRef = useRef<HTMLDivElement | null>(null);
+  const bulkCaptureDoneRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setAssets(loadTranscriptAssets(institute.id));
+  }, [institute.id]);
+
+  useEffect(() => {
+    if (!resultDoc) {
+      setConductMap({});
+      return;
+    }
+    setConductMap(loadConductMap(institute.id, resultDoc.resultId));
+  }, [institute.id, resultDoc]);
 
   useEffect(() => {
     try {
@@ -166,6 +215,134 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       // Ignore storage errors
     }
   }, [transcriptOpts]);
+
+  useEffect(() => {
+    if (!bulkPrintMode) return;
+    const handleAfterPrint = () => setBulkPrintMode(false);
+    window.addEventListener('afterprint', handleAfterPrint);
+    const safetyTimer = window.setTimeout(() => setBulkPrintMode(false), 15000);
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+      window.clearTimeout(safetyTimer);
+    };
+  }, [bulkPrintMode]);
+
+  useEffect(() => {
+    if (!bulkCaptureRow) return;
+    const cb = bulkCaptureDoneRef.current;
+    if (!cb) return;
+    const raf = window.requestAnimationFrame(() => {
+      window.setTimeout(() => cb(), 35);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [bulkCaptureRow]);
+
+  useEffect(() => {
+    if (!selectedExam || !resultDoc) {
+      setPrevTermDoc(null);
+      return;
+    }
+    let cancelled = false;
+    const curStart = selectedExam.startDate || '';
+    const curSerial = typeof selectedExam.serial === 'number' ? selectedExam.serial : null;
+    const candidates = examSetup.exams
+      .filter((ex) => {
+        if (ex.id === selectedExam.id) return false;
+        if (ex.academicYear && selectedExam.academicYear && ex.academicYear !== selectedExam.academicYear) {
+          return false;
+        }
+        if (
+          ex.department &&
+          ex.department !== 'All' &&
+          selectedExam.department !== 'All' &&
+          ex.department !== selectedExam.department
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // Prefer earlier exam closest to current exam
+        const aEarlier =
+          (curStart && a.endDate && a.endDate <= curStart) ||
+          (curSerial !== null && typeof a.serial === 'number' && a.serial < curSerial);
+        const bEarlier =
+          (curStart && b.endDate && b.endDate <= curStart) ||
+          (curSerial !== null && typeof b.serial === 'number' && b.serial < curSerial);
+        if (aEarlier !== bEarlier) return aEarlier ? -1 : 1;
+        const aDate = a.endDate || a.startDate || '';
+        const bDate = b.endDate || b.startDate || '';
+        if (aDate !== bDate) return bDate.localeCompare(aDate);
+        return (b.serial || 0) - (a.serial || 0);
+      })
+      .slice(0, 4);
+
+    (async () => {
+      for (const cand of candidates) {
+        try {
+          const doc = await getExamResult(
+            institute.id,
+            makeResultId(cand.id, className, shift, section)
+          );
+          if (!cancelled && doc && doc.rows.length > 0) {
+            setPrevTermDoc(doc);
+            return;
+          }
+        } catch {
+          // Ignore missing previous term documents
+        }
+      }
+      if (!cancelled) setPrevTermDoc(null);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [institute.id, selectedExam, resultDoc, examSetup.exams, className, shift, section]);
+
+  const handleUploadAsset = async (key: keyof TranscriptAssets, file: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressSignatureImage(file);
+      const next: TranscriptAssets = { ...assets, [key]: dataUrl };
+      setAssets(next);
+      saveTranscriptAssets(institute.id, next);
+      setFeedback({
+        type: 'success',
+        text: tx('Signature / seal image saved for this institute.', 'স্বাক্ষর / সিলের ছবি সংরক্ষণ করা হয়েছে।'),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Could not process image file.', 'ছবি প্রসেস করা যায়নি।'),
+      });
+    }
+  };
+
+  const handleRemoveAsset = (key: keyof TranscriptAssets) => {
+    const next: TranscriptAssets = { ...assets };
+    delete next[key];
+    setAssets(next);
+    saveTranscriptAssets(institute.id, next);
+  };
+
+  const handleConductChange = (studentId: string, value: ConductRating) => {
+    if (!resultDoc) return;
+    const next = { ...conductMap, [studentId]: value };
+    if (!value) delete next[studentId];
+    setConductMap(next);
+    saveConductMap(institute.id, resultDoc.resultId, next);
+  };
+
+  const getPreviousTermForStudent = (studentId: string): PreviousTermInfo | null => {
+    if (!prevTermDoc) return null;
+    const match = prevTermDoc.rows.find((r) => r.studentId === studentId);
+    if (!match) return null;
+    return { examTitle: prevTermDoc.examTitle, row: match };
+  };
 
   const studentLookup = useMemo(() => {
     const byId = new Map<string, StudentRecord>();
@@ -231,6 +408,82 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     }
   };
 
+  const handleBulkPrint = () => {
+    if (!resultDoc || filteredRows.length === 0) return;
+    setSelectedStudentRow(null);
+    setBulkPrintMode(true);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        window.print();
+      }, 150);
+    });
+  };
+
+  const handleExportAllPdf = async () => {
+    if (!resultDoc || filteredRows.length === 0 || bulkPdfProgress) return;
+    const rowsToExport = [...filteredRows];
+    setFeedback(null);
+    setBulkPdfProgress({ current: 0, total: rowsToExport.length });
+    try {
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
+
+      for (let i = 0; i < rowsToExport.length; i += 1) {
+        const stuRow = rowsToExport[i];
+        setBulkPdfProgress({ current: i + 1, total: rowsToExport.length });
+        await new Promise<void>((resolve) => {
+          bulkCaptureDoneRef.current = resolve;
+          setBulkCaptureRow(stuRow);
+        });
+        if (!bulkSheetRef.current) continue;
+        const canvas = await html2canvas(bulkSheetRef.current, {
+          scale: 1.75,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+        });
+        if (i > 0) pdf.addPage();
+        const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+        const drawW = canvas.width * ratio;
+        const drawH = canvas.height * ratio;
+        const x = (pageW - drawW) / 2;
+        const y = margin;
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+      }
+
+      const safeFile = `All_Marksheets_${className}_${section}_${resultDoc.examTitle}`
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .slice(0, 72);
+      pdf.save(`${safeFile}.pdf`);
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Exported ${rowsToExport.length} marksheets into a single PDF.`,
+          `${rowsToExport.length} জন শিক্ষার্থীর মার্কশীট একটি PDF-এ ডাউনলোড হয়েছে।`
+        ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to export combined PDF.', 'সমন্বিত PDF ডাউনলোড করা যায়নি।'),
+      });
+    } finally {
+      bulkCaptureDoneRef.current = null;
+      setBulkCaptureRow(null);
+      setBulkPdfProgress(null);
+    }
+  };
+
   useEffect(() => {
     if (!selectedExam) {
       setResultDoc(null);
@@ -283,6 +536,60 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     if (!selectedStudentRow) return -1;
     return filteredRows.findIndex((r) => r.studentId === selectedStudentRow.studentId);
   }, [filteredRows, selectedStudentRow]);
+
+  const selectedShareData = useMemo(() => {
+    if (!selectedStudentRow || !resultDoc) return null;
+    const serialNo = buildTranscriptSerial(
+      institute.code,
+      resultDoc.academicYear,
+      selectedStudentRow.studentCode,
+      selectedStudentRow.roll,
+      selectedStudentRow.studentId
+    );
+    const verifyCode = computeTranscriptVerificationCode(institute.id, resultDoc, selectedStudentRow);
+    const verifyUrl = buildVerifyUrl({
+      instituteCode: institute.code,
+      instituteName: institute.name,
+      serialNo,
+      studentName: selectedStudentRow.name,
+      studentCode: selectedStudentRow.studentCode,
+      roll: selectedStudentRow.roll,
+      className: resultDoc.className,
+      examTitle: resultDoc.examTitle,
+      totalObtained: selectedStudentRow.totalObtained,
+      totalFull: selectedStudentRow.totalFull,
+      gpa: selectedStudentRow.gpa,
+      grade: selectedStudentRow.letterGrade,
+      passed: selectedStudentRow.passed,
+      verifyCode,
+      compact: false,
+    });
+    const summaryText = [
+      `${institute.name}`,
+      `${resultDoc.examTitle} (${resultDoc.academicYear})`,
+      `Student: ${selectedStudentRow.name} | Roll: ${selectedStudentRow.roll} | ID: ${selectedStudentRow.studentCode}`,
+      `Class: ${resultDoc.className} (${resultDoc.section})`,
+      `Marks: ${selectedStudentRow.totalObtained}/${selectedStudentRow.totalFull} | GPA: ${selectedStudentRow.gpa.toFixed(2)} | Grade: ${selectedStudentRow.letterGrade}`,
+      `Status: ${selectedStudentRow.passed ? 'PASSED' : 'FAILED'}`,
+      `Verify: ${verifyUrl}`,
+    ].join('\n');
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
+    return { serialNo, verifyCode, verifyUrl, whatsappUrl };
+  }, [selectedStudentRow, resultDoc, institute.id, institute.code, institute.name]);
+
+  const handleCopyVerifyLink = async () => {
+    if (!selectedShareData) return;
+    try {
+      await navigator.clipboard.writeText(selectedShareData.verifyUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: tx('Could not copy verification link.', 'ভেরিফিকেশন লিংক কপি করা যায়নি।'),
+      });
+    }
+  };
 
   const handleTogglePublish = async () => {
     if (!canEdit || !resultDoc) return;
@@ -368,8 +675,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Main Tabulation View (Hidden in print if individual transcript modal is open) */}
-      <div className={selectedStudentRow ? 'print:hidden space-y-5' : 'space-y-5'}>
+      {/* Main Tabulation View (Hidden in print if individual transcript modal or bulk print mode is active) */}
+      <div className={selectedStudentRow || bulkPrintMode ? 'print:hidden space-y-5' : 'space-y-5'}>
         {feedback && (
           <div
             className={`ip-anim-toast print:hidden px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
@@ -437,10 +744,39 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{tx('Print Tabulation', 'ট্যাবুলেশন প্রিন্ট')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={filteredRows.length === 0 || Boolean(bulkPdfProgress)}
+                  onClick={handleBulkPrint}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{tx('Print All', 'সব প্রিন্ট')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={filteredRows.length === 0 || Boolean(bulkPdfProgress)}
+                  onClick={() => void handleExportAllPdf()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {bulkPdfProgress ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>
+                        {bulkPdfProgress.current}/{bulkPdfProgress.total} PDF
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{tx('All PDF', 'সব PDF')}</span>
+                    </>
+                  )}
                 </button>
                 {canEdit && (
                   <button
@@ -1128,6 +1464,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       ['showChart', tx('Mini Chart', 'বার চার্ট')],
                       ['showPromotion', tx('Promotion', 'প্রমোশন')],
                       ['showVerification', tx('Seal & Verify', 'সিল ও যাচাই')],
+                      ['showQr', tx('QR Code', 'QR কোড')],
+                      ['showInWords', tx('In Words', 'কথায় নম্বর')],
+                      ['combinePapers', tx('Combine Papers', '১ম+২য় পত্র')],
+                      ['showPrevComparison', tx('Prev Term', 'পূর্ববর্তী তুলনা')],
+                      ['bwMode', tx('B&W Print', 'সাদাকালো')],
+                      ['bnDigits', tx('বাংলা সংখ্যা', 'বাংলা সংখ্যা')],
                     ] as const
                   ).map(([key, label]) => {
                     const active = transcriptOpts[key];
@@ -1150,25 +1492,126 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   })}
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <label className="text-[11px] font-semibold text-slate-700 shrink-0">
-                    {tx('Custom Remark:', 'কাস্টম মন্তব্য:')}
-                  </label>
-                  <input
-                    type="text"
-                    value={customRemarksByStudent[selectedStudentRow.studentId] || ''}
-                    onChange={(e) =>
-                      setCustomRemarksByStudent((prev) => ({
-                        ...prev,
-                        [selectedStudentRow.studentId]: e.target.value,
-                      }))
-                    }
-                    placeholder={tx(
-                      'Leave blank to use auto-generated remark...',
-                      'ফাঁকা রাখলে স্বয়ংক্রিয় মন্তব্য বসবে...'
-                    )}
-                    className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+                  <div className="sm:col-span-2 flex items-center gap-2">
+                    <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                      {tx('Custom Remark:', 'কাস্টম মন্তব্য:')}
+                    </label>
+                    <input
+                      type="text"
+                      value={customRemarksByStudent[selectedStudentRow.studentId] || ''}
+                      onChange={(e) =>
+                        setCustomRemarksByStudent((prev) => ({
+                          ...prev,
+                          [selectedStudentRow.studentId]: e.target.value,
+                        }))
+                      }
+                      placeholder={tx(
+                        'Leave blank to use auto-generated remark...',
+                        'ফাঁকা রাখলে স্বয়ংক্রিয় মন্তব্য বসবে...'
+                      )}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                      {tx('Conduct:', 'আচরণ:')}
+                    </label>
+                    <select
+                      value={conductMap[selectedStudentRow.studentId] || ''}
+                      onChange={(e) =>
+                        handleConductChange(
+                          selectedStudentRow.studentId,
+                          e.target.value as ConductRating
+                        )
+                      }
+                      className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+                    >
+                      <option value="">{tx('Auto / None', 'স্বয়ংক্রিয় / খালি')}</option>
+                      {CONDUCT_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Collapsible Digital Signature & Official Seal Upload Panel */}
+                <div className="pt-1 border-t border-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowSignPanel((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>
+                      {showSignPanel
+                        ? tx('Hide Signatures & Official Seal Upload', 'স্বাক্ষর ও সিল আপলোড লুকান')
+                        : tx('Upload Digital Signatures & Official Seal', 'ডিজিটাল স্বাক্ষর ও অফিসিয়াল সিল আপলোড করুন')}
+                    </span>
+                  </button>
+
+                  {showSignPanel && (
+                    <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
+                          ['controllerSignUrl', tx('Controller of Exams', 'পরীক্ষা নিয়ন্ত্রক')],
+                          ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
+                          ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
+                        ] as const
+                      ).map(([assetKey, label]) => {
+                        const preview = assets[assetKey];
+                        return (
+                          <div
+                            key={assetKey}
+                            className="bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5"
+                          >
+                            <div className="text-[10px] font-semibold text-slate-600 truncate">
+                              {label}
+                            </div>
+                            <div className="h-11 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden px-1">
+                              {preview ? (
+                                <img
+                                  src={preview}
+                                  alt={label}
+                                  className="max-h-10 max-w-full object-contain"
+                                />
+                              ) : (
+                                <span className="text-[10px] text-slate-400">PNG / JPG</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <label className="flex-1 text-center px-2 py-1 text-[10px] font-semibold bg-[#0f4c5c]/10 text-[#0f4c5c] hover:bg-[#0f4c5c]/20 rounded cursor-pointer">
+                                {preview ? tx('Change', 'পরিবর্তন') : tx('Upload', 'আপলোড')}
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0] || null;
+                                    void handleUploadAsset(assetKey, f);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                              {preview && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveAsset(assetKey)}
+                                  title={tx('Remove', 'মুছে ফেলুন')}
+                                  className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1183,6 +1626,9 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 student={selectedStudentRecord}
                 gradeRules={examSetup.gradeRules}
                 classOrder={masterConfig.classes}
+                assets={assets}
+                conduct={conductMap[selectedStudentRow.studentId] || ''}
+                previousTerm={getPreviousTermForStudent(selectedStudentRow.studentId)}
                 options={{
                   ...transcriptOpts,
                   customRemark: customRemarksByStudent[selectedStudentRow.studentId] || '',
@@ -1192,15 +1638,46 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
             {/* Bottom Modal Action Bar */}
             <div className="print:hidden flex flex-wrap justify-between items-center gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50">
-              <button
-                type="button"
-                onClick={() => setShowCustomizeBar((v) => !v)}
-                className="text-xs font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
-              >
-                {showCustomizeBar
-                  ? tx('Hide Customize Options', 'কাস্টমাইজ লুকান')
-                  : tx('Customize Layout, Chart & Remark', 'লেআউট, চার্ট ও মন্তব্য পরিবর্তন করুন')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizeBar((v) => !v)}
+                  className="text-xs font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
+                >
+                  {showCustomizeBar
+                    ? tx('Hide Customize Options', 'কাস্টমাইজ লুকান')
+                    : tx('Customize Layout, QR & Signatures', 'লেআউট, QR ও স্বাক্ষর কাস্টমাইজ করুন')}
+                </button>
+                {selectedShareData && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyVerifyLink()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    >
+                      {copiedLink ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {copiedLink
+                          ? tx('Copied!', 'কপি হয়েছে!')
+                          : tx('Copy Verify Link', 'ভেরিফাই লিংক কপি')}
+                      </span>
+                    </button>
+                    <a
+                      href={selectedShareData.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1233,6 +1710,72 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Bulk Print Container (Print-Only: One A4 Page Per Student) */}
+      {bulkPrintMode && resultDoc && (
+        <div className="hidden print:block">
+          {filteredRows.map((stuRow, idx) => {
+            const stuRec =
+              studentLookup.byId.get(stuRow.studentId) ||
+              studentLookup.byCode.get(stuRow.studentCode.trim().toLowerCase()) ||
+              null;
+            return (
+              <div
+                key={stuRow.studentId}
+                style={{
+                  pageBreakAfter: idx < filteredRows.length - 1 ? 'always' : 'auto',
+                  breakAfter: idx < filteredRows.length - 1 ? 'page' : 'auto',
+                }}
+              >
+                <AcademicTranscriptSheet
+                  institute={institute}
+                  resultDoc={resultDoc}
+                  row={stuRow}
+                  student={stuRec}
+                  gradeRules={examSetup.gradeRules}
+                  classOrder={masterConfig.classes}
+                  assets={assets}
+                  conduct={conductMap[stuRow.studentId] || ''}
+                  previousTerm={getPreviousTermForStudent(stuRow.studentId)}
+                  options={{
+                    ...transcriptOpts,
+                    customRemark: customRemarksByStudent[stuRow.studentId] || '',
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Offscreen Single-Student Capture Node for Combined All-Class PDF Export */}
+      {bulkCaptureRow && resultDoc && (
+        <div
+          aria-hidden="true"
+          className="fixed left-[-9999px] top-0 w-[794px] bg-white pointer-events-none"
+        >
+          <AcademicTranscriptSheet
+            sheetRef={bulkSheetRef}
+            institute={institute}
+            resultDoc={resultDoc}
+            row={bulkCaptureRow}
+            student={
+              studentLookup.byId.get(bulkCaptureRow.studentId) ||
+              studentLookup.byCode.get(bulkCaptureRow.studentCode.trim().toLowerCase()) ||
+              null
+            }
+            gradeRules={examSetup.gradeRules}
+            classOrder={masterConfig.classes}
+            assets={assets}
+            conduct={conductMap[bulkCaptureRow.studentId] || ''}
+            previousTerm={getPreviousTermForStudent(bulkCaptureRow.studentId)}
+            options={{
+              ...transcriptOpts,
+              customRemark: customRemarksByStudent[bulkCaptureRow.studentId] || '',
+            }}
+          />
         </div>
       )}
     </div>

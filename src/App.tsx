@@ -11,6 +11,10 @@ import {
   saveSupportInstituteId,
 } from './lib/sessionRestore';
 import type { Institute, InstituteMember, PlatformLandingConfig } from './types/portal';
+import {
+  parseVerifyParamsFromLocation,
+  type VerifyParams,
+} from './components/ResultVerifyPage';
 
 const PortalWorkspace = lazy(() =>
   import('./components/PortalWorkspace').then((m) => ({ default: m.PortalWorkspace }))
@@ -20,6 +24,9 @@ const SuperAdminConsole = lazy(() =>
 );
 const PublicLinkPortal = lazy(() =>
   import('./components/PublicLinkPortal').then((m) => ({ default: m.PublicLinkPortal }))
+);
+const ResultVerifyPage = lazy(() =>
+  import('./components/ResultVerifyPage').then((m) => ({ default: m.ResultVerifyPage }))
 );
 
 type PublicRoute = { mode: 'pay' | 'admission'; slug: string } | null;
@@ -100,6 +107,9 @@ function writeSessionHint(active: boolean) {
 function PortalApp() {
   const { tx } = useLanguage();
   const [publicRoute, setPublicRoute] = useState<PublicRoute>(() => parsePublicRouteFromLocation());
+  const [verifyParams, setVerifyParams] = useState<VerifyParams | null>(() =>
+    parseVerifyParamsFromLocation()
+  );
   const [hasInitialSessionHint] = useState(() => readSessionHint());
   const [authReady, setAuthReady] = useState(() => !hasInitialSessionHint);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -513,6 +523,22 @@ function PortalApp() {
     setAuthError(null);
   };
 
+  const handleExitVerify = () => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      const keys = ['verify', 'eiin', 'sl', 'id', 'r', 't', 'gpa', 'g', 'st', 'vc', 'inst', 'n', 'c', 'ex'];
+      for (const k of keys) url.searchParams.delete(k);
+      const qs = url.searchParams.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${url.pathname}${qs ? `?${qs}` : ''}${url.hash}`
+      );
+    }
+    setVerifyParams(null);
+    setAuthError(null);
+  };
+
   const workspaceFallback = (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
       <div className="w-8 h-8 rounded-full border-2 border-[#bfdbfe] border-t-[#2563eb] animate-spin" />
@@ -521,6 +547,16 @@ function PortalApp() {
       </div>
     </div>
   );
+
+  if (verifyParams) {
+    return (
+      <div key={`verify-${verifyParams.vc || verifyParams.sl}`} className="ip-anim-fade">
+        <Suspense fallback={workspaceFallback}>
+          <ResultVerifyPage data={verifyParams} onBackToPortal={handleExitVerify} />
+        </Suspense>
+      </div>
+    );
+  }
 
   if (publicRoute) {
     return (
