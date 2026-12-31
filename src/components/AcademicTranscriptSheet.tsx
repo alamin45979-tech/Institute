@@ -37,7 +37,7 @@ export interface TranscriptDisplayOptions {
   bwMode: boolean;
   bnDigits: boolean;
   showPrevComparison: boolean;
-  showExtraStudentInfo: boolean;
+  transcriptLang: 'en' | 'bn';
   customRemark: string;
 }
 
@@ -158,12 +158,13 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   sheetRef,
   forceDesktopLayout = false,
 }) => {
-  const { tx, lang } = useLanguage();
-  const isBn = lang === 'bn';
+  const { lang } = useLanguage();
+  const isBn = (options.transcriptLang || lang) === 'bn';
+  const tx = (en: string, bn: string) => (isBn ? bn : en);
   const isClassic = options.template === 'classic';
   const bw = options.bwMode;
   const desk = forceDesktopLayout;
-  const num = (v: string | number) => localizeDigits(v, options.bnDigits);
+  const num = (v: string | number) => localizeDigits(v, options.bnDigits || isBn);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -365,8 +366,8 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     buildAutoRemark(row, analytics.failedNames, analytics.absentNames, isBn);
 
   const issueDate = formatDateReadable(new Date());
-  const fatherName = student?.fatherName || student?.guardianName || '';
-  const motherName = student?.motherName || '';
+  const fatherName = student?.fatherName?.trim() || '';
+  const motherName = student?.motherName?.trim() || '';
   const initials = (row.name || 'S')
     .split(/\s+/)
     .slice(0, 2)
@@ -596,178 +597,120 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           </div>
 
-          {/* Student Identity Card + Passport Photo (Roll No. & Student ID kept strictly separate) */}
+          {/* Student Identity Card + Passport Photo (3 clean rows, inline Label : Value) */}
           <div
             className={`flex ${
               desk ? 'flex-row' : 'flex-col-reverse sm:flex-row print:flex-row'
             } items-stretch gap-2.5`}
           >
             <div
-              className={`flex-1 rounded-[7px] border px-3 py-2.5 text-[10.5px] space-y-2 ${softBoxClass}`}
+              className={`flex-1 rounded-[7px] border px-3 py-1 text-[10.5px] divide-y ${
+                bw ? 'divide-black/25' : 'divide-slate-200/80'
+              } ${softBoxClass}`}
             >
-              {/* Primary 3-Column Board-Standard Grid */}
+              {/* Row 1: Student Name | Roll No. | Student ID */}
               <div
-                className={`grid ${
-                  desk ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
-                } gap-x-4 gap-y-2 items-start`}
+                className={`py-1.5 grid ${
+                  desk ? 'grid-cols-12' : 'grid-cols-2 sm:grid-cols-12 print:grid-cols-12'
+                } gap-x-3 gap-y-1 items-baseline`}
               >
-                <div className={desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'}>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Student Name', 'শিক্ষার্থীর নাম')}
-                  </div>
-                  <div className="font-extrabold text-[12px] text-slate-900 leading-tight mt-0.5">
-                    {row.name}
-                    {isBn && student?.nameBn ? (
-                      <span className="block text-[10.5px] font-semibold text-slate-700">
-                        {student.nameBn}
-                      </span>
-                    ) : null}
-                  </div>
+                <div className={desk ? 'col-span-6' : 'col-span-2 sm:col-span-6 print:col-span-6'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Student Name:', 'শিক্ষার্থীর নাম:')}
+                  </span>
+                  <span className="font-extrabold text-[11.5px] text-slate-900">
+                    {isBn && student?.nameBn ? student.nameBn : row.name}
+                  </span>
                 </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Roll No.', 'রোল নম্বর')}
-                  </div>
-                  <div className={`font-mono-num font-extrabold text-[12px] mt-0.5 ${accentText}`}>
+                <div className={desk ? 'col-span-2' : 'col-span-1 sm:col-span-2 print:col-span-2'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Roll:', 'রোল:')}
+                  </span>
+                  <span className={`font-mono-num font-extrabold text-[11.5px] ${accentText}`}>
                     {num(row.roll)}
-                  </div>
+                  </span>
                 </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Student ID', 'শিক্ষার্থীর আইডি')}
-                  </div>
-                  <div className="font-mono-num font-extrabold text-[11.5px] text-slate-900 mt-0.5">
+                <div className={desk ? 'col-span-4 text-right' : 'col-span-1 sm:col-span-4 print:col-span-4 sm:text-right print:text-right'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Student ID:', 'আইডি:')}
+                  </span>
+                  <span className="font-mono-num font-extrabold text-[11px] text-slate-900">
                     {num(row.studentCode)}
-                  </div>
+                  </span>
                 </div>
+              </div>
 
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx("Father's Name", 'পিতার নাম')}
-                  </div>
-                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
+              {/* Row 2: Father's Name | Mother's Name */}
+              <div
+                className={`py-1.5 grid ${
+                  desk ? 'grid-cols-12' : 'grid-cols-1 sm:grid-cols-12 print:grid-cols-12'
+                } gap-x-3 gap-y-1 items-baseline`}
+              >
+                <div className={desk ? 'col-span-6' : 'col-span-1 sm:col-span-6 print:col-span-6'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx("Father's Name:", 'পিতার নাম:')}
+                  </span>
+                  <span className="font-bold text-slate-900">
                     {fatherName
                       ? isBn && student?.fatherNameBn
                         ? student.fatherNameBn
                         : fatherName
                       : '—'}
-                  </div>
+                  </span>
                 </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx("Mother's Name", 'মাতার নাম')}
-                  </div>
-                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
+                <div className={desk ? 'col-span-6' : 'col-span-1 sm:col-span-6 print:col-span-6'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx("Mother's Name:", 'মাতার নাম:')}
+                  </span>
+                  <span className="font-bold text-slate-900">
                     {motherName
                       ? isBn && student?.motherNameBn
                         ? student.motherNameBn
                         : motherName
                       : '—'}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Class & Section', 'শ্রেণি ও শাখা')}
-                  </div>
-                  <div className="font-bold text-slate-900 leading-tight mt-0.5">
-                    {resultDoc.className} ({resultDoc.section}) · {resultDoc.department}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Group & Shift', 'গ্রুপ ও শিফট')}
-                  </div>
-                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
-                    {row.group} · {resultDoc.shift}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Academic Year / Session', 'শিক্ষাবর্ষ / সেশন')}
-                  </div>
-                  <div className="font-mono-num font-semibold text-slate-900 leading-tight mt-0.5">
-                    {num(student?.session || resultDoc.academicYear)}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Date of Birth', 'জন্মতারিখ')}
-                  </div>
-                  <div className="font-mono-num font-semibold text-slate-900 leading-tight mt-0.5">
-                    {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
-                  </div>
+                  </span>
                 </div>
               </div>
 
-              {/* Optional Extra Student Details Sub-Row */}
-              {options.showExtraStudentInfo &&
-                (student?.registrationNo ||
-                  student?.birthRegNo ||
-                  student?.bloodGroup ||
-                  student?.religion ||
-                  student?.guardianPhone) && (
-                  <div
-                    className={`pt-1.5 border-t flex flex-wrap items-center gap-x-4 gap-y-1 text-[9.5px] text-slate-700 ${
-                      bw ? 'border-black/25' : 'border-slate-200/90'
-                    }`}
-                  >
-                    {student?.registrationNo && (
-                      <span>
-                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
-                          {tx('Reg. No:', 'রেজি. নম্বর:')}
-                        </strong>
-                        <span className="font-mono-num font-semibold">
-                          {num(student.registrationNo)}
-                        </span>
-                      </span>
-                    )}
-                    {!student?.registrationNo && student?.birthRegNo && (
-                      <span>
-                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
-                          {tx('Birth Reg:', 'জন্মনিবন্ধন:')}
-                        </strong>
-                        <span className="font-mono-num font-semibold">
-                          {num(student.birthRegNo)}
-                        </span>
-                      </span>
-                    )}
-                    {student?.bloodGroup && (
-                      <span>
-                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
-                          {tx('Blood:', 'রক্তের গ্রুপ:')}
-                        </strong>
-                        <span className={`font-bold ${bw ? 'text-black' : 'text-rose-700'}`}>
-                          {student.bloodGroup}
-                        </span>
-                      </span>
-                    )}
-                    {student?.religion && (
-                      <span>
-                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
-                          {tx('Religion:', 'ধর্ম:')}
-                        </strong>
-                        <span className="font-semibold">{student.religion}</span>
-                      </span>
-                    )}
-                    {student?.guardianPhone && (
-                      <span>
-                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
-                          {tx('Guardian:', 'অভিভাবক:')}
-                        </strong>
-                        <span className="font-mono-num font-semibold">
-                          {num(student.guardianPhone)}
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                )}
+              {/* Row 3: Class & Section | Group & Shift | Year/Session | Date of Birth */}
+              <div
+                className={`py-1.5 grid ${
+                  desk ? 'grid-cols-12' : 'grid-cols-2 sm:grid-cols-12 print:grid-cols-12'
+                } gap-x-3 gap-y-1 items-baseline text-[10px]`}
+              >
+                <div className={desk ? 'col-span-4' : 'col-span-1 sm:col-span-4 print:col-span-4'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Class:', 'শ্রেণি:')}
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {resultDoc.className} ({resultDoc.section})
+                  </span>
+                </div>
+                <div className={desk ? 'col-span-3' : 'col-span-1 sm:col-span-3 print:col-span-3'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Group:', 'গ্রুপ:')}
+                  </span>
+                  <span className="font-semibold text-slate-900">
+                    {row.group}
+                  </span>
+                </div>
+                <div className={desk ? 'col-span-2' : 'col-span-1 sm:col-span-2 print:col-span-2'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('Year:', 'সাল:')}
+                  </span>
+                  <span className="font-mono-num font-semibold text-slate-900">
+                    {num(student?.session || resultDoc.academicYear)}
+                  </span>
+                </div>
+                <div className={desk ? 'col-span-3 text-right' : 'col-span-1 sm:col-span-3 print:col-span-3 sm:text-right print:text-right'}>
+                  <span className="font-semibold text-slate-600 mr-1">
+                    {tx('DOB:', 'জন্মতারিখ:')}
+                  </span>
+                  <span className="font-mono-num font-semibold text-slate-900">
+                    {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {options.showPhoto && (

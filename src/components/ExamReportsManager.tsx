@@ -84,7 +84,7 @@ const DEFAULT_TRANSCRIPT_OPTS: Omit<TranscriptDisplayOptions, 'customRemark'> = 
   bwMode: false,
   bnDigits: false,
   showPrevComparison: true,
-  showExtraStudentInfo: true,
+  transcriptLang: 'en',
 };
 
 function loadSavedTranscriptOpts(): Omit<TranscriptDisplayOptions, 'customRemark'> {
@@ -849,6 +849,31 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             </button>
           </div>
 
+          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'en' }))}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                transcriptOpts.transcriptLang !== 'bn'
+                  ? 'bg-[#0f8f7f] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'bn' }))}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                transcriptOpts.transcriptLang === 'bn'
+                  ? 'bg-[#0f8f7f] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              বাংলা
+            </button>
+          </div>
+
           {(
             [
               ['showGradeScale', tx('Grading Scale', 'গ্রেডিং স্কেল')],
@@ -862,7 +887,6 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               ['showInWords', tx('In Words', 'কথায় নম্বর')],
               ['combinePapers', tx('Combine Papers', '১ম+২য় পত্র')],
               ['showPrevComparison', tx('Prev Term', 'পূর্ববর্তী তুলনা')],
-              ['showExtraStudentInfo', tx('Extra Info', 'অতিরিক্ত তথ্য')],
               ['bwMode', tx('B&W Print', 'সাদাকালো')],
               ['bnDigits', tx('বাংলা সংখ্যা', 'বাংলা সংখ্যা')],
             ] as const
