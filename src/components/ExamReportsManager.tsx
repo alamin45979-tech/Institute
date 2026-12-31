@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Award,
   Check,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
   Share2,
   SlidersHorizontal,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
 import html2canvas from 'html2canvas-pro';
@@ -181,9 +183,16 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   );
   const [customRemarksByStudent, setCustomRemarksByStudent] = useState<Record<string, string>>({});
   const [showCustomizeBar, setShowCustomizeBar] = useState(false);
+  const [showPageDesignBar, setShowPageDesignBar] = useState(false);
   const [showSignPanel, setShowSignPanel] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [singleRowPdfId, setSingleRowPdfId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'passed' | 'failed' | 'a-plus' | 'no-photo'>('all');
+  const [gradeFilter, setGradeFilter] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'roll' | 'merit' | 'total' | 'name'>('roll');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [assets, setAssets] = useState<TranscriptAssets>(() => loadTranscriptAssets(institute.id));
   const [conductMap, setConductMap] = useState<Record<string, ConductRating>>({});
   const [prevTermDoc, setPrevTermDoc] = useState<ExamResultDoc | null>(null);
@@ -195,6 +204,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const transcriptSheetRef = useRef<HTMLDivElement | null>(null);
   const bulkSheetRef = useRef<HTMLDivElement | null>(null);
   const bulkCaptureDoneRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setStatusFilter('all');
+    setGradeFilter('');
+  }, [resultDoc?.resultId]);
 
   useEffect(() => {
     setAssets(loadTranscriptAssets(institute.id));
@@ -410,11 +425,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     });
   };
 
-  const handleDownloadTranscriptPdf = async () => {
-    if (!selectedStudentRow || !resultDoc || bulkPdfProgress) return;
-    setDownloadingPdf(true);
+  const exportSingleRowPdf = async (stuRow: ExamStudentTabulationRow, fromListButton = false) => {
+    if (!resultDoc || bulkPdfProgress) return;
+    if (fromListButton) setSingleRowPdfId(stuRow.studentId);
+    else setDownloadingPdf(true);
     try {
-      const canvas = await renderOffscreenSheetToCanvas(selectedStudentRow, 2);
+      const canvas = await renderOffscreenSheetToCanvas(stuRow, 2);
       if (!canvas) {
         throw new Error(tx('Could not prepare A4 marksheet view.', 'A4 মার্কশীট প্রস্তুত করা যায়নি।'));
       }
@@ -433,7 +449,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const y = margin;
       const imgData = canvas.toDataURL('image/png');
       pdf.addImage(imgData, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
-      const safeName = `${selectedStudentRow.roll}_${selectedStudentRow.name}_${resultDoc.examTitle}`
+      const safeName = `${stuRow.roll}_${stuRow.name}_${resultDoc.examTitle}`
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .slice(0, 64);
       pdf.save(`Transcript_${safeName}.pdf`);
@@ -448,12 +464,27 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     } finally {
       bulkCaptureDoneRef.current = null;
       setBulkCaptureRow(null);
-      setDownloadingPdf(false);
+      if (fromListButton) setSingleRowPdfId(null);
+      else setDownloadingPdf(false);
     }
   };
 
+  const handleDownloadTranscriptPdf = async () => {
+    if (!selectedStudentRow) return;
+    await exportSingleRowPdf(selectedStudentRow, false);
+  };
+
+  const getRowsForBulkAction = () => {
+    if (selectedIds.size > 0) {
+      const subset = filteredRows.filter((r) => selectedIds.has(r.studentId));
+      if (subset.length > 0) return subset;
+    }
+    return filteredRows;
+  };
+
   const handleBulkPrint = () => {
-    if (!resultDoc || filteredRows.length === 0) return;
+    const targets = getRowsForBulkAction();
+    if (!resultDoc || targets.length === 0) return;
     setSelectedStudentRow(null);
     setBulkPrintMode(true);
     window.requestAnimationFrame(() => {
@@ -464,8 +495,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   };
 
   const handleExportAllPdf = async () => {
-    if (!resultDoc || filteredRows.length === 0 || bulkPdfProgress) return;
-    const rowsToExport = [...filteredRows];
+    const rowsToExport = [...getRowsForBulkAction()];
+    if (!resultDoc || rowsToExport.length === 0 || bulkPdfProgress) return;
     setFeedback(null);
     setBulkPdfProgress({ current: 0, total: rowsToExport.length });
     try {
@@ -555,75 +586,419 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     };
   }, [institute.id, selectedExam, className, shift, section, tx]);
 
+  const getStudentRecord = (row: ExamStudentTabulationRow) =>
+    studentLookup.byId.get(row.studentId) ||
+    studentLookup.byCode.get(row.studentCode.trim().toLowerCase()) ||
+    null;
+
+  const getFailedSubjectCount = (row: ExamStudentTabulationRow) => {
+    if (!resultDoc) return 0;
+    let count = 0;
+    for (const col of resultDoc.subjectColumns) {
+      const sub = row.subjects[col.subjectId];
+      if (!sub) continue;
+      const isOpt = Boolean(sub.fourthSubject || col.subjectType === 'Optional (4th)');
+      if (!isOpt && (sub.absent || !sub.passed)) count += 1;
+    }
+    return count;
+  };
+
+  const uploadedAssetCount = useMemo(
+    () =>
+      (assets.teacherSignUrl ? 1 : 0) +
+      (assets.controllerSignUrl ? 1 : 0) +
+      (assets.principalSignUrl ? 1 : 0) +
+      (assets.officialSealUrl ? 1 : 0),
+    [assets]
+  );
+
+  const readinessStats = useMemo(() => {
+    if (!resultDoc) return { total: 0, withPhoto: 0, missingPhoto: 0, aPlus: 0, gradeCounts: [] as Array<[string, number]> };
+    let withPhoto = 0;
+    let aPlus = 0;
+    const counts = new Map<string, number>();
+    for (const r of resultDoc.rows) {
+      const rec =
+        studentLookup.byId.get(r.studentId) ||
+        studentLookup.byCode.get(r.studentCode.trim().toLowerCase());
+      if (rec?.photoUrl) withPhoto += 1;
+      if (r.letterGrade === 'A+') aPlus += 1;
+      counts.set(r.letterGrade, (counts.get(r.letterGrade) || 0) + 1);
+    }
+    const gradeOrder = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'F'];
+    const gradeCounts = Array.from(counts.entries()).sort((a, b) => {
+      const ai = gradeOrder.indexOf(a[0]);
+      const bi = gradeOrder.indexOf(b[0]);
+      if (ai === -1 && bi === -1) return a[0].localeCompare(b[0]);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+    return {
+      total: resultDoc.rows.length,
+      withPhoto,
+      missingPhoto: resultDoc.rows.length - withPhoto,
+      aPlus,
+      gradeCounts,
+    };
+  }, [resultDoc, studentLookup]);
+
   const filteredRows = useMemo(() => {
     if (!resultDoc) return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return resultDoc.rows;
-    return resultDoc.rows.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.studentCode.toLowerCase().includes(q) ||
-        r.roll.toLowerCase().includes(q)
-    );
-  }, [resultDoc, searchQuery]);
+    let rows = resultDoc.rows.filter((r) => {
+      if (q) {
+        const matchQ =
+          r.name.toLowerCase().includes(q) ||
+          r.studentCode.toLowerCase().includes(q) ||
+          r.roll.toLowerCase().includes(q);
+        if (!matchQ) return false;
+      }
+      if (reportView === 'marksheet') {
+        if (statusFilter === 'passed' && !r.passed) return false;
+        if (statusFilter === 'failed' && r.passed) return false;
+        if (statusFilter === 'a-plus' && r.letterGrade !== 'A+') return false;
+        if (statusFilter === 'no-photo') {
+          const rec =
+            studentLookup.byId.get(r.studentId) ||
+            studentLookup.byCode.get(r.studentCode.trim().toLowerCase());
+          if (rec?.photoUrl) return false;
+        }
+        if (gradeFilter && r.letterGrade !== gradeFilter) return false;
+      }
+      return true;
+    });
+
+    if (reportView === 'marksheet') {
+      rows = [...rows].sort((a, b) => {
+        if (sortBy === 'merit') {
+          const am = a.meritPosition > 0 ? a.meritPosition : 999999;
+          const bm = b.meritPosition > 0 ? b.meritPosition : 999999;
+          if (am !== bm) return am - bm;
+          return b.totalObtained - a.totalObtained;
+        }
+        if (sortBy === 'total') {
+          if (b.totalObtained !== a.totalObtained) return b.totalObtained - a.totalObtained;
+          return a.roll.localeCompare(b.roll, undefined, { numeric: true });
+        }
+        if (sortBy === 'name') {
+          return a.name.localeCompare(b.name);
+        }
+        return a.roll.localeCompare(b.roll, undefined, { numeric: true });
+      });
+    }
+    return rows;
+  }, [resultDoc, searchQuery, reportView, statusFilter, gradeFilter, sortBy, studentLookup]);
+
+  const selectedVisibleCount = useMemo(
+    () => filteredRows.filter((r) => selectedIds.has(r.studentId)).length,
+    [filteredRows, selectedIds]
+  );
+
+  const allVisibleSelected =
+    filteredRows.length > 0 && selectedVisibleCount === filteredRows.length;
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const r of filteredRows) next.delete(r.studentId);
+      } else {
+        for (const r of filteredRows) next.add(r.studentId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectRow = (studentId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  };
+
+  const bulkTargetRows = useMemo(() => {
+    if (selectedIds.size > 0) {
+      const subset = filteredRows.filter((r) => selectedIds.has(r.studentId));
+      if (subset.length > 0) return subset;
+    }
+    return filteredRows;
+  }, [filteredRows, selectedIds]);
 
   const selectedRowIndex = useMemo(() => {
     if (!selectedStudentRow) return -1;
     return filteredRows.findIndex((r) => r.studentId === selectedStudentRow.studentId);
   }, [filteredRows, selectedStudentRow]);
 
-  const selectedShareData = useMemo(() => {
-    if (!selectedStudentRow || !resultDoc) return null;
+  const buildShareDataForRow = (row: ExamStudentTabulationRow) => {
+    if (!resultDoc) return null;
     const serialNo = buildTranscriptSerial(
       institute.code,
       resultDoc.academicYear,
-      selectedStudentRow.studentCode,
-      selectedStudentRow.roll,
-      selectedStudentRow.studentId
+      row.studentCode,
+      row.roll,
+      row.studentId
     );
-    const verifyCode = computeTranscriptVerificationCode(institute.id, resultDoc, selectedStudentRow);
+    const verifyCode = computeTranscriptVerificationCode(institute.id, resultDoc, row);
     const verifyUrl = buildVerifyUrl({
       instituteCode: institute.code,
       instituteName: institute.name,
       serialNo,
-      studentName: selectedStudentRow.name,
-      studentCode: selectedStudentRow.studentCode,
-      roll: selectedStudentRow.roll,
+      studentName: row.name,
+      studentCode: row.studentCode,
+      roll: row.roll,
       className: resultDoc.className,
       examTitle: resultDoc.examTitle,
-      totalObtained: selectedStudentRow.totalObtained,
-      totalFull: selectedStudentRow.totalFull,
-      gpa: selectedStudentRow.gpa,
-      grade: selectedStudentRow.letterGrade,
-      passed: selectedStudentRow.passed,
+      totalObtained: row.totalObtained,
+      totalFull: row.totalFull,
+      gpa: row.gpa,
+      grade: row.letterGrade,
+      passed: row.passed,
       verifyCode,
       compact: false,
     });
     const summaryText = [
       `${institute.name}`,
       `${resultDoc.examTitle} (${resultDoc.academicYear})`,
-      `Student: ${selectedStudentRow.name} | Roll: ${selectedStudentRow.roll} | ID: ${selectedStudentRow.studentCode}`,
+      `Student: ${row.name} | Roll: ${row.roll} | ID: ${row.studentCode}`,
       `Class: ${resultDoc.className} (${resultDoc.section})`,
-      `Marks: ${selectedStudentRow.totalObtained}/${selectedStudentRow.totalFull} | GPA: ${selectedStudentRow.gpa.toFixed(2)} | Grade: ${selectedStudentRow.letterGrade}`,
-      `Status: ${selectedStudentRow.passed ? 'PASSED' : 'FAILED'}`,
+      `Marks: ${row.totalObtained}/${row.totalFull} | GPA: ${row.gpa.toFixed(2)} | Grade: ${row.letterGrade}`,
+      `Status: ${row.passed ? 'PASSED' : 'FAILED'}`,
       `Verify: ${verifyUrl}`,
     ].join('\n');
     const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
     return { serialNo, verifyCode, verifyUrl, whatsappUrl };
+  };
+
+  const selectedShareData = useMemo(() => {
+    if (!selectedStudentRow || !resultDoc) return null;
+    return buildShareDataForRow(selectedStudentRow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStudentRow, resultDoc, institute.id, institute.code, institute.name]);
 
-  const handleCopyVerifyLink = async () => {
-    if (!selectedShareData) return;
+  const handleCopyVerifyLink = async (row?: ExamStudentTabulationRow) => {
+    const target = row ? buildShareDataForRow(row) : selectedShareData;
+    if (!target) return;
     try {
-      await navigator.clipboard.writeText(selectedShareData.verifyUrl);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2200);
+      await navigator.clipboard.writeText(target.verifyUrl);
+      if (row) {
+        setCopiedRowId(row.studentId);
+        window.setTimeout(() => setCopiedRowId((cur) => (cur === row.studentId ? null : cur)), 2000);
+      } else {
+        setCopiedLink(true);
+        window.setTimeout(() => setCopiedLink(false), 2200);
+      }
     } catch {
       setFeedback({
         type: 'error',
         text: tx('Could not copy verification link.', 'ভেরিফিকেশন লিংক কপি করা যায়নি।'),
       });
     }
+  };
+
+  const renderDesignControls = (opts?: { forceShowSigns?: boolean; rowForRemark?: ExamStudentTabulationRow }) => {
+    const signsVisible = opts?.forceShowSigns ? true : showSignPanel;
+    return (
+      <div className="space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'classic' }))}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                transcriptOpts.template === 'classic'
+                  ? 'bg-[#0f4c5c] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tx('Board Classic', 'বোর্ড ক্লাসিক')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'modern' }))}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                transcriptOpts.template === 'modern'
+                  ? 'bg-[#0f4c5c] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tx('Modern Clean', 'মডার্ন ক্লিন')}
+            </button>
+          </div>
+
+          {(
+            [
+              ['showGradeScale', tx('Grading Scale', 'গ্রেডিং স্কেল')],
+              ['showHighest', tx('Highest Mark', 'সর্বোচ্চ নম্বর')],
+              ['showPhoto', tx('Photo', 'ছবি')],
+              ['showWatermark', tx('Watermark', 'ওয়াটারমার্ক')],
+              ['showChart', tx('Mini Chart', 'বার চার্ট')],
+              ['showPromotion', tx('Promotion', 'প্রমোশন')],
+              ['showVerification', tx('Seal & Verify', 'সিল ও যাচাই')],
+              ['showQr', tx('QR Code', 'QR কোড')],
+              ['showInWords', tx('In Words', 'কথায় নম্বর')],
+              ['combinePapers', tx('Combine Papers', '১ম+২য় পত্র')],
+              ['showPrevComparison', tx('Prev Term', 'পূর্ববর্তী তুলনা')],
+              ['bwMode', tx('B&W Print', 'সাদাকালো')],
+              ['bnDigits', tx('বাংলা সংখ্যা', 'বাংলা সংখ্যা')],
+            ] as const
+          ).map(([key, label]) => {
+            const active = transcriptOpts[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTranscriptOpts((o) => ({ ...o, [key]: !o[key] }))}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-[#0f8f7f]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {opts?.rowForRemark && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+            <div className="sm:col-span-2 flex items-center gap-2">
+              <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                {tx('Custom Remark:', 'কাস্টম মন্তব্য:')}
+              </label>
+              <input
+                type="text"
+                value={customRemarksByStudent[opts.rowForRemark.studentId] || ''}
+                onChange={(e) => {
+                  const sid = opts.rowForRemark!.studentId;
+                  setCustomRemarksByStudent((prev) => ({ ...prev, [sid]: e.target.value }));
+                }}
+                placeholder={tx(
+                  'Leave blank to use auto-generated remark...',
+                  'ফাঁকা রাখলে স্বয়ংক্রিয় মন্তব্য বসবে...'
+                )}
+                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                {tx('Conduct:', 'আচরণ:')}
+              </label>
+              <select
+                value={conductMap[opts.rowForRemark.studentId] || ''}
+                onChange={(e) =>
+                  handleConductChange(opts.rowForRemark!.studentId, e.target.value as ConductRating)
+                }
+                className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+              >
+                <option value="">{tx('Auto / None', 'স্বয়ংক্রিয় / খালি')}</option>
+                {CONDUCT_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="pt-1.5 border-t border-slate-200/80">
+          {!opts?.forceShowSigns && (
+            <button
+              type="button"
+              onClick={() => setShowSignPanel((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>
+                {showSignPanel
+                  ? tx('Hide Signatures & Official Seal Upload', 'স্বাক্ষর ও সিল আপলোড লুকান')
+                  : tx(
+                      `Upload Digital Signatures & Official Seal (${uploadedAssetCount}/4)`,
+                      `ডিজিটাল স্বাক্ষর ও অফিসিয়াল সিল আপলোড (${uploadedAssetCount}/4)`
+                    )}
+              </span>
+            </button>
+          )}
+
+          {opts?.forceShowSigns && (
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c5c] mb-2">
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>
+                {tx(
+                  `Digital Signatures & Official Seal (${uploadedAssetCount}/4 uploaded)`,
+                  `ডিজিটাল স্বাক্ষর ও অফিসিয়াল সিল (${uploadedAssetCount}/4 আপলোড করা)`
+                )}
+              </span>
+            </div>
+          )}
+
+          {signsVisible && (
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
+                  ['controllerSignUrl', tx('Controller of Exams', 'পরীক্ষা নিয়ন্ত্রক')],
+                  ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
+                  ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
+                ] as const
+              ).map(([assetKey, label]) => {
+                const preview = assets[assetKey];
+                return (
+                  <div
+                    key={assetKey}
+                    className="bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5"
+                  >
+                    <div className="text-[10px] font-semibold text-slate-600 truncate">
+                      {label}
+                    </div>
+                    <div className="h-11 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden px-1">
+                      {preview ? (
+                        <img
+                          src={preview}
+                          alt={label}
+                          className="max-h-10 max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400">PNG / JPG</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <label className="flex-1 text-center px-2 py-1 text-[10px] font-semibold bg-[#0f4c5c]/10 text-[#0f4c5c] hover:bg-[#0f4c5c]/20 rounded cursor-pointer">
+                        {preview ? tx('Change', 'পরিবর্তন') : tx('Upload', 'আপলোড')}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            void handleUploadAsset(assetKey, f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {preview && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAsset(assetKey)}
+                          title={tx('Remove', 'মুছে ফেলুন')}
+                          className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const handleTogglePublish = async () => {
@@ -768,57 +1143,84 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             </div>
             {resultDoc && (
               <>
-                <button
-                  type="button"
-                  onClick={exportTabulationCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{tx('Export CSV', 'CSV ডাউনলোড')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{tx('Print Tabulation', 'ট্যাবুলেশন প্রিন্ট')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={filteredRows.length === 0 || Boolean(bulkPdfProgress)}
-                  onClick={handleBulkPrint}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer disabled:opacity-50"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{tx('Print All', 'সব প্রিন্ট')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={filteredRows.length === 0 || Boolean(bulkPdfProgress)}
-                  onClick={() => void handleExportAllPdf()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
-                >
-                  {bulkPdfProgress ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>
-                        {bulkPdfProgress.current}/{bulkPdfProgress.total} PDF
-                      </span>
-                    </>
-                  ) : (
-                    <>
+                {reportView === 'tabulation' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={exportTabulationCsv}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                    >
                       <Download className="w-3.5 h-3.5" />
-                      <span>{tx('All PDF', 'সব PDF')}</span>
-                    </>
-                  )}
-                </button>
+                      <span>{tx('Export CSV', 'CSV ডাউনলোড')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>{tx('Print Tabulation', 'ট্যাবুলেশন প্রিন্ট')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowPageDesignBar((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                        showPageDesignBar
+                          ? 'bg-[#0f4c5c] text-white border-[#0f4c5c]'
+                          : 'bg-white text-[#0f4c5c] border-[#0f4c5c]/35 hover:bg-[#ecfeff]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>{tx('Design & Signatures', 'ডিজাইন ও স্বাক্ষর')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkTargetRows.length === 0 || Boolean(bulkPdfProgress)}
+                      onClick={handleBulkPrint}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer disabled:opacity-50"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedIds.size > 0
+                          ? tx(`Print (${bulkTargetRows.length})`, `প্রিন্ট (${bulkTargetRows.length})`)
+                          : tx('Print All', 'সব প্রিন্ট')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkTargetRows.length === 0 || Boolean(bulkPdfProgress)}
+                      onClick={() => void handleExportAllPdf()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
+                    >
+                      {bulkPdfProgress ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            {bulkPdfProgress.current}/{bulkPdfProgress.total} PDF
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {selectedIds.size > 0
+                              ? tx(`PDF (${bulkTargetRows.length})`, `PDF (${bulkTargetRows.length})`)
+                              : tx('All PDF', 'সব PDF')}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
                 {canEdit && (
                   <button
                     type="button"
                     disabled={updatingPublish}
                     onClick={handleTogglePublish}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
                       resultDoc.published
                         ? 'bg-slate-900 text-white hover:bg-slate-800'
                         : 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]'
@@ -827,12 +1229,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     {resultDoc.published ? (
                       <>
                         <EyeOff className="w-3.5 h-3.5" />
-                        <span>{tx('Published (Click to Unpublish)', 'প্রকাশিত (আনপাবলিশ করুন)')}</span>
+                        <span>{tx('Unpublish', 'আনপাবলিশ')}</span>
                       </>
                     ) : (
                       <>
                         <Eye className="w-3.5 h-3.5" />
-                        <span>{tx('Publish Result', 'ফলাফল প্রকাশ করুন')}</span>
+                        <span>{tx('Publish', 'প্রকাশ করুন')}</span>
                       </>
                     )}
                   </button>
@@ -1018,18 +1420,82 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             </div>
 
             {reportView === 'marksheet' ? (
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="print:hidden px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs">
-                    <FileText className="w-4 h-4 text-[#2563eb]" />
-                    <span className="font-bold text-slate-900">
-                      {tx('Individual Student Marksheets', 'শিক্ষার্থীভিত্তিক মার্কশীট তালিকা')}
+              <div className="space-y-3">
+                {/* Inline Top-Level Design & Signatures Setup Bar */}
+                {showPageDesignBar && (
+                  <div className="print:hidden bg-slate-50 border border-[#0f4c5c]/25 rounded-xl p-4 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal className="w-4 h-4 text-[#0f4c5c]" />
+                        <span className="text-xs font-bold text-slate-900">
+                          {tx(
+                            'Marksheet Template, Options & Digital Signatures',
+                            'মার্কশিট টেমপ্লেট, অপশন ও ডিজিটাল স্বাক্ষর সেটআপ'
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowPageDesignBar(false)}
+                        className="p-1 text-slate-400 hover:text-slate-700 rounded-md cursor-pointer"
+                        aria-label="Close"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {renderDesignControls({ forceShowSigns: true })}
+                  </div>
+                )}
+
+                {/* Print Readiness Mini-Strip */}
+                <div className="print:hidden bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStatusFilter((cur) => (cur === 'no-photo' ? 'all' : 'no-photo'))
+                      }
+                      className={`inline-flex items-center gap-1.5 font-semibold cursor-pointer ${
+                        readinessStats.missingPhoto > 0 ? 'text-amber-700 hover:underline' : 'text-emerald-700'
+                      }`}
+                    >
+                      {readinessStats.missingPhoto > 0 ? (
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {tx('Photos:', 'ছবি:')} {readinessStats.withPhoto}/{readinessStats.total}
+                        {readinessStats.missingPhoto > 0
+                          ? ` (${readinessStats.missingPhoto} ${tx('missing', 'টি নেই')})`
+                          : ''}
+                      </span>
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowPageDesignBar(true)}
+                      className={`inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:underline ${
+                        uploadedAssetCount === 4 ? 'text-emerald-700' : 'text-[#0f4c5c]'
+                      }`}
+                    >
+                      <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {tx('Signatures & Seal:', 'স্বাক্ষর ও সিল:')} {uploadedAssetCount}/4
+                      </span>
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <span className="text-slate-600 font-medium">
+                      {transcriptOpts.template === 'classic'
+                        ? tx('Board Classic', 'বোর্ড ক্লাসিক')
+                        : tx('Modern Clean', 'মডার্ন ক্লিন')}
+                      {transcriptOpts.showQr ? ' · QR On' : ''}
+                      {transcriptOpts.bwMode ? ' · B&W' : ''}
+                      {transcriptOpts.bnDigits ? ' · বাংলা' : ''}
                     </span>
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-600">{resultDoc.examTitle}</span>
-                    <span className="text-slate-400">·</span>
+                    <span className="text-slate-300">|</span>
                     <span
-                      className={`font-semibold ${
+                      className={`font-bold ${
                         resultDoc.published ? 'text-emerald-700' : 'text-amber-700'
                       }`}
                     >
@@ -1037,138 +1503,460 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     </span>
                   </div>
 
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={tx('Search roll, ID, or name...', 'রোল, আইডি বা নাম খুঁজুন...')}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563eb]"
-                    />
-                  </div>
-                </div>
-
-                <div className="md:hidden print:hidden divide-y divide-slate-100">
-                  {filteredRows.map((row) => (
-                    <div key={row.studentId} className="p-4 space-y-2.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-num font-bold text-slate-800">
-                              #{row.roll}
-                            </span>
-                            <span className="font-semibold text-slate-900 truncate">{row.name}</span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono-num mt-1">
-                            {row.studentCode} · {row.group}
-                          </div>
-                        </div>
-                        <span
-                          className={`text-xs font-semibold shrink-0 ${
-                            row.passed ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                        <div>
-                          <div className="text-slate-500">{tx('Obtained', 'প্রাপ্ত')}</div>
-                          <div className="font-mono-num font-bold text-slate-900">
-                            {row.totalObtained.toLocaleString('en-US')} / {row.totalFull.toLocaleString('en-US')}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-slate-500">{resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}</div>
-                          <div className="font-mono-num font-bold text-[#1e3a8a]">
-                            {row.gpa.toFixed(2)} ({row.letterGrade})
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-slate-500">{tx('Merit Rank', 'মেধাক্রম')}</div>
-                          <div className="font-mono-num font-semibold text-slate-700">
-                            {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
-                          </div>
-                        </div>
-                      </div>
+                  {selectedIds.size > 0 && (
+                    <div className="inline-flex items-center gap-2 text-[#0f4c5c] font-bold">
+                      <span>
+                        {tx(`${bulkTargetRows.length} selected`, `${bulkTargetRows.length} জন নির্বাচিত`)}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setSelectedStudentRow(row)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
+                        onClick={() => setSelectedIds(new Set())}
+                        className="text-rose-600 hover:underline font-semibold cursor-pointer"
                       >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>{tx('View & Print Marksheet', 'মার্কশীট দেখুন ও প্রিন্ট')}</span>
+                        {tx('Clear', 'বাতিল')}
                       </button>
                     </div>
-                  ))}
+                  )}
                 </div>
-                <div className="hidden md:block print:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-4">{tx('Roll', 'রোল')}</th>
-                        <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
-                        <th className="py-2.5 px-3 text-right">{tx('Total Obtained', 'প্রাপ্ত মোট')}</th>
-                        <th className="py-2.5 px-3 text-right">
-                          {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
-                        </th>
-                        <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                        <th className="py-2.5 px-3 text-center">{tx('Merit Rank', 'মেধাক্রম')}</th>
-                        <th className="py-2.5 px-3 text-center">{tx('Result', 'ফলাফল')}</th>
-                        <th className="print:hidden py-2.5 px-4 text-right">
-                          {tx('Marksheet', 'মার্কশীট')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredRows.map((row) => (
-                        <tr key={row.studentId} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-4 font-mono-num font-bold text-slate-900">
-                            {row.roll}
-                          </td>
-                          <td className="py-2.5 px-3 min-w-[180px]">
-                            <div className="font-semibold text-slate-900">{row.name}</div>
-                            <div className="text-[11px] text-slate-500 font-mono-num">
-                              {row.studentCode} · {row.group}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
-                            {row.totalObtained.toLocaleString('en-US')} /{' '}
-                            {row.totalFull.toLocaleString('en-US')}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#1e3a8a]">
-                            {row.gpa.toFixed(2)}
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-bold text-slate-900">
-                            {row.letterGrade}
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-mono-num font-semibold text-slate-700">
-                            {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <span
-                              className={`font-semibold ${
-                                row.passed ? 'text-emerald-700' : 'text-rose-700'
+
+                {/* Student Marksheet List Card */}
+                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                  {/* Search, Quick Filter Chips, Grade Counts & Sort Toolbar */}
+                  <div className="print:hidden px-4 sm:px-5 py-3.5 border-b border-slate-200 space-y-2.5">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 text-xs">
+                        <FileText className="w-4 h-4 text-[#2563eb] shrink-0" />
+                        <span className="font-bold text-slate-900">
+                          {tx('Individual Student Marksheets', 'শিক্ষার্থীভিত্তিক মার্কশীট তালিকা')}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-600 font-semibold font-mono-num">
+                          {filteredRows.length}/{resultDoc.rows.length}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <select
+                          value={sortBy}
+                          onChange={(e) =>
+                            setSortBy(e.target.value as 'roll' | 'merit' | 'total' | 'name')
+                          }
+                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-700 focus:outline-none focus:border-[#2563eb]"
+                        >
+                          <option value="roll">{tx('Sort: Roll', 'ক্রম: রোল')}</option>
+                          <option value="merit">{tx('Sort: Merit Rank', 'ক্রম: মেধাক্রম')}</option>
+                          <option value="total">{tx('Sort: Highest Total', 'ক্রম: সর্বোচ্চ নম্বর')}</option>
+                          <option value="name">{tx('Sort: Name (A-Z)', 'ক্রম: নাম (A-Z)')}</option>
+                        </select>
+                        <div className="relative flex-1 sm:flex-none sm:w-56">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder={tx('Search roll, ID, or name...', 'রোল, আইডি বা নাম খুঁজুন...')}
+                            className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563eb]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Quick Status Filter & Interactive Grade Distribution Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            ['all', tx('All', 'সব'), resultDoc.rows.length],
+                            ['passed', tx('Pass', 'পাস'), resultDoc.summary.passedCount],
+                            ['failed', tx('Fail', 'ফেল'), resultDoc.summary.failedCount],
+                            ['a-plus', 'A+', readinessStats.aPlus],
+                            ['no-photo', tx('No Photo', 'ছবি নেই'), readinessStats.missingPhoto],
+                          ] as const
+                        ).map(([key, label, count]) => {
+                          const active = statusFilter === key && !gradeFilter;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => {
+                                setStatusFilter(key);
+                                setGradeFilter('');
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-[#2563eb] border-[#2563eb] text-white'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[#2563eb]'
                               }`}
                             >
-                              {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                            </span>
-                          </td>
-                          <td className="print:hidden py-2.5 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedStudentRow(row)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg whitespace-nowrap"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>{tx('View & Print Marksheet', 'মার্কশীট দেখুন ও প্রিন্ট')}</span>
+                              {label} <span className="font-mono-num opacity-80">({count})</span>
                             </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          );
+                        })}
+                      </div>
+
+                      {readinessStats.gradeCounts.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {readinessStats.gradeCounts.map(([grade, count]) => {
+                            const active = gradeFilter === grade;
+                            return (
+                              <button
+                                key={grade}
+                                type="button"
+                                onClick={() => {
+                                  setGradeFilter((cur) => (cur === grade ? '' : grade));
+                                  setStatusFilter('all');
+                                }}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold border font-mono-num cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[#0f4c5c] border-[#0f4c5c] text-white'
+                                    : grade === 'F'
+                                      ? 'bg-rose-50 border-rose-200 text-rose-700 hover:border-rose-400'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-[#0f4c5c]'
+                                }`}
+                              >
+                                {grade}: {count}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {filteredRows.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500 space-y-2">
+                      <div>{tx('No students match the current filter.', 'এই ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।')}</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('all');
+                          setGradeFilter('');
+                        }}
+                        className="text-[#2563eb] font-semibold hover:underline cursor-pointer"
+                      >
+                        {tx('Reset filters', 'ফিল্টার রিসেট করুন')}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Mobile Card View */}
+                      <div className="md:hidden print:hidden divide-y divide-slate-100">
+                        <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px]">
+                          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={toggleSelectAllVisible}
+                              className="w-3.5 h-3.5 rounded accent-[#0f4c5c]"
+                            />
+                            <span>{tx('Select all visible', 'সবগুলো সিলেক্ট করুন')}</span>
+                          </label>
+                          <span className="font-mono-num text-slate-500">
+                            {selectedVisibleCount}/{filteredRows.length}
+                          </span>
+                        </div>
+                        {filteredRows.map((row) => {
+                          const stuRec = getStudentRecord(row);
+                          const failedCount = getFailedSubjectCount(row);
+                          const shareData = buildShareDataForRow(row);
+                          const isChecked = selectedIds.has(row.studentId);
+                          const isRowPdfBusy = singleRowPdfId === row.studentId;
+                          const initials = (row.name || 'S')
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() || '')
+                            .join('');
+                          return (
+                            <div
+                              key={row.studentId}
+                              className={`p-3.5 space-y-2.5 text-xs ${isChecked ? 'bg-[#ecfeff]/40' : ''}`}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleSelectRow(row.studentId)}
+                                  className="mt-2.5 w-4 h-4 rounded accent-[#0f4c5c] shrink-0"
+                                />
+                                <div className="relative shrink-0">
+                                  {stuRec?.photoUrl ? (
+                                    <img
+                                      src={stuRec.photoUrl}
+                                      alt={row.name}
+                                      className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                                    />
+                                  ) : (
+                                    <div className="w-10 h-10 rounded-lg bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-[11px] font-bold text-slate-500">
+                                      {initials}
+                                    </div>
+                                  )}
+                                  {!stuRec?.photoUrl && (
+                                    <span
+                                      title={tx('Photo missing', 'ছবি নেই')}
+                                      className="w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white absolute -top-0.5 -right-0.5"
+                                    />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-slate-900 truncate">
+                                      <span className="font-mono-num text-[#0f4c5c] mr-1.5">
+                                        #{row.roll}
+                                      </span>
+                                      {row.name}
+                                    </div>
+                                    <span
+                                      className={`text-[11px] font-bold shrink-0 ${
+                                        row.passed ? 'text-emerald-700' : 'text-rose-700'
+                                      }`}
+                                    >
+                                      {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 font-mono-num mt-0.5 flex flex-wrap items-center gap-x-2">
+                                    <span>{row.studentCode}</span>
+                                    <span>·</span>
+                                    <span>
+                                      {row.totalObtained}/{row.totalFull}
+                                    </span>
+                                    <span>·</span>
+                                    <span className="font-bold text-[#1e3a8a]">
+                                      {row.gpa.toFixed(2)} ({row.letterGrade})
+                                    </span>
+                                    {failedCount > 0 && (
+                                      <span className="text-rose-600 font-semibold">
+                                        · {failedCount} {tx('fail', 'ফেল')}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStudentRow(row)}
+                                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>{tx('View', 'দেখুন')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowPdfBusy || Boolean(bulkPdfProgress)}
+                                  onClick={() => void exportSingleRowPdf(row, true)}
+                                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                >
+                                  {isRowPdfBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Download className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>PDF</span>
+                                </button>
+                                {shareData && (
+                                  <a
+                                    href={shareData.whatsappUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                                  >
+                                    <Share2 className="w-3.5 h-3.5" />
+                                    <span>{tx('Share', 'শেয়ার')}</span>
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table View */}
+                      <div className="hidden md:block print:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                              <th className="print:hidden py-2.5 pl-4 pr-2 w-9">
+                                <input
+                                  type="checkbox"
+                                  checked={allVisibleSelected}
+                                  onChange={toggleSelectAllVisible}
+                                  title={tx('Select all visible', 'সবগুলো সিলেক্ট করুন')}
+                                  className="w-3.5 h-3.5 rounded accent-[#0f4c5c] cursor-pointer"
+                                />
+                              </th>
+                              <th className="py-2.5 px-2">{tx('Roll', 'রোল')}</th>
+                              <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
+                              <th className="py-2.5 px-3 text-right">{tx('Total Obtained', 'প্রাপ্ত মোট')}</th>
+                              <th className="py-2.5 px-3 text-right">
+                                {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
+                              </th>
+                              <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
+                              <th className="py-2.5 px-3 text-center">{tx('Rank', 'মেধাক্রম')}</th>
+                              <th className="py-2.5 px-3 text-center">{tx('Result', 'ফলাফল')}</th>
+                              <th className="print:hidden py-2.5 px-4 text-right">
+                                {tx('Actions', 'অ্যাকশন')}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {filteredRows.map((row) => {
+                              const stuRec = getStudentRecord(row);
+                              const failedCount = getFailedSubjectCount(row);
+                              const shareData = buildShareDataForRow(row);
+                              const isChecked = selectedIds.has(row.studentId);
+                              const isRowPdfBusy = singleRowPdfId === row.studentId;
+                              const isCopied = copiedRowId === row.studentId;
+                              const initials = (row.name || 'S')
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map((w) => w[0]?.toUpperCase() || '')
+                                .join('');
+                              return (
+                                <tr
+                                  key={row.studentId}
+                                  className={`hover:bg-slate-50/80 transition-colors ${
+                                    isChecked ? 'bg-[#ecfeff]/45' : ''
+                                  }`}
+                                >
+                                  <td className="print:hidden py-2.5 pl-4 pr-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleSelectRow(row.studentId)}
+                                      className="w-3.5 h-3.5 rounded accent-[#0f4c5c] cursor-pointer"
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-2 font-mono-num font-bold text-slate-900">
+                                    {row.roll}
+                                  </td>
+                                  <td className="py-2.5 px-3 min-w-[210px]">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="relative shrink-0">
+                                        {stuRec?.photoUrl ? (
+                                          <img
+                                            src={stuRec.photoUrl}
+                                            alt={row.name}
+                                            className="w-9 h-9 rounded-lg object-cover border border-slate-200"
+                                          />
+                                        ) : (
+                                          <div
+                                            title={tx('Photo missing', 'ছবি নেই')}
+                                            className="w-9 h-9 rounded-lg bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-[10px] font-bold text-slate-500"
+                                          >
+                                            {initials}
+                                          </div>
+                                        )}
+                                        {!stuRec?.photoUrl && (
+                                          <span
+                                            title={tx('Photo missing', 'ছবি নেই')}
+                                            className="w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white absolute -top-0.5 -right-0.5"
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900 truncate">
+                                          {row.name}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 font-mono-num">
+                                          {row.studentCode} · {row.group}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
+                                    {row.totalObtained.toLocaleString('en-US')} /{' '}
+                                    {row.totalFull.toLocaleString('en-US')}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#1e3a8a]">
+                                    {row.gpa.toFixed(2)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center">
+                                    <span
+                                      className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded text-[11px] font-bold ${
+                                        row.letterGrade === 'F'
+                                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                      }`}
+                                    >
+                                      {row.letterGrade}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center font-mono-num font-semibold text-slate-700">
+                                    {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center">
+                                    <div
+                                      className={`font-semibold ${
+                                        row.passed ? 'text-emerald-700' : 'text-rose-700'
+                                      }`}
+                                    >
+                                      {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                                    </div>
+                                    {failedCount > 0 && (
+                                      <div className="text-[10px] font-semibold text-rose-500">
+                                        {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="print:hidden py-2.5 px-4 text-right">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedStudentRow(row)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg whitespace-nowrap cursor-pointer"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                        <span>{tx('Preview', 'প্রিভিউ')}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isRowPdfBusy || Boolean(bulkPdfProgress)}
+                                        onClick={() => void exportSingleRowPdf(row, true)}
+                                        title={tx('Download A4 PDF', 'A4 PDF ডাউনলোড')}
+                                        className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isRowPdfBusy ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Download className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>PDF</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCopyVerifyLink(row)}
+                                        title={tx('Copy verify link', 'ভেরিফাই লিংক কপি')}
+                                        className="p-1.5 text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
+                                      >
+                                        {isCopied ? (
+                                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                        ) : (
+                                          <Copy className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                      {shareData && (
+                                        <a
+                                          href={shareData.whatsappUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          title="Share on WhatsApp"
+                                          className="p-1.5 text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
+                                        >
+                                          <Share2 className="w-3.5 h-3.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (
@@ -1463,191 +2251,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
             {/* Customization Toolbar (Screen Only) */}
             {showCustomizeBar && (
-              <div className="print:hidden bg-slate-50 border-b border-slate-200 px-3.5 sm:px-5 py-3 space-y-2.5 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'classic' }))}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                        transcriptOpts.template === 'classic'
-                          ? 'bg-[#0f4c5c] text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {tx('Board Classic', 'বোর্ড ক্লাসিক')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'modern' }))}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                        transcriptOpts.template === 'modern'
-                          ? 'bg-[#0f4c5c] text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {tx('Modern Clean', 'মডার্ন ক্লিন')}
-                    </button>
-                  </div>
-
-                  {(
-                    [
-                      ['showGradeScale', tx('Grading Scale', 'গ্রেডিং স্কেল')],
-                      ['showHighest', tx('Highest Mark', 'সর্বোচ্চ নম্বর')],
-                      ['showPhoto', tx('Photo', 'ছবি')],
-                      ['showWatermark', tx('Watermark', 'ওয়াটারমার্ক')],
-                      ['showChart', tx('Mini Chart', 'বার চার্ট')],
-                      ['showPromotion', tx('Promotion', 'প্রমোশন')],
-                      ['showVerification', tx('Seal & Verify', 'সিল ও যাচাই')],
-                      ['showQr', tx('QR Code', 'QR কোড')],
-                      ['showInWords', tx('In Words', 'কথায় নম্বর')],
-                      ['combinePapers', tx('Combine Papers', '১ম+২য় পত্র')],
-                      ['showPrevComparison', tx('Prev Term', 'পূর্ববর্তী তুলনা')],
-                      ['bwMode', tx('B&W Print', 'সাদাকালো')],
-                      ['bnDigits', tx('বাংলা সংখ্যা', 'বাংলা সংখ্যা')],
-                    ] as const
-                  ).map(([key, label]) => {
-                    const active = transcriptOpts[key];
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() =>
-                          setTranscriptOpts((o) => ({ ...o, [key]: !o[key] }))
-                        }
-                        className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
-                            : 'bg-white border-slate-300 text-slate-600 hover:border-[#0f8f7f]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
-                  <div className="sm:col-span-2 flex items-center gap-2">
-                    <label className="text-[11px] font-semibold text-slate-700 shrink-0">
-                      {tx('Custom Remark:', 'কাস্টম মন্তব্য:')}
-                    </label>
-                    <input
-                      type="text"
-                      value={customRemarksByStudent[selectedStudentRow.studentId] || ''}
-                      onChange={(e) =>
-                        setCustomRemarksByStudent((prev) => ({
-                          ...prev,
-                          [selectedStudentRow.studentId]: e.target.value,
-                        }))
-                      }
-                      placeholder={tx(
-                        'Leave blank to use auto-generated remark...',
-                        'ফাঁকা রাখলে স্বয়ংক্রিয় মন্তব্য বসবে...'
-                      )}
-                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="text-[11px] font-semibold text-slate-700 shrink-0">
-                      {tx('Conduct:', 'আচরণ:')}
-                    </label>
-                    <select
-                      value={conductMap[selectedStudentRow.studentId] || ''}
-                      onChange={(e) =>
-                        handleConductChange(
-                          selectedStudentRow.studentId,
-                          e.target.value as ConductRating
-                        )
-                      }
-                      className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
-                    >
-                      <option value="">{tx('Auto / None', 'স্বয়ংক্রিয় / খালি')}</option>
-                      {CONDUCT_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Collapsible Digital Signature & Official Seal Upload Panel */}
-                <div className="pt-1 border-t border-slate-200/80">
-                  <button
-                    type="button"
-                    onClick={() => setShowSignPanel((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c5c] hover:underline cursor-pointer"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5" />
-                    <span>
-                      {showSignPanel
-                        ? tx('Hide Signatures & Official Seal Upload', 'স্বাক্ষর ও সিল আপলোড লুকান')
-                        : tx('Upload Digital Signatures & Official Seal', 'ডিজিটাল স্বাক্ষর ও অফিসিয়াল সিল আপলোড করুন')}
-                    </span>
-                  </button>
-
-                  {showSignPanel && (
-                    <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(
-                        [
-                          ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
-                          ['controllerSignUrl', tx('Controller of Exams', 'পরীক্ষা নিয়ন্ত্রক')],
-                          ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
-                          ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
-                        ] as const
-                      ).map(([assetKey, label]) => {
-                        const preview = assets[assetKey];
-                        return (
-                          <div
-                            key={assetKey}
-                            className="bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5"
-                          >
-                            <div className="text-[10px] font-semibold text-slate-600 truncate">
-                              {label}
-                            </div>
-                            <div className="h-11 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden px-1">
-                              {preview ? (
-                                <img
-                                  src={preview}
-                                  alt={label}
-                                  className="max-h-10 max-w-full object-contain"
-                                />
-                              ) : (
-                                <span className="text-[10px] text-slate-400">PNG / JPG</span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <label className="flex-1 text-center px-2 py-1 text-[10px] font-semibold bg-[#0f4c5c]/10 text-[#0f4c5c] hover:bg-[#0f4c5c]/20 rounded cursor-pointer">
-                                {preview ? tx('Change', 'পরিবর্তন') : tx('Upload', 'আপলোড')}
-                                <input
-                                  type="file"
-                                  accept="image/png,image/jpeg,image/webp"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0] || null;
-                                    void handleUploadAsset(assetKey, f);
-                                    e.target.value = '';
-                                  }}
-                                />
-                              </label>
-                              {preview && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveAsset(assetKey)}
-                                  title={tx('Remove', 'মুছে ফেলুন')}
-                                  className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              <div className="print:hidden bg-slate-50 border-b border-slate-200 px-3.5 sm:px-5 py-3">
+                {renderDesignControls({ rowForRemark: selectedStudentRow })}
               </div>
             )}
 
@@ -1751,7 +2356,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       {/* Bulk Print Container (Print-Only: One A4 Page Per Student) */}
       {bulkPrintMode && resultDoc && (
         <div className="hidden print:block">
-          {filteredRows.map((stuRow, idx) => {
+          {bulkTargetRows.map((stuRow, idx) => {
             const stuRec =
               studentLookup.byId.get(stuRow.studentId) ||
               studentLookup.byCode.get(stuRow.studentCode.trim().toLowerCase()) ||
@@ -1760,8 +2365,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               <div
                 key={stuRow.studentId}
                 style={{
-                  pageBreakAfter: idx < filteredRows.length - 1 ? 'always' : 'auto',
-                  breakAfter: idx < filteredRows.length - 1 ? 'page' : 'auto',
+                  pageBreakAfter: idx < bulkTargetRows.length - 1 ? 'always' : 'auto',
+                  breakAfter: idx < bulkTargetRows.length - 1 ? 'page' : 'auto',
                 }}
               >
                 <AcademicTranscriptSheet
