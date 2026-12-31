@@ -406,7 +406,7 @@ const getRequiredResourcesForScreen = (screen: ScreenId): WorkspaceResourceKey[]
     screen === 'sem-rep-tabulation' ||
     screen === 'sem-rep-marksheet'
   ) {
-    return ['examSetup', 'mappings'];
+    return ['examSetup', 'mappings', 'students'];
   }
   if (
     screen.startsWith('exam-') ||

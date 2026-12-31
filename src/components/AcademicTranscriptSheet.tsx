@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, ShieldCheck, TrendingDown, TrendingUp, XCircle } from 'lucide-react';
 import type {
   ExamResultDoc,
@@ -37,6 +37,7 @@ export interface TranscriptDisplayOptions {
   bwMode: boolean;
   bnDigits: boolean;
   showPrevComparison: boolean;
+  showExtraStudentInfo: boolean;
   customRemark: string;
 }
 
@@ -163,6 +164,23 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   const bw = options.bwMode;
   const desk = forceDesktopLayout;
   const num = (v: string | number) => localizeDigits(v, options.bnDigits);
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [student?.photoUrl]);
+
+  const formatDob = (raw?: string): string => {
+    if (!raw) return '';
+    const trimmed = raw.trim();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (!iso) return num(trimmed);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mIdx = Number(iso[2]) - 1;
+    const monthName = months[mIdx];
+    if (!monthName) return num(trimmed);
+    return num(`${Number(iso[3])} ${monthName} ${iso[1]}`);
+  };
 
   const rawRules = useMemo(
     () =>
@@ -364,12 +382,6 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       ),
     [displayRows, analytics.hasCtBySub]
   );
-  const optionalIdentityCount =
-    (fatherName ? 1 : 0) +
-    (motherName ? 1 : 0) +
-    (student?.registrationNo ? 1 : 0) +
-    (student?.dateOfBirth ? 1 : 0);
-  const useThreeColIdentity = optionalIdentityCount >= 1;
 
   const prevDelta = useMemo(() => {
     if (!options.showPrevComparison || !previousTerm) return null;
@@ -584,101 +596,178 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           </div>
 
-          {/* Student Identity Card + Passport Photo */}
+          {/* Student Identity Card + Passport Photo (Roll No. & Student ID kept strictly separate) */}
           <div
             className={`flex ${
               desk ? 'flex-row' : 'flex-col-reverse sm:flex-row print:flex-row'
             } items-stretch gap-2.5`}
           >
             <div
-              className={`flex-1 grid ${
-                useThreeColIdentity
-                  ? desk
-                    ? 'grid-cols-3'
-                    : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
-                  : 'grid-cols-2'
-              } gap-x-4 gap-y-2 px-3 py-2.5 rounded-[7px] border text-[10.5px] items-center ${softBoxClass}`}
+              className={`flex-1 rounded-[7px] border px-3 py-2.5 text-[10.5px] space-y-2 ${softBoxClass}`}
             >
-              <div>
-                <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                  {tx('Student Name', 'শিক্ষার্থীর নাম')}
+              {/* Primary 3-Column Board-Standard Grid */}
+              <div
+                className={`grid ${
+                  desk ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
+                } gap-x-4 gap-y-2 items-start`}
+              >
+                <div className={desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'}>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Student Name', 'শিক্ষার্থীর নাম')}
+                  </div>
+                  <div className="font-extrabold text-[12px] text-slate-900 leading-tight mt-0.5">
+                    {row.name}
+                    {isBn && student?.nameBn ? (
+                      <span className="block text-[10.5px] font-semibold text-slate-700">
+                        {student.nameBn}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="font-extrabold text-[12px] text-slate-900 leading-tight">
-                  {row.name}
-                  {isBn && student?.nameBn ? (
-                    <span className="block text-[10.5px] font-semibold text-slate-700">
-                      {student.nameBn}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                  {tx('Roll No. / Student ID', 'রোল ও আইডি')}
-                </div>
-                <div className={`font-mono-num font-extrabold text-[11.5px] ${accentText}`}>
-                  {num(row.roll)} <span className="text-slate-400 font-normal">·</span>{' '}
-                  {num(row.studentCode)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                  {tx('Class & Section', 'শ্রেণি ও শাখা')}
-                </div>
-                <div className="font-bold text-slate-900">
-                  {resultDoc.className} ({resultDoc.section}) · {resultDoc.department}
-                </div>
-              </div>
 
-              {fatherName && (
                 <div>
-                  <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Roll No.', 'রোল নম্বর')}
+                  </div>
+                  <div className={`font-mono-num font-extrabold text-[12px] mt-0.5 ${accentText}`}>
+                    {num(row.roll)}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Student ID', 'শিক্ষার্থীর আইডি')}
+                  </div>
+                  <div className="font-mono-num font-extrabold text-[11.5px] text-slate-900 mt-0.5">
+                    {num(row.studentCode)}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
                     {tx("Father's Name", 'পিতার নাম')}
                   </div>
-                  <div className="font-semibold text-slate-900">
-                    {isBn && student?.fatherNameBn ? student.fatherNameBn : fatherName}
+                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
+                    {fatherName
+                      ? isBn && student?.fatherNameBn
+                        ? student.fatherNameBn
+                        : fatherName
+                      : '—'}
                   </div>
                 </div>
-              )}
-              {motherName && (
+
                 <div>
-                  <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
                     {tx("Mother's Name", 'মাতার নাম')}
                   </div>
-                  <div className="font-semibold text-slate-900">
-                    {isBn && student?.motherNameBn ? student.motherNameBn : motherName}
+                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
+                    {motherName
+                      ? isBn && student?.motherNameBn
+                        ? student.motherNameBn
+                        : motherName
+                      : '—'}
                   </div>
                 </div>
-              )}
-              <div>
-                <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                  {tx('Group / Shift / Year', 'গ্রুপ / শিফট / শিক্ষাবর্ষ')}
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Class & Section', 'শ্রেণি ও শাখা')}
+                  </div>
+                  <div className="font-bold text-slate-900 leading-tight mt-0.5">
+                    {resultDoc.className} ({resultDoc.section}) · {resultDoc.department}
+                  </div>
                 </div>
-                <div className="font-semibold text-slate-900">
-                  {row.group} · {resultDoc.shift} · {num(student?.session || resultDoc.academicYear)}
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Group & Shift', 'গ্রুপ ও শিফট')}
+                  </div>
+                  <div className="font-semibold text-slate-900 leading-tight mt-0.5">
+                    {row.group} · {resultDoc.shift}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Academic Year / Session', 'শিক্ষাবর্ষ / সেশন')}
+                  </div>
+                  <div className="font-mono-num font-semibold text-slate-900 leading-tight mt-0.5">
+                    {num(student?.session || resultDoc.academicYear)}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">
+                    {tx('Date of Birth', 'জন্মতারিখ')}
+                  </div>
+                  <div className="font-mono-num font-semibold text-slate-900 leading-tight mt-0.5">
+                    {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
+                  </div>
                 </div>
               </div>
 
-              {student?.registrationNo && (
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Registration No.', 'রেজিস্ট্রেশন নম্বর')}
+              {/* Optional Extra Student Details Sub-Row */}
+              {options.showExtraStudentInfo &&
+                (student?.registrationNo ||
+                  student?.birthRegNo ||
+                  student?.bloodGroup ||
+                  student?.religion ||
+                  student?.guardianPhone) && (
+                  <div
+                    className={`pt-1.5 border-t flex flex-wrap items-center gap-x-4 gap-y-1 text-[9.5px] text-slate-700 ${
+                      bw ? 'border-black/25' : 'border-slate-200/90'
+                    }`}
+                  >
+                    {student?.registrationNo && (
+                      <span>
+                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
+                          {tx('Reg. No:', 'রেজি. নম্বর:')}
+                        </strong>
+                        <span className="font-mono-num font-semibold">
+                          {num(student.registrationNo)}
+                        </span>
+                      </span>
+                    )}
+                    {!student?.registrationNo && student?.birthRegNo && (
+                      <span>
+                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
+                          {tx('Birth Reg:', 'জন্মনিবন্ধন:')}
+                        </strong>
+                        <span className="font-mono-num font-semibold">
+                          {num(student.birthRegNo)}
+                        </span>
+                      </span>
+                    )}
+                    {student?.bloodGroup && (
+                      <span>
+                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
+                          {tx('Blood:', 'রক্তের গ্রুপ:')}
+                        </strong>
+                        <span className={`font-bold ${bw ? 'text-black' : 'text-rose-700'}`}>
+                          {student.bloodGroup}
+                        </span>
+                      </span>
+                    )}
+                    {student?.religion && (
+                      <span>
+                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
+                          {tx('Religion:', 'ধর্ম:')}
+                        </strong>
+                        <span className="font-semibold">{student.religion}</span>
+                      </span>
+                    )}
+                    {student?.guardianPhone && (
+                      <span>
+                        <strong className="text-slate-500 uppercase text-[8.5px] mr-1">
+                          {tx('Guardian:', 'অভিভাবক:')}
+                        </strong>
+                        <span className="font-mono-num font-semibold">
+                          {num(student.guardianPhone)}
+                        </span>
+                      </span>
+                    )}
                   </div>
-                  <div className="font-mono-num font-semibold text-slate-900">
-                    {num(student.registrationNo)}
-                  </div>
-                </div>
-              )}
-              {student?.dateOfBirth && (
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider font-semibold text-slate-500">
-                    {tx('Date of Birth', 'জন্মতারিখ')}
-                  </div>
-                  <div className="font-mono-num font-semibold text-slate-900">
-                    {num(student.dateOfBirth)}
-                  </div>
-                </div>
-              )}
+                )}
             </div>
 
             {options.showPhoto && (
@@ -688,14 +777,17 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 } flex items-center justify-center`}
               >
                 <div
-                  className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
+                  className={`w-[82px] h-[100px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
                     bw ? 'border-black/70' : 'border-[#0f4c5c]/35'
                   }`}
                 >
-                  {student?.photoUrl ? (
+                  {student?.photoUrl && !photoFailed ? (
                     <img
                       src={student.photoUrl}
                       alt={row.name}
+                      loading="eager"
+                      decoding="sync"
+                      onError={() => setPhotoFailed(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (

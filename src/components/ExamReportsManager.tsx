@@ -84,6 +84,7 @@ const DEFAULT_TRANSCRIPT_OPTS: Omit<TranscriptDisplayOptions, 'customRemark'> = 
   bwMode: false,
   bnDigits: false,
   showPrevComparison: true,
+  showExtraStudentInfo: true,
 };
 
 function loadSavedTranscriptOpts(): Omit<TranscriptDisplayOptions, 'customRemark'> {
@@ -178,6 +179,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     null
   );
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [resultLoadError, setResultLoadError] = useState(false);
+  const [resultReloadNonce, setResultReloadNonce] = useState(0);
   const [transcriptOpts, setTranscriptOpts] = useState<Omit<TranscriptDisplayOptions, 'customRemark'>>(
     () => loadSavedTranscriptOpts()
   );
@@ -553,38 +556,56 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   useEffect(() => {
     if (!selectedExam) {
       setResultDoc(null);
+      setResultLoadError(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setResultLoadError(false);
     setFeedback(null);
 
     const resultId = makeResultId(selectedExam.id, className, shift, section);
-    getExamResult(institute.id, resultId)
-      .then((res) => {
-        if (!cancelled) {
-          setResultDoc(res);
+
+    const fetchWithRetry = async () => {
+      const delays = [0, 450, 950];
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < delays.length; attempt += 1) {
+        if (delays[attempt] > 0) {
+          await new Promise((r) => window.setTimeout(r, delays[attempt]));
         }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setFeedback({
-            type: 'error',
-            text:
-              err instanceof Error
-                ? err.message
-                : tx('Unable to load processed result.', 'প্রসেস করা ফলাফল লোড করা যায়নি।'),
-          });
+        if (cancelled) return;
+        try {
+          const res = await getExamResult(institute.id, resultId);
+          if (!cancelled) {
+            setResultDoc(res);
+            setResultLoadError(false);
+          }
+          return;
+        } catch (err) {
+          lastErr = err;
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      }
+      if (!cancelled) {
+        setResultLoadError(true);
+        setFeedback({
+          type: 'error',
+          text:
+            lastErr instanceof Error
+              ? lastErr.message
+              : tx('Unable to load processed result.', 'প্রসেস করা ফলাফল লোড করা যায়নি।'),
+        });
+      }
+    };
+
+    void fetchWithRetry().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [institute.id, selectedExam, className, shift, section, tx]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institute.id, selectedExam, className, shift, section, resultReloadNonce]);
 
   const getStudentRecord = (row: ExamStudentTabulationRow) =>
     studentLookup.byId.get(row.studentId) ||
@@ -841,6 +862,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               ['showInWords', tx('In Words', 'কথায় নম্বর')],
               ['combinePapers', tx('Combine Papers', '১ম+২য় পত্র')],
               ['showPrevComparison', tx('Prev Term', 'পূর্ববর্তী তুলনা')],
+              ['showExtraStudentInfo', tx('Extra Info', 'অতিরিক্ত তথ্য')],
               ['bwMode', tx('B&W Print', 'সাদাকালো')],
               ['bnDigits', tx('বাংলা সংখ্যা', 'বাংলা সংখ্যা')],
             ] as const
@@ -1089,14 +1111,29 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       <div className={selectedStudentRow || bulkPrintMode ? 'print:hidden space-y-5' : 'space-y-5'}>
         {feedback && (
           <div
-            className={`ip-anim-toast print:hidden px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+            className={`ip-anim-toast print:hidden px-4 py-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
               feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{feedback.text}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              {feedback.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>{feedback.text}</span>
+            </div>
+            {feedback.type === 'error' && resultLoadError && (
+              <button
+                type="button"
+                onClick={() => setResultReloadNonce((n) => n + 1)}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+              >
+                {tx('Retry', 'আবার চেষ্টা করুন')}
+              </button>
+            )}
           </div>
         )}
 
