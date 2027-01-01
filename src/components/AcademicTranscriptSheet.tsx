@@ -13,6 +13,8 @@ import {
   buildCombinedDisplayRows,
   buildTranscriptSerial,
   buildVerifyUrl,
+  computeCombinedOverallSummary,
+  computeHighestCombinedByGroup,
   computeTranscriptVerificationCode,
   localizeDigits,
   numberToWordsEn,
@@ -294,6 +296,28 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
   const hasAnyCombined = displayRows.some((d) => Boolean(d.combined));
 
+  const highestCombinedByGroup = useMemo(
+    () => (hasAnyCombined ? computeHighestCombinedByGroup(resultDoc) : {}),
+    [hasAnyCombined, resultDoc]
+  );
+
+  const combinedSummary = useMemo(
+    () =>
+      hasAnyCombined
+        ? computeCombinedOverallSummary(displayRows, rawRules, resultDoc.gradingScale)
+        : null,
+    [hasAnyCombined, displayRows, rawRules, resultDoc.gradingScale]
+  );
+
+  const effectivePassed = combinedSummary ? combinedSummary.passed : row.passed;
+  const effectiveGpa = combinedSummary ? combinedSummary.gpa : row.gpa;
+  const effectiveLetterGrade = combinedSummary ? combinedSummary.letterGrade : row.letterGrade;
+  const effectiveGpaWithoutOptional = combinedSummary
+    ? combinedSummary.gpaWithoutOptional
+    : analytics.gpaWithoutOptional;
+  const effectiveFailedNames = combinedSummary ? combinedSummary.failedNames : analytics.failedNames;
+  const effectiveAbsentNames = combinedSummary ? combinedSummary.absentNames : analytics.absentNames;
+
   const serialNo = useMemo(
     () =>
       buildTranscriptSerial(
@@ -325,9 +349,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         examTitle: resultDoc.examTitle,
         totalObtained: row.totalObtained,
         totalFull: row.totalFull,
-        gpa: row.gpa,
-        grade: row.letterGrade,
-        passed: row.passed,
+        gpa: effectiveGpa,
+        grade: effectiveLetterGrade,
+        passed: effectivePassed,
         verifyCode: verificationCode,
         compact: true,
       });
@@ -344,12 +368,15 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     row,
     resultDoc.className,
     resultDoc.examTitle,
+    effectiveGpa,
+    effectiveLetterGrade,
+    effectivePassed,
     verificationCode,
   ]);
 
   const promotionLabel = useMemo(() => {
     if (!options.showPromotion) return null;
-    if (!row.passed) {
+    if (!effectivePassed) {
       return isBn ? 'উত্তীর্ণ নয় (অনুত্তীর্ণ)' : 'Not Promoted';
     }
     if (classOrder && classOrder.length > 0) {
@@ -362,11 +389,16 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       }
     }
     return isBn ? 'পরবর্তী শ্রেণিতে উত্তীর্ণ' : 'Promoted';
-  }, [options.showPromotion, row.passed, classOrder, resultDoc.className, isBn]);
+  }, [options.showPromotion, effectivePassed, classOrder, resultDoc.className, isBn]);
 
   const remarkText =
     options.customRemark.trim() ||
-    buildAutoRemark(row, analytics.failedNames, analytics.absentNames, isBn);
+    buildAutoRemark(
+      { ...row, passed: effectivePassed, gpa: effectiveGpa, letterGrade: effectiveLetterGrade },
+      effectiveFailedNames,
+      effectiveAbsentNames,
+      isBn
+    );
 
   const issueDate = formatDateReadable(new Date());
   const fatherName = student?.fatherName?.trim() || '';
@@ -390,9 +422,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   const prevDelta = useMemo(() => {
     if (!options.showPrevComparison || !previousTerm) return null;
     const totalDiff = Number((row.totalObtained - previousTerm.row.totalObtained).toFixed(2));
-    const gpaDiff = Number((row.gpa - previousTerm.row.gpa).toFixed(2));
+    const gpaDiff = Number((effectiveGpa - previousTerm.row.gpa).toFixed(2));
     return { examTitle: previousTerm.examTitle, prev: previousTerm.row, totalDiff, gpaDiff };
-  }, [options.showPrevComparison, previousTerm, row]);
+  }, [options.showPrevComparison, previousTerm, row, effectiveGpa]);
 
   // 5-template cohesive color tokens (bwMode turns any template crisp grayscale; 'minimal' is built ink-saver by default)
   const theme = (() => {
@@ -877,80 +909,130 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             <table className="w-full border-collapse text-[10.5px]">
               <thead>
                 <tr className={`font-bold ${theadClass}`}>
-                  <th className={`py-1.5 px-2 text-left w-[48px] ${theadCellBorder}`}>
+                  <th
+                    rowSpan={2}
+                    className={`py-1 px-2 text-left w-[48px] align-middle ${theadCellBorder}`}
+                  >
                     {tx('Code', 'কোড')}
                   </th>
-                  <th className={`py-1.5 px-2 text-left ${theadCellBorder}`}>
+                  <th
+                    rowSpan={2}
+                    className={`py-1 px-2 text-left align-middle ${theadCellBorder}`}
+                  >
                     {tx('Subject Name', 'বিষয়ের নাম')}
                   </th>
-                  <th className={`py-1.5 px-1.5 text-center w-[40px] ${theadCellBorder}`}>
+                  <th
+                    rowSpan={2}
+                    className={`py-1 px-1.5 text-center w-[42px] align-middle ${theadCellBorder}`}
+                  >
                     {tx('Full', 'পূর্ণ')}
                   </th>
-                  <th className={`py-1.5 px-1.5 text-center w-[44px] ${theadCellBorder}`}>
-                    {tx('WR', 'লিখিত')}
+                  <th
+                    colSpan={showCtColumn ? 4 : 3}
+                    className={`py-[3px] px-1.5 text-center text-[9.5px] tracking-wide border-b ${
+                      bw ? 'border-black/40' : 'border-white/25'
+                    } ${theadCellBorder}`}
+                  >
+                    {tx('Obtained Marks', 'প্রাপ্ত নম্বর')}
                   </th>
-                  <th className={`py-1.5 px-1.5 text-center w-[42px] ${theadCellBorder}`}>
-                    {tx('MCQ', 'নৈর্ব.')}
-                  </th>
-                  <th className={`py-1.5 px-1.5 text-center w-[40px] ${theadCellBorder}`}>
-                    {tx('PR', 'ব্যব.')}
-                  </th>
-                  {showCtColumn && (
-                    <th className={`py-1.5 px-1.5 text-center w-[36px] ${theadCellBorder}`}>
-                      {tx('CT', 'সিটি')}
-                    </th>
-                  )}
-                  <th className={`py-1.5 px-1.5 text-center w-[48px] ${theadCellBorder}`}>
+                  <th
+                    rowSpan={2}
+                    className={`py-1 px-1.5 text-center w-[54px] align-middle ${theadCellBorder}`}
+                  >
                     {tx('Total', 'মোট')}
                   </th>
                   {options.showHighest && (
-                    <th className={`py-1.5 px-1.5 text-center w-[50px] ${theadCellBorder}`}>
+                    <th
+                      rowSpan={2}
+                      className={`py-1 px-1.5 text-center w-[48px] align-middle ${theadCellBorder}`}
+                    >
                       {tx('High', 'সর্বোচ্চ')}
                     </th>
                   )}
-                  <th className={`py-1.5 px-1.5 text-center w-[46px] ${theadCellBorder}`}>
+                  <th
+                    rowSpan={2}
+                    className={`py-1 px-1.5 text-center w-[46px] align-middle ${theadCellBorder}`}
+                  >
                     {tx('Grade', 'গ্রেড')}
                   </th>
-                  <th className={`py-1.5 px-1.5 text-center w-[44px] ${hasAnyCombined ? theadCellBorder : ''}`}>
+                  <th
+                    rowSpan={2}
+                    className="py-1 px-1.5 text-center w-[44px] align-middle"
+                  >
                     {tx('GP', 'জিপি')}
                   </th>
-                  {hasAnyCombined && (
-                    <th className="py-1.5 px-1.5 text-center w-[76px]">
-                      {tx('Combined', 'যৌথ')}
+                </tr>
+                <tr className={`font-semibold text-[9.5px] ${theadClass}`}>
+                  <th className={`py-[2.5px] px-1.5 text-center w-[42px] ${theadCellBorder}`}>
+                    {tx('WR', 'লিখিত')}
+                  </th>
+                  <th className={`py-[2.5px] px-1.5 text-center w-[40px] ${theadCellBorder}`}>
+                    {tx('MCQ', 'নৈর্ব.')}
+                  </th>
+                  <th className={`py-[2.5px] px-1.5 text-center w-[38px] ${theadCellBorder}`}>
+                    {tx('PR', 'ব্যব.')}
+                  </th>
+                  {showCtColumn && (
+                    <th className={`py-[2.5px] px-1.5 text-center w-[36px] ${theadCellBorder}`}>
+                      {tx('CT', 'সিটি')}
                     </th>
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {displayRows.map((item, idx) => {
-                  const { col, sub, combined, paperIndex } = item;
+                  const { col, sub, combined, paperIndex, groupKey } = item;
                   const isOpt = Boolean(
                     sub.fourthSubject || col.subjectType === 'Optional (4th)'
                   );
                   const isFailedOrAbsent = sub.absent || !sub.passed;
+                  const isPairSecond = Boolean(combined && paperIndex === 1);
+                  const isCombinedFail = Boolean(combined && (combined.absentAll || !combined.passed));
                   const showPr =
                     analytics.hasPracticalBySub[col.subjectId] || (sub.practical || 0) > 0;
                   const showCt =
                     analytics.hasCtBySub[col.subjectId] || sub.ctMark !== undefined;
                   const highest = analytics.highestBySub[col.subjectId] ?? 0;
+                  const combHighest = groupKey ? highestCombinedByGroup[groupKey] ?? 0 : 0;
+
+                  const rowBorderClass = isPairSecond
+                    ? bw
+                      ? 'border-t border-dashed border-black/25'
+                      : 'border-t border-dashed border-slate-300/90'
+                    : idx === 0
+                      ? ''
+                      : 'border-t border-slate-200';
+
+                  const rowBgClass = combined
+                    ? isCombinedFail || isFailedOrAbsent
+                      ? bw
+                        ? 'bg-neutral-100'
+                        : 'bg-rose-50/75'
+                      : idx % 2 === 1
+                        ? theme.zebraBg
+                        : 'bg-white'
+                    : isFailedOrAbsent
+                      ? bw
+                        ? 'bg-neutral-100'
+                        : 'bg-rose-50/85'
+                      : idx % 2 === 1
+                        ? theme.zebraBg
+                        : 'bg-white';
+
+                  const mergedCellBg = isCombinedFail
+                    ? bw
+                      ? 'bg-neutral-100 text-black'
+                      : 'bg-rose-50/90 text-rose-700'
+                    : bw
+                      ? 'bg-white text-black'
+                      : 'bg-white text-slate-900';
 
                   return (
-                    <tr
-                      key={col.subjectId}
-                      className={
-                        isFailedOrAbsent
-                          ? bw
-                            ? 'bg-neutral-100'
-                            : 'bg-rose-50/85'
-                          : idx % 2 === 1
-                            ? theme.zebraBg
-                            : 'bg-white'
-                      }
-                    >
-                      <td className="py-[4.5px] print:py-[3px] px-2 font-mono-num text-slate-600 border-r border-slate-200">
+                    <tr key={col.subjectId} className={`${rowBorderClass} ${rowBgClass}`}>
+                      <td className="py-[4px] print:py-[2.5px] px-2 font-mono-num text-slate-600 border-r border-slate-200">
                         {num(col.subjectCode)}
                       </td>
-                      <td className="py-[4.5px] print:py-[3px] px-2 font-semibold text-slate-900 border-r border-slate-200/80">
+                      <td className="py-[4px] print:py-[2.5px] px-2 font-semibold text-slate-900 border-r border-slate-200/80">
                         <span>{col.subjectName}</span>
                         {isOpt && (
                           <span
@@ -969,10 +1051,10 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200/80">
+                      <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200/80">
                         {num(sub.fullMarks || col.fullMarks)}
                       </td>
-                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
+                      <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
                             AB
@@ -981,7 +1063,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           num(sub.written)
                         )}
                       </td>
-                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
+                      <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
                             AB
@@ -990,70 +1072,116 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           num(sub.mcq)
                         )}
                       </td>
-                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
+                      <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
                         {sub.absent ? '—' : showPr ? num(sub.practical) : '—'}
                       </td>
                       {showCtColumn && (
-                        <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
+                        <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
                           {sub.absent ? '—' : showCt ? num(sub.ctMark ?? '—') : '—'}
                         </td>
                       )}
-                      <td
-                        className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-extrabold border-r border-slate-200/80 ${
-                          isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'
-                        }`}
-                      >
-                        {sub.absent ? 'AB' : num(sub.total)}
-                      </td>
-                      {options.showHighest && (
-                        <td className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-semibold border-r border-slate-200/80 ${accentText}`}>
-                          {highest > 0 ? num(highest) : '—'}
-                        </td>
-                      )}
-                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center border-r border-slate-200/80">
-                        <span
-                          className={`inline-block min-w-[24px] text-[10px] font-extrabold px-1 py-[1px] rounded ${
-                            isFailedOrAbsent
-                              ? bw
-                                ? 'border border-black font-black text-black bg-white'
-                                : 'bg-rose-600 text-white'
-                              : bw
-                                ? 'text-black'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                          }`}
-                        >
-                          {sub.absent ? 'AB' : sub.grade}
-                        </span>
-                      </td>
-                      <td
-                        className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-bold ${
-                          hasAnyCombined ? 'border-r border-slate-200/80' : ''
-                        } ${isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'}`}
-                      >
-                        {num(sub.gpa.toFixed(2))}
-                      </td>
 
-                      {hasAnyCombined && combined && paperIndex === 0 && (
-                        <td
-                          rowSpan={2}
-                          className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-l ${
-                            bw ? 'bg-neutral-50 border-black/40 text-black' : 'bg-[#f4fbf9] border-[#0f4c5c]/25'
-                          }`}
-                        >
-                          <div className="font-extrabold text-[10.5px]">
-                            {combined.absentAll ? 'AB' : `${num(combined.total)}/${num(combined.fullMarks)}`}
-                          </div>
-                          <div
-                            className={`text-[9.5px] font-bold ${
-                              combined.passed || bw ? 'text-emerald-800' : 'text-rose-700'
+                      {/* Combined Pair: merge Total, High, Grade, GP directly in main columns */}
+                      {combined ? (
+                        paperIndex === 0 && (
+                          <>
+                            <td
+                              rowSpan={2}
+                              className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num align-middle border-r border-t border-slate-200 ${mergedCellBg}`}
+                            >
+                              {combined.absentAll ? (
+                                <span className={`font-extrabold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
+                                  AB
+                                </span>
+                              ) : (
+                                <div className="leading-tight">
+                                  <div
+                                    className={`font-extrabold text-[11px] ${
+                                      isCombinedFail && !bw ? 'text-rose-700' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {num(combined.total)}
+                                  </div>
+                                  <div className="text-[8px] font-medium text-slate-500 mt-[1px] whitespace-nowrap">
+                                    ({combined.p1Absent ? 'AB' : num(combined.p1Total)}+
+                                    {combined.p2Absent ? 'AB' : num(combined.p2Total)})
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+                            {options.showHighest && (
+                              <td
+                                rowSpan={2}
+                                className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-semibold align-middle border-r border-t border-slate-200 ${
+                                  bw ? 'bg-white text-black' : `bg-white ${accentText}`
+                                }`}
+                              >
+                                {combHighest > 0 ? num(combHighest) : '—'}
+                              </td>
+                            )}
+                            <td
+                              rowSpan={2}
+                              className={`py-[4px] print:py-[2.5px] px-1.5 text-center align-middle border-r border-t border-slate-200 ${mergedCellBg}`}
+                            >
+                              <span
+                                className={`inline-block min-w-[24px] text-[10px] font-extrabold px-1 py-[1px] rounded ${
+                                  isCombinedFail
+                                    ? bw
+                                      ? 'border border-black font-black text-black bg-white'
+                                      : 'bg-rose-600 text-white'
+                                    : bw
+                                      ? 'text-black'
+                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                }`}
+                              >
+                                {combined.grade}
+                              </span>
+                            </td>
+                            <td
+                              rowSpan={2}
+                              className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-bold align-middle border-t border-slate-200 ${mergedCellBg}`}
+                            >
+                              {num(combined.gpa.toFixed(2))}
+                            </td>
+                          </>
+                        )
+                      ) : (
+                        <>
+                          <td
+                            className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-extrabold border-r border-slate-200/80 ${
+                              isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'
                             }`}
                           >
-                            {combined.grade} ({num(combined.gpa.toFixed(2))})
-                          </div>
-                        </td>
-                      )}
-                      {hasAnyCombined && !combined && (
-                        <td className="py-[4.5px] print:py-[3px] px-1.5 text-center text-slate-300">—</td>
+                            {sub.absent ? 'AB' : num(sub.total)}
+                          </td>
+                          {options.showHighest && (
+                            <td className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-semibold border-r border-slate-200/80 ${accentText}`}>
+                              {highest > 0 ? num(highest) : '—'}
+                            </td>
+                          )}
+                          <td className="py-[4px] print:py-[2.5px] px-1.5 text-center border-r border-slate-200/80">
+                            <span
+                              className={`inline-block min-w-[24px] text-[10px] font-extrabold px-1 py-[1px] rounded ${
+                                isFailedOrAbsent
+                                  ? bw
+                                    ? 'border border-black font-black text-black bg-white'
+                                    : 'bg-rose-600 text-white'
+                                  : bw
+                                    ? 'text-black'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              }`}
+                            >
+                              {sub.absent ? 'AB' : sub.grade}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-bold ${
+                              isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'
+                            }`}
+                          >
+                            {num(sub.gpa.toFixed(2))}
+                          </td>
+                        </>
                       )}
                     </tr>
                   );
@@ -1061,48 +1189,49 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               </tbody>
               <tfoot>
                 <tr className={`border-t-2 font-extrabold ${theme.tfootClass}`}>
-                  <td colSpan={2} className="py-[4.5px] print:py-[3px] px-2 text-left border-r border-slate-200">
+                  <td colSpan={2} className="py-[4px] print:py-[3px] px-2 text-left border-r border-slate-200">
                     {tx('Grand Total & Result', 'সর্বমোট নম্বর ও ফলাফল')}
                     <span className={`ml-1.5 font-mono-num text-[10px] font-bold ${accentText}`}>
                       ({num(analytics.totalPct.toFixed(2))}%)
                     </span>
                   </td>
-                  <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200">
+                  <td className="py-[4px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200">
                     {num(row.totalFull)}
                   </td>
                   <td
                     colSpan={showCtColumn ? 4 : 3}
-                    className="py-[4.5px] print:py-[3px] px-1.5 text-center text-[9.5px] font-semibold text-slate-600 border-r border-slate-200"
+                    className="py-[4px] print:py-[3px] px-1.5 text-center text-[9.5px] font-semibold text-slate-600 border-r border-slate-200"
                   >
                     {analytics.hasOptional
                       ? tx('Incl. optional subject', 'ঐচ্ছিক বিষয়সহ')
-                      : `${num(rawSubjectRows.length)} ${tx('Subjects', 'টি বিষয়')}`}
+                      : `${num(
+                          hasAnyCombined
+                            ? displayRows.filter((d) => !d.combined || d.paperIndex === 0).length
+                            : rawSubjectRows.length
+                        )} ${tx('Subjects', 'টি বিষয়')}`}
                   </td>
-                  <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-[11.5px] border-r border-slate-200">
+                  <td className="py-[4px] print:py-[3px] px-1.5 text-center font-mono-num text-[11.5px] border-r border-slate-200">
                     {num(row.totalObtained)}
                   </td>
                   {options.showHighest && (
-                    <td className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-[10px] border-r border-slate-200 ${accentText}`}>
+                    <td className={`py-[4px] print:py-[3px] px-1.5 text-center font-mono-num text-[10px] border-r border-slate-200 ${accentText}`}>
                       {num(resultDoc.summary.highestTotal)}
                     </td>
                   )}
                   <td
-                    className={`py-[4.5px] print:py-[3px] px-1.5 text-center border-r border-slate-200 ${
-                      bw ? 'text-black' : row.passed ? 'text-emerald-800' : 'text-rose-700'
+                    className={`py-[4px] print:py-[3px] px-1.5 text-center border-r border-slate-200 ${
+                      bw ? 'text-black' : effectivePassed ? 'text-emerald-800' : 'text-rose-700'
                     }`}
                   >
-                    {row.letterGrade}
+                    {effectiveLetterGrade}
                   </td>
                   <td
-                    className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num ${
-                      hasAnyCombined ? 'border-r border-slate-200' : ''
-                    } ${bw ? 'text-black' : row.passed ? 'text-[#0f4c5c]' : 'text-rose-700'}`}
+                    className={`py-[4px] print:py-[3px] px-1.5 text-center font-mono-num ${
+                      bw ? 'text-black' : effectivePassed ? accentText : 'text-rose-700'
+                    }`}
                   >
-                    {num(row.gpa.toFixed(2))}
+                    {num(effectiveGpa.toFixed(2))}
                   </td>
-                  {hasAnyCombined && (
-                    <td className="py-[4.5px] print:py-[3px] px-1.5 text-center text-[9.5px] text-slate-500">—</td>
-                  )}
                 </tr>
               </tfoot>
             </table>
@@ -1123,32 +1252,32 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
           )}
 
           {/* Failed / Absent Subjects Callout */}
-          {(analytics.failedNames.length > 0 || analytics.absentNames.length > 0) && (
+          {(effectiveFailedNames.length > 0 || effectiveAbsentNames.length > 0) && (
             <div
               className={`rounded-[7px] border px-2.5 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[10.5px] ${
                 bw ? 'border-black bg-white text-black' : 'border-rose-200 bg-rose-50/80 text-rose-800'
               }`}
             >
-              {analytics.failedNames.length > 0 && (
+              {effectiveFailedNames.length > 0 && (
                 <div className="flex items-center gap-1 font-semibold">
                   <XCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {tx(
-                      `Failed in ${analytics.failedNames.length} subject(s):`,
-                      `অকৃতকার্য বিষয় (${num(analytics.failedNames.length)}টি):`
+                      `Failed in ${effectiveFailedNames.length} subject(s):`,
+                      `অকৃতকার্য বিষয় (${num(effectiveFailedNames.length)}টি):`
                     )}{' '}
-                    <strong>{analytics.failedNames.join(', ')}</strong>
+                    <strong>{effectiveFailedNames.join(', ')}</strong>
                   </span>
                 </div>
               )}
-              {analytics.absentNames.length > 0 && (
+              {effectiveAbsentNames.length > 0 && (
                 <div className="flex items-center gap-1 font-semibold">
                   <span>
                     {tx(
-                      `Absent in ${analytics.absentNames.length} subject(s):`,
-                      `অনুপস্থিত বিষয় (${num(analytics.absentNames.length)}টি):`
+                      `Absent in ${effectiveAbsentNames.length} subject(s):`,
+                      `অনুপস্থিত বিষয় (${num(effectiveAbsentNames.length)}টি):`
                     )}{' '}
-                    <strong>{analytics.absentNames.join(', ')}</strong>
+                    <strong>{effectiveAbsentNames.join(', ')}</strong>
                   </span>
                 </div>
               )}
@@ -1184,14 +1313,14 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </div>
                 <div
                   className={`text-[15px] font-extrabold font-mono-num mt-0.5 leading-tight ${
-                    bw ? 'text-black' : row.passed ? accentText : 'text-rose-700'
+                    bw ? 'text-black' : effectivePassed ? accentText : 'text-rose-700'
                   }`}
                 >
-                  {num(row.gpa.toFixed(2))}
+                  {num(effectiveGpa.toFixed(2))}
                 </div>
-                {analytics.gpaWithoutOptional !== null && (
+                {effectiveGpaWithoutOptional !== null && (
                   <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
-                    W/O 4th: {num(analytics.gpaWithoutOptional.toFixed(2))}
+                    W/O 4th: {num(effectiveGpaWithoutOptional.toFixed(2))}
                   </div>
                 )}
               </div>
@@ -1202,10 +1331,10 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </div>
                 <div
                   className={`text-[16px] font-extrabold mt-0.5 leading-tight ${
-                    bw ? 'text-black' : row.passed ? 'text-emerald-700' : 'text-rose-700'
+                    bw ? 'text-black' : effectivePassed ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {row.letterGrade}
+                  {effectiveLetterGrade}
                 </div>
               </div>
 
@@ -1225,7 +1354,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 className={`${desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'} p-2 rounded-[7px] border text-center flex flex-col justify-center ${
                   bw
                     ? 'border-black bg-white'
-                    : row.passed
+                    : effectivePassed
                       ? 'border-emerald-300 bg-emerald-50/85'
                       : 'border-rose-300 bg-rose-50/85'
                 }`}
@@ -1235,15 +1364,15 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </div>
                 <div
                   className={`text-[12px] font-extrabold mt-0.5 inline-flex items-center justify-center gap-1 ${
-                    bw ? 'text-black' : row.passed ? 'text-emerald-800' : 'text-rose-700'
+                    bw ? 'text-black' : effectivePassed ? 'text-emerald-800' : 'text-rose-700'
                   }`}
                 >
-                  {row.passed ? (
+                  {effectivePassed ? (
                     <CheckCircle2 className="w-3 h-3 shrink-0" />
                   ) : (
                     <XCircle className="w-3 h-3 shrink-0" />
                   )}
-                  <span>{row.passed ? tx('PASSED', 'উত্তীর্ণ') : tx('FAILED', 'অনুত্তীর্ণ')}</span>
+                  <span>{effectivePassed ? tx('PASSED', 'উত্তীর্ণ') : tx('FAILED', 'অনুত্তীর্ণ')}</span>
                 </div>
                 {options.showPromotion && promotionLabel && (
                   <div className="text-[8px] font-bold text-slate-700 leading-tight mt-0.5">

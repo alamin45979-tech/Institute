@@ -84,7 +84,7 @@ const DEFAULT_TRANSCRIPT_OPTS: Omit<TranscriptDisplayOptions, 'customRemark'> = 
   showPromotion: true,
   showQr: true,
   showInWords: true,
-  combinePapers: false,
+  combinePapers: true,
   bwMode: false,
   bnDigits: false,
   showPrevComparison: true,

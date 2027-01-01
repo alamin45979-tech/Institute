@@ -168,15 +168,23 @@ export interface SubjectDisplayRow {
   combined?: {
     total: number;
     fullMarks: number;
+    p1Total: number;
+    p2Total: number;
+    p1Absent: boolean;
+    p2Absent: boolean;
+    p1Passed: boolean;
+    p2Passed: boolean;
     grade: string;
     gpa: number;
     passed: boolean;
     absentAll: boolean;
+    isOptional: boolean;
+    failedReason?: 'absent' | 'paper_fail' | 'total_fail';
   };
 }
 
-const PAPER_1_RE = /\b(1st|first|i)\s*(paper|part)?$/i;
-const PAPER_2_RE = /\b(2nd|second|ii)\s*(paper|part)?$/i;
+const PAPER_1_RE = /\s+(1st|first|i|১ম|প্রথম)(?:\s+(paper|part|পত্র))?$/i;
+const PAPER_2_RE = /\s+(2nd|second|ii|২য়|২য়|দ্বিতীয়|দ্বিতীয়)(?:\s+(paper|part|পত্র))?$/i;
 
 function stripPaperSuffix(name: string): { base: string; paper: 1 | 2 | null } {
   const trimmed = name.trim();
@@ -189,6 +197,12 @@ function stripPaperSuffix(name: string): { base: string; paper: 1 | 2 | null } {
   return { base: trimmed, paper: null };
 }
 
+function getMinPassPct(rules: GradeRuleItem[]): number {
+  const passing = rules.filter((r) => r.point > 0 && r.grade !== 'F');
+  if (passing.length === 0) return 33;
+  return Math.min(...passing.map((r) => r.minPct));
+}
+
 function gradeFromRules(pct: number, rules: GradeRuleItem[]): { grade: string; gpa: number; passed: boolean } {
   const sorted = [...rules].sort((a, b) => b.minPct - a.minPct);
   for (const r of sorted) {
@@ -197,6 +211,18 @@ function gradeFromRules(pct: number, rules: GradeRuleItem[]): { grade: string; g
     }
   }
   return { grade: 'F', gpa: 0, passed: false };
+}
+
+function letterGradeFromGpa(gpa: number, rules: GradeRuleItem[], passed: boolean): string {
+  if (!passed || gpa <= 0) return 'F';
+  const sorted = [...rules].sort((a, b) => b.point - a.point);
+  for (const r of sorted) {
+    if (r.point > 0 && gpa >= r.point - 1e-6) {
+      return r.grade;
+    }
+  }
+  const lowestPass = sorted.filter((r) => r.point > 0).pop();
+  return lowestPass ? lowestPass.grade : 'D';
 }
 
 export function buildCombinedDisplayRows(
@@ -208,6 +234,7 @@ export function buildCombinedDisplayRows(
     return subjectRows.map((x) => ({ col: x.col, sub: x.sub }));
   }
 
+  const passMinPct = getMinPassPct(gradeRules);
   const out: SubjectDisplayRow[] = [];
   const used = new Set<number>();
 
@@ -240,20 +267,70 @@ export function buildCombinedDisplayRows(
     }
 
     const p2 = subjectRows[partnerIdx];
-    const fullTotal =
-      (item.sub.fullMarks || item.col.fullMarks) + (p2.sub.fullMarks || p2.col.fullMarks);
-    const combTotal =
-      (item.sub.absent ? 0 : item.sub.total) + (p2.sub.absent ? 0 : p2.sub.total);
+    const p1Full = item.sub.fullMarks || item.col.fullMarks;
+    const p2Full = p2.sub.fullMarks || p2.col.fullMarks;
+    const fullTotal = p1Full + p2Full;
+    const p1Total = item.sub.absent ? 0 : item.sub.total;
+    const p2Total = p2.sub.absent ? 0 : p2.sub.total;
+    const combTotal = p1Total + p2Total;
     const absentAll = item.sub.absent && p2.sub.absent;
+    const anyPaperAbsent = item.sub.absent || p2.sub.absent;
+    const p1Passed = !item.sub.absent && item.sub.passed;
+    const p2Passed = !p2.sub.absent && p2.sub.passed;
     const pct = fullTotal > 0 ? (combTotal / fullTotal) * 100 : 0;
-    const g = absentAll ? { grade: 'AB', gpa: 0, passed: false } : gradeFromRules(pct, gradeRules);
+
+    // Strict combined pass rule:
+    // Both papers must pass individually (no absent paper) AND combined total must meet pass threshold (e.g. 66/200).
+    let grade = 'F';
+    let gpa = 0;
+    let passed = false;
+    let failedReason: 'absent' | 'paper_fail' | 'total_fail' | undefined;
+
+    if (absentAll) {
+      grade = 'AB';
+      gpa = 0;
+      passed = false;
+      failedReason = 'absent';
+    } else if (!p1Passed || !p2Passed || anyPaperAbsent) {
+      grade = 'F';
+      gpa = 0;
+      passed = false;
+      failedReason = 'paper_fail';
+    } else if (pct < passMinPct) {
+      grade = 'F';
+      gpa = 0;
+      passed = false;
+      failedReason = 'total_fail';
+    } else {
+      const res = gradeFromRules(pct, gradeRules);
+      grade = res.grade;
+      gpa = res.gpa;
+      passed = res.passed;
+      if (!passed) failedReason = 'total_fail';
+    }
+
+    const isOptional = Boolean(
+      item.sub.fourthSubject ||
+        item.col.subjectType === 'Optional (4th)' ||
+        p2.sub.fourthSubject ||
+        p2.col.subjectType === 'Optional (4th)'
+    );
+
     const combined = {
       total: combTotal,
       fullMarks: fullTotal,
-      grade: g.grade,
-      gpa: g.gpa,
-      passed: !absentAll && g.passed,
+      p1Total,
+      p2Total,
+      p1Absent: item.sub.absent,
+      p2Absent: p2.sub.absent,
+      p1Passed,
+      p2Passed,
+      grade,
+      gpa,
+      passed,
       absentAll,
+      isOptional,
+      failedReason,
     };
     const groupKey = `comb_${item.col.subjectId}_${p2.col.subjectId}`;
 
@@ -277,6 +354,139 @@ export function buildCombinedDisplayRows(
     used.add(partnerIdx);
   }
   return out;
+}
+
+export function computeHighestCombinedByGroup(
+  resultDoc: ExamResultDoc
+): Record<string, number> {
+  const highestByGroup: Record<string, number> = {};
+  const cols = resultDoc.subjectColumns;
+
+  // Identify paired 1st/2nd column indices matching buildCombinedDisplayRows
+  const used = new Set<number>();
+  const pairs: Array<{ groupKey: string; id1: string; id2: string }> = [];
+  for (let i = 0; i < cols.length; i += 1) {
+    if (used.has(i)) continue;
+    const p1 = stripPaperSuffix(cols[i].subjectName);
+    if (p1.paper !== 1) continue;
+    const baseLower = p1.base.toLowerCase();
+    for (let j = i + 1; j < cols.length; j += 1) {
+      if (used.has(j)) continue;
+      const p2 = stripPaperSuffix(cols[j].subjectName);
+      if (p2.paper === 2 && p2.base.toLowerCase() === baseLower) {
+        pairs.push({
+          groupKey: `comb_${cols[i].subjectId}_${cols[j].subjectId}`,
+          id1: cols[i].subjectId,
+          id2: cols[j].subjectId,
+        });
+        used.add(i);
+        used.add(j);
+        break;
+      }
+    }
+  }
+
+  for (const pair of pairs) {
+    let max = 0;
+    for (const r of resultDoc.rows) {
+      const s1 = r.subjects[pair.id1];
+      const s2 = r.subjects[pair.id2];
+      if (!s1 || !s2) continue;
+      if (s1.absent && s2.absent) continue;
+      const total = (s1.absent ? 0 : s1.total) + (s2.absent ? 0 : s2.total);
+      if (total > max) max = total;
+    }
+    highestByGroup[pair.groupKey] = max;
+  }
+
+  return highestByGroup;
+}
+
+export interface CombinedOverallSummary {
+  hasCombined: boolean;
+  gpa: number;
+  gpaWithoutOptional: number | null;
+  letterGrade: string;
+  passed: boolean;
+  hasOptional: boolean;
+  failedNames: string[];
+  absentNames: string[];
+}
+
+export function computeCombinedOverallSummary(
+  displayRows: SubjectDisplayRow[],
+  gradeRules: GradeRuleItem[],
+  gradingScale: 'gpa5' | 'cgpa4' | string
+): CombinedOverallSummary {
+  const maxScale = gradingScale === 'cgpa4' ? 4.0 : 5.0;
+  let mainGpaSum = 0;
+  let mainCount = 0;
+  let optionalBonus = 0;
+  let hasOptional = false;
+  let mainFailed = false;
+  let hasCombined = false;
+  const failedNames: string[] = [];
+  const absentNames: string[] = [];
+
+  for (const item of displayRows) {
+    if (item.combined) {
+      hasCombined = true;
+      if (item.paperIndex !== 0) continue; // Count pair once
+      const c = item.combined;
+      const label = item.groupLabel || item.col.subjectName;
+      if (c.isOptional) {
+        hasOptional = true;
+        if (c.passed && c.gpa > 2) optionalBonus += c.gpa - 2;
+      } else {
+        mainCount += 1;
+        mainGpaSum += c.gpa;
+        if (!c.passed || c.absentAll) {
+          mainFailed = true;
+          if (c.absentAll) absentNames.push(label);
+          else failedNames.push(label);
+        }
+      }
+      continue;
+    }
+
+    const { col, sub } = item;
+    const isOpt = Boolean(sub.fourthSubject || col.subjectType === 'Optional (4th)');
+    if (isOpt) {
+      hasOptional = true;
+      if (!sub.absent && sub.passed && sub.gpa > 2) {
+        optionalBonus += sub.gpa - 2;
+      }
+    } else {
+      mainCount += 1;
+      mainGpaSum += sub.gpa;
+      if (sub.absent) {
+        mainFailed = true;
+        absentNames.push(col.subjectName);
+      } else if (!sub.passed) {
+        mainFailed = true;
+        failedNames.push(col.subjectName);
+      }
+    }
+  }
+
+  const passed = !mainFailed && mainCount > 0;
+  const rawWithoutOpt = mainCount > 0 ? mainGpaSum / mainCount : 0;
+  const rawWithOpt = mainCount > 0 ? Math.min(maxScale, (mainGpaSum + optionalBonus) / mainCount) : 0;
+  const gpa = passed ? Number(rawWithOpt.toFixed(2)) : 0;
+  const gpaWithoutOptional =
+    hasOptional && mainCount > 0 ? (passed ? Number(rawWithoutOpt.toFixed(2)) : 0) : null;
+  const letterGrade = letterGradeFromGpa(gpa, gradeRules, passed);
+
+  return {
+    hasCombined,
+    gpa,
+    gpaWithoutOptional,
+    letterGrade,
+    passed,
+    hasOptional,
+    failedNames,
+    absentNames,
+  };
 }
 
 // -------------------- Institute Digital Signatures & Seal --------------------
