@@ -464,7 +464,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
+      const margin = 5;
       const maxW = pageW - margin * 2;
       const maxH = pageH - margin * 2;
       const imgW = canvas.width;
@@ -546,7 +546,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
+      const margin = 5;
       const maxW = pageW - margin * 2;
       const maxH = pageH - margin * 2;
 
@@ -664,7 +664,6 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const uploadedAssetCount = useMemo(
     () =>
       (assets.teacherSignUrl ? 1 : 0) +
-      (assets.controllerSignUrl ? 1 : 0) +
       (assets.principalSignUrl ? 1 : 0) +
       (assets.officialSealUrl ? 1 : 0),
     [assets]
@@ -933,7 +932,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             [
               ['layout', tx('Layout & Language', 'লেআউট ও ভাষা')],
               ['content', tx('Display Options', 'তথ্য দেখানো')],
-              ['signs', tx(`Signatures & Seal (${uploadedAssetCount}/4)`, `স্বাক্ষর ও সিল (${uploadedAssetCount}/4)`)],
+              ['signs', tx(`Signatures & Seal (${uploadedAssetCount}/3)`, `স্বাক্ষর ও সিল (${uploadedAssetCount}/3)`)],
             ] as const
           ).map(([tabKey, tabLabel]) => (
             <button
@@ -1078,11 +1077,10 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         )}
 
         {activeTab === 'signs' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(
               [
                 ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
-                ['controllerSignUrl', tx('Controller of Exams', 'পরীক্ষা নিয়ন্ত্রক')],
                 ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
                 ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
               ] as const
@@ -1676,12 +1674,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                         setShowPageDesignBar(true);
                       }}
                       className={`inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:underline ${
-                        uploadedAssetCount === 4 ? 'text-emerald-700' : 'text-[#0f4c5c]'
+                        uploadedAssetCount === 3 ? 'text-emerald-700' : 'text-[#0f4c5c]'
                       }`}
                     >
                       <ImagePlus className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {tx('Signatures & Seal:', 'স্বাক্ষর ও সিল:')} {uploadedAssetCount}/4
+                        {tx('Signatures & Seal:', 'স্বাক্ষর ও সিল:')} {uploadedAssetCount}/3
                       </span>
                     </button>
                     <span className="text-slate-300">|</span>
@@ -2896,7 +2894,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
       {/* Printable Individual Academic Transcript / Marksheet Modal */}
       {selectedStudentRow && resultDoc && (
-        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/55 print:static print:bg-white flex items-center justify-center p-2 sm:p-4 print:p-0">
+        <div className="ip-anim-backdrop fixed inset-0 z-50 bg-slate-900/55 print:static print:block print:bg-white flex items-center justify-center p-2 sm:p-4 print:p-0">
           <div className="ip-anim-modal bg-white border border-slate-200 print:border-0 rounded-2xl print:rounded-none max-w-4xl w-full shadow-2xl print:shadow-none max-h-[92dvh] overflow-y-auto print:max-h-none print:overflow-visible my-auto">
             {/* Sticky Modal Header */}
             <div className="print:hidden sticky top-0 z-20 bg-white/95 backdrop-blur-sm px-3.5 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">

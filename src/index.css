@@ -177,7 +177,7 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 8mm;
+    margin: 5mm;
   }
 
   html,
@@ -190,6 +190,13 @@
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  .transcript-print-page {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    max-height: 286mm !important;
+    overflow: hidden !important;
   }
 
   .ip-anim-fade,

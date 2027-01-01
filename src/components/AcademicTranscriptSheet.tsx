@@ -415,16 +415,16 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   return (
     <div
       ref={sheetRef}
-      className={`relative bg-white text-slate-900 overflow-hidden ${bw ? 'grayscale' : ''} ${
+      className={`transcript-print-page relative bg-white text-slate-900 overflow-hidden break-inside-avoid ${bw ? 'grayscale' : ''} ${
         isClassic
-          ? `${desk ? 'p-3.5' : 'p-2 sm:p-3.5'} ${frameOuterBorder}`
+          ? `${desk ? 'p-2.5' : 'p-2 sm:p-2.5 print:p-2'} ${frameOuterBorder}`
           : `${bw ? 'border-2 border-black' : 'border border-slate-200'} ${desk ? 'rounded-none' : 'rounded-xl print:rounded-none'}`
       }`}
     >
       {/* Top Accent Bar for Modern Template */}
       {!isClassic && !bw && (
         <div
-          className="h-2 w-full"
+          className="h-1.5 w-full"
           style={{ background: 'linear-gradient(90deg, #0f4c5c 0%, #0f8f7f 55%, #1e40af 100%)' }}
         />
       )}
@@ -432,10 +432,10 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       <div
         className={`relative ${
           isClassic
-            ? `${frameInnerBorder} ${desk ? 'px-6 pt-5 pb-4' : 'px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4'}`
+            ? `${frameInnerBorder} ${desk ? 'px-5 pt-3.5 pb-2.5' : 'px-3.5 sm:px-5 print:px-4 pt-3 sm:pt-3.5 print:pt-2.5 pb-2.5 print:pb-2'}`
             : desk
-              ? 'px-6 pt-5 pb-4'
-              : 'px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4'
+              ? 'px-5 pt-3.5 pb-2.5'
+              : 'px-3.5 sm:px-5 print:px-4 pt-3 sm:pt-3.5 print:pt-2.5 pb-2.5 print:pb-2'
         }`}
       >
         {/* Classic Corner Flourishes (inset cleanly so they never overlap content) */}
@@ -452,31 +452,31 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         {options.showWatermark && !bw && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden opacity-[0.05] select-none"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden opacity-[0.045] select-none"
           >
             {institute.logoDataUrl ? (
               <img
                 src={institute.logoDataUrl}
                 alt=""
-                className="w-[280px] h-[280px] object-contain grayscale"
+                className="w-[260px] h-[260px] object-contain grayscale"
               />
             ) : (
-              <div className="w-[260px] h-[260px] rounded-full border-[6px] border-[#0f4c5c] flex items-center justify-center text-[64px] font-black text-[#0f4c5c] tracking-widest">
+              <div className="w-[240px] h-[240px] rounded-full border-[6px] border-[#0f4c5c] flex items-center justify-center text-[56px] font-black text-[#0f4c5c] tracking-widest">
                 {institute.logoInitials || institute.code?.slice(0, 3) || 'EDU'}
               </div>
             )}
           </div>
         )}
 
-        <div className="relative z-10 space-y-3">
+        <div className="relative z-10 space-y-2.5 print:space-y-1.5">
           {/* Header Section */}
-          <div className={`pb-3 ${bw ? 'border-b-2 border-black' : 'border-b-2 border-[#0f4c5c]/25'}`}>
+          <div className={`pb-2 print:pb-1.5 ${bw ? 'border-b-2 border-black' : 'border-b-2 border-[#0f4c5c]/25'}`}>
             <div
               className={`flex ${
                 desk
                   ? 'flex-row items-center'
                   : 'flex-col sm:flex-row print:flex-row items-center print:items-center'
-              } justify-between gap-3.5`}
+              } justify-between gap-3`}
             >
               {/* Left: Institute Logo */}
               <div className="shrink-0 flex items-center justify-center">
@@ -484,13 +484,13 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   <img
                     src={institute.logoDataUrl}
                     alt={institute.name}
-                    className={`${desk ? 'w-[74px] h-[74px]' : 'w-[64px] h-[64px] sm:w-[74px] sm:h-[74px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${
+                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] print:w-[62px] print:h-[62px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${
                       bw ? 'border-black' : 'border-[#0f4c5c]/25'
                     }`}
                   />
                 ) : (
                   <div
-                    className={`${desk ? 'w-[74px] h-[74px]' : 'w-[64px] h-[64px] sm:w-[74px] sm:h-[74px]'} rounded-full flex items-center justify-center font-extrabold text-xl tracking-wider border-[3px] shadow-xs ${
+                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] print:w-[62px] print:h-[62px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-[3px] shadow-xs ${
                       bw
                         ? 'bg-white text-black border-black'
                         : 'bg-[#0f4c5c] text-white border-[#b48a3e]'
@@ -504,21 +504,21 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               {/* Center: Institute Title & Transcript Banner */}
               <div className="flex-1 text-center min-w-0 px-1">
                 <h2
-                  className={`${desk ? 'text-[21px]' : 'text-lg sm:text-[21px]'} font-extrabold leading-tight tracking-tight ${
+                  className={`${desk ? 'text-[19px]' : 'text-base sm:text-[19px] print:text-[18px]'} font-extrabold leading-tight tracking-tight ${
                     bw ? 'text-black' : 'text-[#0f2f38]'
                   } ${isClassic ? 'font-serif' : ''}`}
                 >
                   {instituteHeading}
                 </h2>
-                <p className="text-[10.5px] text-slate-600 mt-1 leading-snug">
+                <p className="text-[10px] text-slate-600 mt-0.5 leading-snug">
                   {institute.address}
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10px] font-semibold text-slate-700 mt-0.5">
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[9.5px] font-semibold text-slate-700 mt-0.5">
                   {institute.code && <span>EIIN / Code: {num(institute.code)}</span>}
                   {institute.phone && <span>Phone: {num(institute.phone)}</span>}
                 </div>
 
-                <div className="mt-2 flex items-center justify-center gap-2">
+                <div className="mt-1.5 flex items-center justify-center gap-2">
                   <span
                     aria-hidden="true"
                     className={`hidden ${desk ? 'inline-block' : 'sm:inline-block print:inline-block'} h-[1px] flex-1 max-w-[44px] ${
@@ -597,118 +597,120 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           </div>
 
-          {/* Student Identity Card + Passport Photo (3 clean rows, inline Label : Value) */}
+          {/* Student Identity Card + Passport Photo (Clean Board-Style Aligned 2-Panel Table) */}
           <div
             className={`flex ${
               desk ? 'flex-row' : 'flex-col-reverse sm:flex-row print:flex-row'
             } items-stretch gap-2.5`}
           >
             <div
-              className={`flex-1 rounded-[7px] border px-3 py-1 text-[10.5px] divide-y ${
-                bw ? 'divide-black/25' : 'divide-slate-200/80'
-              } ${softBoxClass}`}
+              className={`flex-1 rounded-[7px] border overflow-hidden ${softBoxClass}`}
             >
-              {/* Row 1: Student Name | Roll No. | Student ID */}
               <div
-                className={`py-1.5 grid ${
-                  desk ? 'grid-cols-12' : 'grid-cols-2 sm:grid-cols-12 print:grid-cols-12'
-                } gap-x-3 gap-y-1 items-baseline`}
-              >
-                <div className={desk ? 'col-span-6' : 'col-span-2 sm:col-span-6 print:col-span-6'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Student Name:', 'শিক্ষার্থীর নাম:')}
-                  </span>
-                  <span className="font-extrabold text-[11.5px] text-slate-900">
-                    {isBn && student?.nameBn ? student.nameBn : row.name}
-                  </span>
-                </div>
-                <div className={desk ? 'col-span-2' : 'col-span-1 sm:col-span-2 print:col-span-2'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Roll:', 'রোল:')}
-                  </span>
-                  <span className={`font-mono-num font-extrabold text-[11.5px] ${accentText}`}>
-                    {num(row.roll)}
-                  </span>
-                </div>
-                <div className={desk ? 'col-span-4 text-right' : 'col-span-1 sm:col-span-4 print:col-span-4 sm:text-right print:text-right'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Student ID:', 'আইডি:')}
-                  </span>
-                  <span className="font-mono-num font-extrabold text-[11px] text-slate-900">
-                    {num(row.studentCode)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Row 2: Father's Name | Mother's Name */}
-              <div
-                className={`py-1.5 grid ${
+                className={`grid ${
                   desk ? 'grid-cols-12' : 'grid-cols-1 sm:grid-cols-12 print:grid-cols-12'
-                } gap-x-3 gap-y-1 items-baseline`}
+                } h-full`}
               >
-                <div className={desk ? 'col-span-6' : 'col-span-1 sm:col-span-6 print:col-span-6'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx("Father's Name:", 'পিতার নাম:')}
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {fatherName
-                      ? isBn && student?.fatherNameBn
-                        ? student.fatherNameBn
-                        : fatherName
-                      : '—'}
-                  </span>
+                {/* Left Panel: Student Name, Father, Mother, Class & Group */}
+                <div
+                  className={`${
+                    desk ? 'col-span-7 border-r' : 'col-span-1 sm:col-span-7 print:col-span-7 sm:border-r print:border-r border-b sm:border-b-0 print:border-b-0'
+                  } ${bw ? 'border-black/25' : 'border-slate-200/90'} px-3 py-1.5 flex items-center`}
+                >
+                  <table className="w-full border-collapse text-[10.5px] leading-[1.35]">
+                    <tbody>
+                      <tr>
+                        <td className={`py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top ${isBn ? 'w-[96px]' : 'w-[92px]'}`}>
+                          {tx("Student's Name", 'শিক্ষার্থীর নাম')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-extrabold text-[11.5px] text-slate-900 align-top">
+                          {isBn && student?.nameBn ? student.nameBn : row.name}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx("Father's Name", 'পিতার নাম')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                          {fatherName
+                            ? isBn && student?.fatherNameBn
+                              ? student.fatherNameBn
+                              : fatherName
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx("Mother's Name", 'মাতার নাম')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                          {motherName
+                            ? isBn && student?.motherNameBn
+                              ? student.motherNameBn
+                              : motherName
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Class & Group', 'শ্রেণি ও গ্রুপ')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                          {resultDoc.className} ({resultDoc.section})
+                          <span className="mx-1.5 font-normal text-slate-300">|</span>
+                          <span className="font-semibold text-slate-700">{row.group}</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
-                <div className={desk ? 'col-span-6' : 'col-span-1 sm:col-span-6 print:col-span-6'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx("Mother's Name:", 'মাতার নাম:')}
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {motherName
-                      ? isBn && student?.motherNameBn
-                        ? student.motherNameBn
-                        : motherName
-                      : '—'}
-                  </span>
-                </div>
-              </div>
 
-              {/* Row 3: Class & Section | Group & Shift | Year/Session | Date of Birth */}
-              <div
-                className={`py-1.5 grid ${
-                  desk ? 'grid-cols-12' : 'grid-cols-2 sm:grid-cols-12 print:grid-cols-12'
-                } gap-x-3 gap-y-1 items-baseline text-[10px]`}
-              >
-                <div className={desk ? 'col-span-4' : 'col-span-1 sm:col-span-4 print:col-span-4'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Class:', 'শ্রেণি:')}
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {resultDoc.className} ({resultDoc.section})
-                  </span>
-                </div>
-                <div className={desk ? 'col-span-3' : 'col-span-1 sm:col-span-3 print:col-span-3'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Group:', 'গ্রুপ:')}
-                  </span>
-                  <span className="font-semibold text-slate-900">
-                    {row.group}
-                  </span>
-                </div>
-                <div className={desk ? 'col-span-2' : 'col-span-1 sm:col-span-2 print:col-span-2'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('Year:', 'সাল:')}
-                  </span>
-                  <span className="font-mono-num font-semibold text-slate-900">
-                    {num(student?.session || resultDoc.academicYear)}
-                  </span>
-                </div>
-                <div className={desk ? 'col-span-3 text-right' : 'col-span-1 sm:col-span-3 print:col-span-3 sm:text-right print:text-right'}>
-                  <span className="font-semibold text-slate-600 mr-1">
-                    {tx('DOB:', 'জন্মতারিখ:')}
-                  </span>
-                  <span className="font-mono-num font-semibold text-slate-900">
-                    {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
-                  </span>
+                {/* Right Panel: Roll No., Student ID, Session/Year, Date of Birth */}
+                <div className={`${desk ? 'col-span-5' : 'col-span-1 sm:col-span-5 print:col-span-5'} px-3 py-1.5 flex items-center`}>
+                  <table className="w-full border-collapse text-[10.5px] leading-[1.35]">
+                    <tbody>
+                      <tr>
+                        <td className={`py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top ${isBn ? 'w-[76px]' : 'w-[80px]'}`}>
+                          {tx('Roll No.', 'রোল নং')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className={`py-[2.5px] font-mono-num font-extrabold text-[11.5px] align-top ${accentText}`}>
+                          {num(row.roll)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Student ID', 'শিক্ষার্থী আইডি')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-mono-num font-extrabold text-slate-900 align-top">
+                          {num(row.studentCode)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Year / Session', 'শিক্ষাবর্ষ')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-mono-num font-bold text-slate-900 align-top">
+                          {num(student?.session || resultDoc.academicYear)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Date of Birth', 'জন্মতারিখ')}
+                        </td>
+                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] font-mono-num font-bold text-slate-900 align-top">
+                          {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
@@ -720,7 +722,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 } flex items-center justify-center`}
               >
                 <div
-                  className={`w-[82px] h-[100px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
+                  className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
                     bw ? 'border-black/70' : 'border-[#0f4c5c]/35'
                   }`}
                 >
@@ -833,10 +835,10 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                             : 'bg-white'
                       }
                     >
-                      <td className="py-1.5 px-2 font-mono-num text-slate-600 border-r border-slate-200">
+                      <td className="py-[4.5px] print:py-[3px] px-2 font-mono-num text-slate-600 border-r border-slate-200">
                         {num(col.subjectCode)}
                       </td>
-                      <td className="py-1.5 px-2 font-semibold text-slate-900 border-r border-slate-200/80">
+                      <td className="py-[4.5px] print:py-[3px] px-2 font-semibold text-slate-900 border-r border-slate-200/80">
                         <span>{col.subjectName}</span>
                         {isOpt && (
                           <span
@@ -855,10 +857,10 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-1.5 px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200/80">
+                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200/80">
                         {num(sub.fullMarks || col.fullMarks)}
                       </td>
-                      <td className="py-1.5 px-1.5 text-center font-mono-num border-r border-slate-200/80">
+                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
                             AB
@@ -867,7 +869,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           num(sub.written)
                         )}
                       </td>
-                      <td className="py-1.5 px-1.5 text-center font-mono-num border-r border-slate-200/80">
+                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
                             AB
@@ -876,27 +878,27 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                           num(sub.mcq)
                         )}
                       </td>
-                      <td className="py-1.5 px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
+                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
                         {sub.absent ? '—' : showPr ? num(sub.practical) : '—'}
                       </td>
                       {showCtColumn && (
-                        <td className="py-1.5 px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
+                        <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-slate-600 border-r border-slate-200">
                           {sub.absent ? '—' : showCt ? num(sub.ctMark ?? '—') : '—'}
                         </td>
                       )}
                       <td
-                        className={`py-1.5 px-1.5 text-center font-mono-num font-extrabold border-r border-slate-200/80 ${
+                        className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-extrabold border-r border-slate-200/80 ${
                           isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'
                         }`}
                       >
                         {sub.absent ? 'AB' : num(sub.total)}
                       </td>
                       {options.showHighest && (
-                        <td className={`py-1.5 px-1.5 text-center font-mono-num font-semibold border-r border-slate-200/80 ${accentText}`}>
+                        <td className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-semibold border-r border-slate-200/80 ${accentText}`}>
                           {highest > 0 ? num(highest) : '—'}
                         </td>
                       )}
-                      <td className="py-1.5 px-1.5 text-center border-r border-slate-200/80">
+                      <td className="py-[4.5px] print:py-[3px] px-1.5 text-center border-r border-slate-200/80">
                         <span
                           className={`inline-block min-w-[24px] text-[10px] font-extrabold px-1 py-[1px] rounded ${
                             isFailedOrAbsent
@@ -912,7 +914,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         </span>
                       </td>
                       <td
-                        className={`py-1.5 px-1.5 text-center font-mono-num font-bold ${
+                        className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num font-bold ${
                           hasAnyCombined ? 'border-r border-slate-200/80' : ''
                         } ${isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'}`}
                       >
@@ -922,7 +924,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       {hasAnyCombined && combined && paperIndex === 0 && (
                         <td
                           rowSpan={2}
-                          className={`py-1.5 px-1.5 text-center font-mono-num border-l ${
+                          className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-l ${
                             bw ? 'bg-neutral-50 border-black/40 text-black' : 'bg-[#f4fbf9] border-[#0f4c5c]/25'
                           }`}
                         >
@@ -939,7 +941,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         </td>
                       )}
                       {hasAnyCombined && !combined && (
-                        <td className="py-1.5 px-1.5 text-center text-slate-300">—</td>
+                        <td className="py-[4.5px] print:py-[3px] px-1.5 text-center text-slate-300">—</td>
                       )}
                     </tr>
                   );
@@ -953,47 +955,47 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       : 'bg-[#edf6f8] border-[#0f4c5c]/40 text-[#0f2f38]'
                   }`}
                 >
-                  <td colSpan={2} className="py-1.5 px-2 text-left border-r border-slate-200">
+                  <td colSpan={2} className="py-[4.5px] print:py-[3px] px-2 text-left border-r border-slate-200">
                     {tx('Grand Total & Result', 'সর্বমোট নম্বর ও ফলাফল')}
                     <span className={`ml-1.5 font-mono-num text-[10px] font-bold ${accentText}`}>
                       ({num(analytics.totalPct.toFixed(2))}%)
                     </span>
                   </td>
-                  <td className="py-1.5 px-1.5 text-center font-mono-num border-r border-slate-200">
+                  <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num border-r border-slate-200">
                     {num(row.totalFull)}
                   </td>
                   <td
                     colSpan={showCtColumn ? 4 : 3}
-                    className="py-1.5 px-1.5 text-center text-[9.5px] font-semibold text-slate-600 border-r border-slate-200"
+                    className="py-[4.5px] print:py-[3px] px-1.5 text-center text-[9.5px] font-semibold text-slate-600 border-r border-slate-200"
                   >
                     {analytics.hasOptional
                       ? tx('Incl. optional subject', 'ঐচ্ছিক বিষয়সহ')
                       : `${num(rawSubjectRows.length)} ${tx('Subjects', 'টি বিষয়')}`}
                   </td>
-                  <td className="py-1.5 px-1.5 text-center font-mono-num text-[11.5px] border-r border-slate-200">
+                  <td className="py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-[11.5px] border-r border-slate-200">
                     {num(row.totalObtained)}
                   </td>
                   {options.showHighest && (
-                    <td className={`py-1.5 px-1.5 text-center font-mono-num text-[10px] border-r border-slate-200 ${accentText}`}>
+                    <td className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num text-[10px] border-r border-slate-200 ${accentText}`}>
                       {num(resultDoc.summary.highestTotal)}
                     </td>
                   )}
                   <td
-                    className={`py-1.5 px-1.5 text-center border-r border-slate-200 ${
+                    className={`py-[4.5px] print:py-[3px] px-1.5 text-center border-r border-slate-200 ${
                       bw ? 'text-black' : row.passed ? 'text-emerald-800' : 'text-rose-700'
                     }`}
                   >
                     {row.letterGrade}
                   </td>
                   <td
-                    className={`py-1.5 px-1.5 text-center font-mono-num ${
+                    className={`py-[4.5px] print:py-[3px] px-1.5 text-center font-mono-num ${
                       hasAnyCombined ? 'border-r border-slate-200' : ''
                     } ${bw ? 'text-black' : row.passed ? 'text-[#0f4c5c]' : 'text-rose-700'}`}
                   >
                     {num(row.gpa.toFixed(2))}
                   </td>
                   {hasAnyCombined && (
-                    <td className="py-1.5 px-1.5 text-center text-[9.5px] text-slate-500">—</td>
+                    <td className="py-[4.5px] print:py-[3px] px-1.5 text-center text-[9.5px] text-slate-500">—</td>
                   )}
                 </tr>
               </tfoot>
@@ -1053,7 +1055,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               desk ? 'grid-cols-5' : 'grid-cols-2 sm:grid-cols-5 print:grid-cols-5'
             } gap-1.5`}
           >
-            <div className={`p-2 rounded-[7px] border text-center ${softBoxClass}`}>
+            <div className={`p-1.5 rounded-[7px] border text-center ${softBoxClass}`}>
               <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
                 {tx('Marks Obtained', 'প্রাপ্ত নম্বর')}
               </div>
@@ -1262,177 +1264,140 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
           )}
 
           {/* Teacher's Remark Box */}
-          <div className={`rounded-[7px] border px-2.5 py-1.5 flex items-start gap-1.5 text-[10.5px] ${softBoxClass}`}>
+          <div className={`rounded-[7px] border px-2.5 py-1 flex items-start gap-1.5 text-[10px] ${softBoxClass}`}>
             <span className={`font-bold shrink-0 ${accentText}`}>
               {tx("Class Teacher's Remarks:", 'শ্রেণি শিক্ষকের মন্তব্য:')}
             </span>
             <span className="text-slate-800 italic leading-snug">{remarkText}</span>
           </div>
 
-          {/* Footer: QR + Verification Seal + 3 Signatures */}
-          <div className="pt-2 grid grid-cols-12 gap-3 items-end">
-            <div className={desk ? 'col-span-6' : 'col-span-12 sm:col-span-6 print:col-span-6'}>
-              {(options.showVerification || options.showQr) && (
-                <div
-                  className={`flex items-center gap-2.5 rounded-[7px] border px-2.5 py-2 ${
-                    bw ? 'border-black bg-white' : 'border-[#0f4c5c]/30 bg-[#f4fafb]'
-                  }`}
-                >
-                  {options.showQr && qrSvg && (
-                    <div className="shrink-0 bg-white p-0.5 rounded border border-slate-200">
-                      <svg
-                        viewBox={qrSvg.viewBox}
-                        className="w-[54px] h-[54px] block"
-                        role="img"
-                        aria-label="Scan to verify transcript"
-                        shapeRendering="crispEdges"
-                      >
-                        <rect width="100%" height="100%" fill="#ffffff" />
-                        <path d={qrSvg.path} fill="#000000" />
-                      </svg>
-                    </div>
-                  )}
+          {/* 3 Signatures Row — Exact Order: Guardian -> Class Teacher -> Principal / Head */}
+          <div className="pt-6 print:pt-5 pb-1 grid grid-cols-3 gap-6 sm:gap-10 print:gap-10 text-center text-[9.5px] text-slate-700">
+            {/* 1. Guardian's Signature */}
+            <div className="flex flex-col items-center justify-end">
+              <div className="h-[28px] print:h-[24px]" />
+              <div className="w-full border-t border-slate-600 pt-1">
+                <div className="font-bold text-slate-900 leading-tight">
+                  {tx("Guardian's Signature", 'অভিভাবকের স্বাক্ষর')}
+                </div>
+                <div className="text-[8px] text-slate-500">
+                  {tx('Signature & Date', 'স্বাক্ষর ও তারিখ')}
+                </div>
+              </div>
+            </div>
 
-                  {options.showVerification && (
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {assets?.officialSealUrl ? (
-                        <img
-                          src={assets.officialSealUrl}
-                          alt="Official Seal"
-                          className="w-[44px] h-[44px] object-contain shrink-0 opacity-90"
-                        />
-                      ) : !options.showQr ? (
-                        <svg
-                          viewBox="0 0 80 80"
-                          className={`w-[44px] h-[44px] shrink-0 ${accentText}`}
-                          aria-hidden="true"
-                        >
-                          <circle cx="40" cy="40" r="36" fill="none" stroke="currentColor" strokeWidth="2.5" />
-                          <circle
-                            cx="40"
-                            cy="40"
-                            r="30"
-                            fill="none"
-                            stroke={bw ? '#000000' : '#b48a3e'}
-                            strokeWidth="1.2"
-                            strokeDasharray="3 2"
-                          />
-                          <text x="40" y="34" textAnchor="middle" fontSize="7.5" fontWeight="800" fill="currentColor">
-                            VERIFIED
-                          </text>
-                          <text x="40" y="46" textAnchor="middle" fontSize="8.5" fontWeight="800" fill={bw ? '#000000' : '#b48a3e'}>
-                            {institute.code ? institute.code.slice(0, 7) : 'OFFICIAL'}
-                          </text>
-                          <text x="40" y="56" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="currentColor">
-                            {resultDoc.academicYear}
-                          </text>
-                        </svg>
-                      ) : null}
+            {/* 2. Class Teacher's Signature */}
+            <div className="flex flex-col items-center justify-end">
+              <div className="h-[28px] print:h-[24px] flex items-end justify-center mb-0.5">
+                {assets?.teacherSignUrl && (
+                  <img
+                    src={assets.teacherSignUrl}
+                    alt="Class Teacher Signature"
+                    className="max-h-[26px] max-w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="w-full border-t border-slate-600 pt-1">
+                <div className="font-bold text-slate-900 leading-tight">
+                  {tx('Class Teacher', 'শ্রেণি শিক্ষক')}
+                </div>
+                <div className="text-[8px] text-slate-500">
+                  {tx('Signature & Date', 'স্বাক্ষর ও তারিখ')}
+                </div>
+              </div>
+            </div>
 
-                      <div className="min-w-0 flex-1 text-[8.5px] leading-snug text-slate-600 space-y-[2px]">
-                        <div className={`flex items-center gap-1 font-bold text-[9px] ${accentText}`}>
-                          <ShieldCheck className="w-3 h-3 shrink-0" />
-                          <span className="whitespace-nowrap">
-                            {resultDoc.published
-                              ? tx('Verified Transcript', 'যাচাইকৃত ট্রান্সক্রিপ্ট')
-                              : tx('Draft Preview', 'খসড়া প্রিভিউ')}
-                          </span>
-                        </div>
-                        <div className="font-mono-num whitespace-nowrap text-[8px]">
-                          <strong>SL:</strong> {serialNo}
-                        </div>
-                        <div className="font-mono-num whitespace-nowrap text-[8px]">
-                          <strong>Code:</strong> {verificationCode}
-                        </div>
-                        <div className="text-[8px]">
-                          <strong>Issued:</strong> {num(issueDate)}
-                        </div>
+            {/* 3. Principal / Head Teacher's Signature */}
+            <div className="flex flex-col items-center justify-end">
+              <div className="h-[28px] print:h-[24px] flex items-end justify-center mb-0.5">
+                {assets?.principalSignUrl && (
+                  <img
+                    src={assets.principalSignUrl}
+                    alt="Principal Signature"
+                    className="max-h-[26px] max-w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="w-full border-t border-slate-600 pt-1">
+                <div className="font-bold text-slate-900 leading-tight">
+                  {tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')}
+                </div>
+                <div className="text-[8px] text-slate-500 truncate">
+                  {institute.principalName || tx('Signature & Seal', 'স্বাক্ষর ও সিল')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Slim Compact QR & Verification Strip */}
+          {(options.showVerification || options.showQr) && (
+            <div
+              className={`pt-1.5 border-t flex flex-wrap sm:flex-nowrap print:flex-nowrap items-center justify-between gap-2.5 ${
+                bw ? 'border-black/30' : 'border-slate-200'
+              }`}
+            >
+              <div
+                className={`inline-flex items-center gap-2 rounded-[6px] border px-2 py-1 shrink-0 ${
+                  bw ? 'border-black bg-white' : 'border-[#0f4c5c]/25 bg-[#f4fafb]'
+                }`}
+              >
+                {options.showQr && qrSvg && (
+                  <div className="shrink-0 bg-white p-[2px] rounded border border-slate-200">
+                    <svg
+                      viewBox={qrSvg.viewBox}
+                      className="w-[38px] h-[38px] block"
+                      role="img"
+                      aria-label="Scan to verify transcript"
+                      shapeRendering="crispEdges"
+                    >
+                      <rect width="100%" height="100%" fill="#ffffff" />
+                      <path d={qrSvg.path} fill="#000000" />
+                    </svg>
+                  </div>
+                )}
+
+                {options.showVerification && (
+                  <div className="flex items-center gap-1.5">
+                    {assets?.officialSealUrl ? (
+                      <img
+                        src={assets.officialSealUrl}
+                        alt="Official Seal"
+                        className="w-[34px] h-[34px] object-contain shrink-0 opacity-90"
+                      />
+                    ) : null}
+                    <div className="text-[7.5px] leading-[1.3] text-slate-600">
+                      <div className={`flex items-center gap-1 font-bold text-[8.5px] ${accentText}`}>
+                        <ShieldCheck className="w-3 h-3 shrink-0" />
+                        <span className="whitespace-nowrap">
+                          {resultDoc.published
+                            ? tx('Verified Transcript', 'যাচাইকৃত ট্রান্সক্রিপ্ট')
+                            : tx('Draft Preview', 'খসড়া প্রিভিউ')}
+                        </span>
+                      </div>
+                      <div className="font-mono-num whitespace-nowrap">
+                        <strong>SL:</strong> {serialNo} <span className="text-slate-300 mx-0.5">|</span>{' '}
+                        <strong>Code:</strong> {verificationCode}
+                      </div>
+                      <div className="whitespace-nowrap">
+                        <strong>Issued:</strong> {num(issueDate)}
                       </div>
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* 3 Signatures with optional uploaded PNG signatures */}
-            <div
-              className={`${
-                desk ? 'col-span-6 pt-0' : 'col-span-12 sm:col-span-6 print:col-span-6 pt-2 sm:pt-0'
-              } grid grid-cols-3 gap-2 text-center text-[9px] text-slate-700 pb-0.5`}
-            >
-              <div className="flex flex-col items-center justify-end">
-                <div className="h-[34px] flex items-end justify-center mb-0.5">
-                  {assets?.teacherSignUrl && (
-                    <img
-                      src={assets.teacherSignUrl}
-                      alt="Class Teacher Signature"
-                      className="max-h-[32px] max-w-full object-contain"
-                    />
-                  )}
-                </div>
-                <div className="w-full border-t border-slate-500 pt-1">
-                  <div className="font-bold text-slate-900 leading-tight">
-                    {tx('Class Teacher', 'শ্রেণি শিক্ষক')}
                   </div>
-                  <div className="text-[8px] text-slate-500">
-                    {tx('Signature & Date', 'স্বাক্ষর ও তারিখ')}
-                  </div>
-                </div>
+                )}
               </div>
 
-              <div className="flex flex-col items-center justify-end">
-                <div className="h-[34px] flex items-end justify-center mb-0.5">
-                  {assets?.controllerSignUrl && (
-                    <img
-                      src={assets.controllerSignUrl}
-                      alt="Controller Signature"
-                      className="max-h-[32px] max-w-full object-contain"
-                    />
-                  )}
-                </div>
-                <div className="w-full border-t border-slate-500 pt-1">
-                  <div className="font-bold text-slate-900 leading-tight">
-                    {tx('Controller of Exams', 'পরীক্ষা নিয়ন্ত্রক')}
-                  </div>
-                  <div className="text-[8px] text-slate-500">
-                    {tx('Signature & Seal', 'স্বাক্ষর ও সিল')}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-center justify-end">
-                <div className="h-[34px] flex items-end justify-center mb-0.5">
-                  {assets?.principalSignUrl && (
-                    <img
-                      src={assets.principalSignUrl}
-                      alt="Principal Signature"
-                      className="max-h-[32px] max-w-full object-contain"
-                    />
-                  )}
-                </div>
-                <div className="w-full border-t border-slate-500 pt-1">
-                  <div className="font-bold text-slate-900 leading-tight">
-                    {tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')}
-                  </div>
-                  <div className="text-[8px] text-slate-500 truncate">
-                    {institute.principalName || tx('Signature & Seal', 'স্বাক্ষর ও সিল')}
-                  </div>
-                </div>
+              <div
+                className={`text-[7.5px] leading-snug text-left sm:text-right print:text-right ${
+                  bw ? 'text-neutral-700' : 'text-slate-400'
+                }`}
+              >
+                {tx(
+                  'Computer-generated official academic transcript · Scan the QR code to verify authenticity',
+                  'কম্পিউটার জেনারেটেড অফিসিয়াল একাডেমিক ট্রান্সক্রিপ্ট · সত্যতা যাচাই করতে QR কোডটি স্ক্যান করুন'
+                )}
               </div>
             </div>
-          </div>
-
-          {/* Micro Authenticity Footer */}
-          <div
-            className={`pt-2 border-t text-center text-[7.5px] tracking-wide ${
-              bw ? 'border-black/30 text-neutral-700' : 'border-slate-200 text-slate-400'
-            }`}
-          >
-            {tx(
-              'Computer-generated official academic transcript · Scan the QR code above to verify authenticity',
-              'কম্পিউটার জেনারেটেড অফিসিয়াল একাডেমিক ট্রান্সক্রিপ্ট · সত্যতা যাচাই করতে উপরের QR কোডটি স্ক্যান করুন'
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>
