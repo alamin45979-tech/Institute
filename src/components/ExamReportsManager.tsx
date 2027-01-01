@@ -951,91 +951,163 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         </div>
 
         {activeTab === 'layout' && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500">
-                {tx('Style:', 'ডিজাইন:')}
-              </span>
-              <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'classic' }))}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                    transcriptOpts.template === 'classic'
-                      ? 'bg-[#0f4c5c] text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tx('Board Classic', 'বোর্ড ক্লাসিক')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTranscriptOpts((o) => ({ ...o, template: 'modern' }))}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                    transcriptOpts.template === 'modern'
-                      ? 'bg-[#0f4c5c] text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tx('Modern Clean', 'মডার্ন ক্লিন')}
-                </button>
+          <div className="space-y-3">
+            {/* 5-Template Visual Picker Cards */}
+            <div>
+              <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                {tx('Choose Marksheet Template:', 'মার্কশিট টেমপ্লেট বাছাই করুন:')}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                {(
+                  [
+                    {
+                      id: 'classic',
+                      name: tx('Board Classic', 'বোর্ড ক্লাসিক'),
+                      desc: tx('Teal & Gold Frame', 'টিল ও সোনালি ফ্রেম'),
+                      outer: 'border-[2px] border-double border-[#0f4c5c]',
+                      bar: 'bg-[#0f4c5c]',
+                      accent: 'bg-[#b48a3e]',
+                      tint: 'bg-[#f4f8f9]',
+                    },
+                    {
+                      id: 'modern',
+                      name: tx('Modern Clean', 'মডার্ন ক্লিন'),
+                      desc: tx('Minimal Gradient Bar', 'মিনিমাল গ্রেডিয়েন্ট'),
+                      outer: 'border border-slate-300',
+                      bar: 'bg-gradient-to-r from-[#0f4c5c] via-[#0f8f7f] to-[#1e40af]',
+                      accent: 'bg-slate-800',
+                      tint: 'bg-slate-50',
+                    },
+                    {
+                      id: 'royal',
+                      name: tx('Royal Navy', 'রয়্যাল নেভি ও গোল্ড'),
+                      desc: tx('Navy & Gold Prestige', 'নেভি ও গোল্ডেন বর্ডার'),
+                      outer: 'border-[2px] border-double border-[#14213d]',
+                      bar: 'bg-[#14213d]',
+                      accent: 'bg-[#c59b38]',
+                      tint: 'bg-[#faf6eb]',
+                    },
+                    {
+                      id: 'emerald',
+                      name: tx('Emerald Heritage', 'এমেরাল্ড হেরিটেজ'),
+                      desc: tx('Green & Gold Classic', 'সবুজ ও সোনালি ডিজাইন'),
+                      outer: 'border-[2px] border-double border-[#065f46]',
+                      bar: 'bg-[#065f46]',
+                      accent: 'bg-[#b78f3c]',
+                      tint: 'bg-[#f4fbf7]',
+                    },
+                    {
+                      id: 'minimal',
+                      name: tx('Ink-Saver B&W', 'সাদাকালো মিনিমাল'),
+                      desc: tx('High-Contrast Print', 'কম কালির প্রিন্ট'),
+                      outer: 'border-2 border-neutral-800',
+                      bar: 'bg-neutral-200 border-b border-neutral-800',
+                      accent: 'bg-neutral-700',
+                      tint: 'bg-white',
+                    },
+                  ] as const
+                ).map((t) => {
+                  const selected = transcriptOpts.template === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTranscriptOpts((o) => ({ ...o, template: t.id }))}
+                      className={`group text-left rounded-xl p-2 border transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-white border-[#0f4c5c] ring-2 ring-[#0f4c5c]/20 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-[#0f4c5c]/50'
+                      }`}
+                    >
+                      {/* Mini Swatch Preview */}
+                      <div className={`h-11 rounded-md overflow-hidden mb-1.5 flex flex-col justify-between p-1 ${t.outer} ${t.tint}`}>
+                        <div className={`h-2 w-full rounded-[2px] ${t.bar}`} />
+                        <div className="space-y-[2px]">
+                          <div className="h-[3px] w-4/5 rounded bg-slate-300/90" />
+                          <div className="flex items-center gap-1">
+                            <div className="h-[3px] flex-1 rounded bg-slate-300/70" />
+                            <div className={`h-[4px] w-3 rounded-[1px] ${t.accent}`} />
+                          </div>
+                        </div>
+                        <div className="flex justify-between pt-[1px]">
+                          <div className="h-[1.5px] w-3 bg-slate-400" />
+                          <div className="h-[1.5px] w-3 bg-slate-400" />
+                          <div className="h-[1.5px] w-3 bg-slate-400" />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-slate-900 truncate">
+                          {t.name}
+                        </span>
+                        {selected && (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#0f4c5c] shrink-0" />
+                        )}
+                      </div>
+                      <div className="text-[9.5px] text-slate-500 truncate mt-0.5">
+                        {t.desc}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500">
-                {tx('Language:', 'ভাষা:')}
-              </span>
-              <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'en' }))}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                    transcriptOpts.transcriptLang !== 'bn'
-                      ? 'bg-[#0f8f7f] text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  English
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'bn' }))}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                    transcriptOpts.transcriptLang === 'bn'
-                      ? 'bg-[#0f8f7f] text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  বাংলা
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['bnDigits', tx('Bengali Digits', 'বাংলা সংখ্যা')],
-                  ['bwMode', tx('B&W Print', 'সাদাকালো প্রিন্ট')],
-                  ['combinePapers', tx('Combine 1st+2nd', '১ম+২য় পত্র একত্র')],
-                ] as const
-              ).map(([key, label]) => {
-                const active = transcriptOpts[key];
-                return (
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 border-t border-slate-200/70">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {tx('Language:', 'ভাষা:')}
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
                   <button
-                    key={key}
                     type="button"
-                    onClick={() => setTranscriptOpts((o) => ({ ...o, [key]: !o[key] }))}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
-                        : 'bg-white border-slate-300 text-slate-600 hover:border-[#0f8f7f]'
+                    onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'en' }))}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      transcriptOpts.transcriptLang !== 'bn'
+                        ? 'bg-[#0f8f7f] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {label}
+                    English
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'bn' }))}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      transcriptOpts.transcriptLang === 'bn'
+                        ? 'bg-[#0f8f7f] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    বাংলা
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['bnDigits', tx('Bengali Digits', 'বাংলা সংখ্যা')],
+                    ['bwMode', tx('B&W Print', 'সাদাকালো প্রিন্ট')],
+                    ['combinePapers', tx('Combine 1st+2nd', '১ম+২য় পত্র একত্র')],
+                  ] as const
+                ).map(([key, label]) => {
+                  const active = transcriptOpts[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setTranscriptOpts((o) => ({ ...o, [key]: !o[key] }))}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#0f8f7f] border-[#0f8f7f] text-white'
+                          : 'bg-white border-slate-300 text-slate-600 hover:border-[#0f8f7f]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -1684,9 +1756,15 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     </button>
                     <span className="text-slate-300">|</span>
                     <span className="text-slate-600 font-medium">
-                      {transcriptOpts.template === 'classic'
-                        ? tx('Board Classic', 'বোর্ড ক্লাসিক')
-                        : tx('Modern Clean', 'মডার্ন ক্লিন')}
+                      {transcriptOpts.template === 'royal'
+                        ? tx('Royal Navy', 'রয়্যাল নেভি')
+                        : transcriptOpts.template === 'emerald'
+                          ? tx('Emerald Heritage', 'এমেরাল্ড হেরিটেজ')
+                          : transcriptOpts.template === 'minimal'
+                            ? tx('Ink-Saver B&W', 'সাদাকালো মিনিমাল')
+                            : transcriptOpts.template === 'modern'
+                              ? tx('Modern Clean', 'মডার্ন ক্লিন')
+                              : tx('Board Classic', 'বোর্ড ক্লাসিক')}
                       {transcriptOpts.showQr ? ' · QR On' : ''}
                       {transcriptOpts.bwMode ? ' · B&W' : ''}
                       {transcriptOpts.bnDigits ? ` · ${tx('BN Digits', 'বাংলা সংখ্যা')}` : ''}

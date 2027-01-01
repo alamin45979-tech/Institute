@@ -20,7 +20,7 @@ import {
   type TranscriptAssets,
 } from '../lib/transcriptUtils';
 
-export type TranscriptTemplate = 'classic' | 'modern';
+export type TranscriptTemplate = 'classic' | 'modern' | 'royal' | 'emerald' | 'minimal';
 
 export interface TranscriptDisplayOptions {
   template: TranscriptTemplate;
@@ -161,8 +161,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   const { lang } = useLanguage();
   const isBn = (options.transcriptLang || lang) === 'bn';
   const tx = (en: string, bn: string) => (isBn ? bn : en);
-  const isClassic = options.template === 'classic';
-  const bw = options.bwMode;
+  const tpl: TranscriptTemplate = options.template || 'classic';
+  const isClassic = tpl === 'classic';
+  const hasOrnateFrame = tpl === 'classic' || tpl === 'royal' || tpl === 'emerald';
+  const useSerifHeading = tpl === 'classic' || tpl === 'royal' || tpl === 'emerald';
+  const bw = options.bwMode || tpl === 'minimal';
   const desk = forceDesktopLayout;
   const num = (v: string | number) => localizeDigits(v, options.bnDigits || isBn);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -391,60 +394,197 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     return { examTitle: previousTerm.examTitle, prev: previousTerm.row, totalDiff, gpaDiff };
   }, [options.showPrevComparison, previousTerm, row]);
 
-  // Color tokens that gracefully adapt to B&W Ink-Saver mode
-  const accentText = bw ? 'text-black' : 'text-[#0f4c5c]';
-  const frameOuterBorder = bw
-    ? 'border-[3px] border-double border-black'
-    : 'border-[3px] border-double border-[#0f4c5c]';
-  const frameInnerBorder = bw ? 'border border-black/60' : 'border border-[#0f4c5c]/45';
-  const theadClass = bw
-    ? 'bg-neutral-100 text-black border-b-2 border-black'
-    : isClassic
-      ? 'bg-[#0f4c5c] text-white'
-      : 'bg-slate-800 text-white';
-  const theadCellBorder = bw ? 'border-r border-black/30' : 'border-r border-white/15';
-  const softBoxClass = bw
-    ? 'bg-white border-black/45'
-    : isClassic
-      ? 'bg-[#f8fcfc] border-[#0f4c5c]/30'
-      : 'bg-slate-50 border-slate-200';
-  const badgeBannerClass = bw
-    ? 'border border-black bg-white text-black'
-    : 'bg-[#0f4c5c] text-white';
+  // 5-template cohesive color tokens (bwMode turns any template crisp grayscale; 'minimal' is built ink-saver by default)
+  const theme = (() => {
+    if (bw) {
+      return {
+        accentText: 'text-black',
+        titleText: 'text-black',
+        outerBorder: tpl === 'minimal' ? 'border-2 border-neutral-800' : 'border-[3px] border-double border-black',
+        innerBorder: 'border border-black/50',
+        cornerColor: 'border-black',
+        headerDivider: 'border-b-2 border-black',
+        logoBorder: 'border-black',
+        logoFallbackBg: 'bg-white text-black border-black',
+        hairlineColor: 'bg-black/45',
+        bannerClass: 'border border-black bg-white text-black',
+        bannerIcon: 'text-black',
+        scaleBorder: 'border-black',
+        scaleHeader: 'bg-neutral-100 text-black border-b border-black',
+        scaleSubHead: 'bg-white text-black border-black/40',
+        photoBorder: 'border-black/75',
+        photoFallback: 'bg-neutral-100 text-black border border-black/40',
+        tableBorder: 'border-black',
+        theadClass: 'bg-neutral-100 text-black border-b-2 border-black',
+        theadCellBorder: 'border-r border-black/30',
+        zebraBg: 'bg-neutral-50/70',
+        tfootClass: 'bg-neutral-100 border-black text-black',
+        softBoxClass: 'bg-white border-black/45',
+        watermarkColor: 'border-black text-black',
+        chartBar: 'bg-black',
+        qrBorder: 'border-black bg-white',
+        topBarStyle: undefined as string | undefined,
+      };
+    }
+    if (tpl === 'royal') {
+      return {
+        accentText: 'text-[#14213d]',
+        titleText: 'text-[#101935]',
+        outerBorder: 'border-[3px] border-double border-[#14213d]',
+        innerBorder: 'border border-[#c59b38]',
+        cornerColor: 'border-[#c59b38]',
+        headerDivider: 'border-b-2 border-[#c59b38]/65',
+        logoBorder: 'border-[#c59b38]/60',
+        logoFallbackBg: 'bg-[#14213d] text-[#f5df98] border-[#c59b38]',
+        hairlineColor: 'bg-[#c59b38]/75',
+        bannerClass: 'bg-[#14213d] text-[#fdf6e2] border border-[#c59b38]/70',
+        bannerIcon: 'text-[#f0cf70]',
+        scaleBorder: 'border-[#14213d]/45',
+        scaleHeader: 'bg-[#14213d] text-[#fdf6e2]',
+        scaleSubHead: 'bg-[#faf6eb] text-[#14213d] border-[#c59b38]/40',
+        photoBorder: 'border-[#c59b38]',
+        photoFallback: 'bg-[#f4f1e6] text-[#14213d]',
+        tableBorder: 'border-[#14213d]/45',
+        theadClass: 'bg-[#14213d] text-white border-b-2 border-[#c59b38]',
+        theadCellBorder: 'border-r border-white/15',
+        zebraBg: 'bg-[#f9f7f1]',
+        tfootClass: 'bg-[#f2ede0] border-[#14213d]/50 text-[#101935]',
+        softBoxClass: 'bg-[#fdfbf6] border-[#c59b38]/45',
+        watermarkColor: 'border-[#14213d] text-[#14213d]',
+        chartBar: 'bg-[#1e3a8a]',
+        qrBorder: 'border-[#c59b38]/75 bg-[#fdfbf6]',
+        topBarStyle: undefined as string | undefined,
+      };
+    }
+    if (tpl === 'emerald') {
+      return {
+        accentText: 'text-[#065f46]',
+        titleText: 'text-[#054434]',
+        outerBorder: 'border-[3px] border-double border-[#065f46]',
+        innerBorder: 'border border-[#b78f3c]/65',
+        cornerColor: 'border-[#b78f3c]',
+        headerDivider: 'border-b-2 border-[#065f46]/30',
+        logoBorder: 'border-[#065f46]/30',
+        logoFallbackBg: 'bg-[#065f46] text-white border-[#b78f3c]',
+        hairlineColor: 'bg-[#b78f3c]/70',
+        bannerClass: 'bg-[#065f46] text-white border border-[#b78f3c]/40',
+        bannerIcon: 'text-[#f0d08a]',
+        scaleBorder: 'border-[#065f46]/40',
+        scaleHeader: 'bg-[#065f46] text-white',
+        scaleSubHead: 'bg-[#ecfdf5] text-[#065f46] border-[#065f46]/20',
+        photoBorder: 'border-[#065f46]/40',
+        photoFallback: 'bg-[#ecfdf5] text-[#065f46]',
+        tableBorder: 'border-[#065f46]/40',
+        theadClass: 'bg-[#065f46] text-white border-b-2 border-[#b78f3c]/80',
+        theadCellBorder: 'border-r border-white/15',
+        zebraBg: 'bg-[#f4fbf7]',
+        tfootClass: 'bg-[#e7f6ee] border-[#065f46]/45 text-[#054434]',
+        softBoxClass: 'bg-[#f6fcf8] border-[#065f46]/25',
+        watermarkColor: 'border-[#065f46] text-[#065f46]',
+        chartBar: 'bg-[#059669]',
+        qrBorder: 'border-[#065f46]/35 bg-[#f4fbf7]',
+        topBarStyle: undefined as string | undefined,
+      };
+    }
+    if (tpl === 'modern') {
+      return {
+        accentText: 'text-[#0f4c5c]',
+        titleText: 'text-slate-900',
+        outerBorder: 'border border-slate-200',
+        innerBorder: '',
+        cornerColor: '',
+        headerDivider: 'border-b border-slate-200',
+        logoBorder: 'border-slate-200',
+        logoFallbackBg: 'bg-[#0f4c5c] text-white border-[#0f8f7f]',
+        hairlineColor: 'bg-slate-300',
+        bannerClass: 'bg-[#0f4c5c] text-white',
+        bannerIcon: 'text-cyan-200',
+        scaleBorder: 'border-slate-200',
+        scaleHeader: 'bg-slate-800 text-white',
+        scaleSubHead: 'bg-slate-100 text-slate-700 border-slate-200',
+        photoBorder: 'border-slate-300',
+        photoFallback: 'bg-slate-100 text-[#0f4c5c]',
+        tableBorder: 'border-slate-300',
+        theadClass: 'bg-slate-800 text-white',
+        theadCellBorder: 'border-r border-white/15',
+        zebraBg: 'bg-slate-50/80',
+        tfootClass: 'bg-slate-100 border-slate-300 text-slate-900',
+        softBoxClass: 'bg-slate-50 border-slate-200',
+        watermarkColor: 'border-[#0f4c5c] text-[#0f4c5c]',
+        chartBar: 'bg-[#0f8f7f]',
+        qrBorder: 'border-[#0f8f7f]/40 bg-[#f4fafb]',
+        topBarStyle: 'linear-gradient(90deg, #0f4c5c 0%, #0f8f7f 55%, #1e40af 100%)',
+      };
+    }
+    // classic (Board Classic)
+    return {
+      accentText: 'text-[#0f4c5c]',
+      titleText: 'text-[#0f2f38]',
+      outerBorder: 'border-[3px] border-double border-[#0f4c5c]',
+      innerBorder: 'border border-[#0f4c5c]/45',
+      cornerColor: 'border-[#b48a3e]',
+      headerDivider: 'border-b-2 border-[#0f4c5c]/25',
+      logoBorder: 'border-[#0f4c5c]/25',
+      logoFallbackBg: 'bg-[#0f4c5c] text-white border-[#b48a3e]',
+      hairlineColor: 'bg-[#b48a3e]/65',
+      bannerClass: 'bg-[#0f4c5c] text-white',
+      bannerIcon: 'text-[#f0d08a]',
+      scaleBorder: 'border-[#0f4c5c]/40',
+      scaleHeader: 'bg-[#0f4c5c] text-white',
+      scaleSubHead: 'bg-[#edf6f8] text-[#0f4c5c] border-[#0f4c5c]/20',
+      photoBorder: 'border-[#0f4c5c]/35',
+      photoFallback: 'bg-[#edf6f8] text-[#0f4c5c]',
+      tableBorder: 'border-[#0f4c5c]/40',
+      theadClass: 'bg-[#0f4c5c] text-white',
+      theadCellBorder: 'border-r border-white/15',
+      zebraBg: 'bg-[#f4f8f9]',
+      tfootClass: 'bg-[#edf6f8] border-[#0f4c5c]/40 text-[#0f2f38]',
+      softBoxClass: 'bg-[#f8fcfc] border-[#0f4c5c]/30',
+      watermarkColor: 'border-[#0f4c5c] text-[#0f4c5c]',
+      chartBar: 'bg-[#0f8f7f]',
+      qrBorder: 'border-[#0f4c5c]/35 bg-[#f4fafb]',
+      topBarStyle: undefined as string | undefined,
+    };
+  })();
+
+  const accentText = theme.accentText;
+  const theadClass = theme.theadClass;
+  const theadCellBorder = theme.theadCellBorder;
+  const softBoxClass = theme.softBoxClass;
 
   return (
     <div
       ref={sheetRef}
-      className={`transcript-print-page relative bg-white text-slate-900 overflow-hidden break-inside-avoid ${bw ? 'grayscale' : ''} ${
-        isClassic
-          ? `${desk ? 'p-2.5' : 'p-2 sm:p-2.5 print:p-2'} ${frameOuterBorder}`
-          : `${bw ? 'border-2 border-black' : 'border border-slate-200'} ${desk ? 'rounded-none' : 'rounded-xl print:rounded-none'}`
+      className={`transcript-print-page relative bg-white text-slate-900 overflow-hidden break-inside-avoid ${options.bwMode ? 'grayscale' : ''} ${
+        hasOrnateFrame
+          ? `${desk ? 'p-2.5' : 'p-2 sm:p-2.5 print:p-2'} ${theme.outerBorder}`
+          : `${theme.outerBorder} ${desk ? 'rounded-none' : 'rounded-xl print:rounded-none'}`
       }`}
     >
       {/* Top Accent Bar for Modern Template */}
-      {!isClassic && !bw && (
+      {theme.topBarStyle && (
         <div
           className="h-1.5 w-full"
-          style={{ background: 'linear-gradient(90deg, #0f4c5c 0%, #0f8f7f 55%, #1e40af 100%)' }}
+          style={{ background: theme.topBarStyle }}
         />
       )}
 
       <div
         className={`relative ${
-          isClassic
-            ? `${frameInnerBorder} ${desk ? 'px-5 pt-3.5 pb-2.5' : 'px-3.5 sm:px-5 print:px-4 pt-3 sm:pt-3.5 print:pt-2.5 pb-2.5 print:pb-2'}`
+          hasOrnateFrame
+            ? `${theme.innerBorder} ${desk ? 'px-5 pt-3.5 pb-2.5' : 'px-3.5 sm:px-5 print:px-4 pt-3 sm:pt-3.5 print:pt-2.5 pb-2.5 print:pb-2'}`
             : desk
               ? 'px-5 pt-3.5 pb-2.5'
               : 'px-3.5 sm:px-5 print:px-4 pt-3 sm:pt-3.5 print:pt-2.5 pb-2.5 print:pb-2'
         }`}
       >
-        {/* Classic Corner Flourishes (inset cleanly so they never overlap content) */}
-        {isClassic && (
+        {/* Ornate Corner Flourishes (Classic, Royal, Emerald) */}
+        {hasOrnateFrame && (
           <>
-            <span className={`pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 ${bw ? 'border-black' : 'border-[#b48a3e]'}`} />
-            <span className={`pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 ${bw ? 'border-black' : 'border-[#b48a3e]'}`} />
-            <span className={`pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 ${bw ? 'border-black' : 'border-[#b48a3e]'}`} />
-            <span className={`pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 ${bw ? 'border-black' : 'border-[#b48a3e]'}`} />
+            <span className={`pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 ${theme.cornerColor}`} />
+            <span className={`pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 ${theme.cornerColor}`} />
+            <span className={`pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 ${theme.cornerColor}`} />
+            <span className={`pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 ${theme.cornerColor}`} />
           </>
         )}
 
@@ -461,7 +601,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 className="w-[260px] h-[260px] object-contain grayscale"
               />
             ) : (
-              <div className="w-[240px] h-[240px] rounded-full border-[6px] border-[#0f4c5c] flex items-center justify-center text-[56px] font-black text-[#0f4c5c] tracking-widest">
+              <div className={`w-[240px] h-[240px] rounded-full border-[6px] flex items-center justify-center text-[56px] font-black tracking-widest ${theme.watermarkColor}`}>
                 {institute.logoInitials || institute.code?.slice(0, 3) || 'EDU'}
               </div>
             )}
@@ -470,7 +610,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
         <div className="relative z-10 space-y-2.5 print:space-y-1.5">
           {/* Header Section */}
-          <div className={`pb-2 print:pb-1.5 ${bw ? 'border-b-2 border-black' : 'border-b-2 border-[#0f4c5c]/25'}`}>
+          <div className={`pb-2 print:pb-1.5 ${theme.headerDivider}`}>
             <div
               className={`flex ${
                 desk
@@ -484,17 +624,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   <img
                     src={institute.logoDataUrl}
                     alt={institute.name}
-                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] print:w-[62px] print:h-[62px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${
-                      bw ? 'border-black' : 'border-[#0f4c5c]/25'
-                    }`}
+                    className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${theme.logoBorder}`}
                   />
                 ) : (
                   <div
-                    className={`${desk ? 'w-[66px] h-[66px]' : 'w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] print:w-[62px] print:h-[62px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-[3px] shadow-xs ${
-                      bw
-                        ? 'bg-white text-black border-black'
-                        : 'bg-[#0f4c5c] text-white border-[#b48a3e]'
-                    }`}
+                    className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-[3px] shadow-xs ${theme.logoFallbackBg}`}
                   >
                     {institute.logoInitials || 'SCH'}
                   </div>
@@ -504,9 +638,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               {/* Center: Institute Title & Transcript Banner */}
               <div className="flex-1 text-center min-w-0 px-1">
                 <h2
-                  className={`${desk ? 'text-[19px]' : 'text-base sm:text-[19px] print:text-[18px]'} font-extrabold leading-tight tracking-tight ${
-                    bw ? 'text-black' : 'text-[#0f2f38]'
-                  } ${isClassic ? 'font-serif' : ''}`}
+                  className={`${desk ? 'text-[19px]' : 'text-base sm:text-[19px] print:text-[18px]'} font-extrabold leading-tight tracking-tight ${theme.titleText} ${useSerifHeading ? 'font-serif' : ''}`}
                 >
                   {instituteHeading}
                 </h2>
@@ -521,25 +653,21 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 <div className="mt-1.5 flex items-center justify-center gap-2">
                   <span
                     aria-hidden="true"
-                    className={`hidden ${desk ? 'inline-block' : 'sm:inline-block print:inline-block'} h-[1px] flex-1 max-w-[44px] ${
-                      bw ? 'bg-black/50' : 'bg-[#b48a3e]/65'
-                    }`}
+                    className={`hidden ${desk ? 'inline-block' : 'sm:inline-block print:inline-block'} h-[1px] w-7 shrink-0 ${theme.hairlineColor}`}
                   />
                   <div
                     className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-0.5 rounded-full text-center leading-snug ${
                       desk ? 'text-[10.5px]' : 'text-[10px] sm:text-[10.5px]'
-                    } font-bold uppercase tracking-wider ${badgeBannerClass}`}
+                    } font-bold uppercase tracking-wider ${theme.bannerClass}`}
                   >
-                    <Award className={`w-3.5 h-3.5 ${bw ? 'text-black' : 'text-[#f0d08a]'}`} />
+                    <Award className={`w-3.5 h-3.5 shrink-0 ${theme.bannerIcon}`} />
                     <span>
                       {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')} — {resultDoc.examTitle}
                     </span>
                   </div>
                   <span
                     aria-hidden="true"
-                    className={`hidden ${desk ? 'inline-block' : 'sm:inline-block print:inline-block'} h-[1px] flex-1 max-w-[44px] ${
-                      bw ? 'bg-black/50' : 'bg-[#b48a3e]/65'
-                    }`}
+                    className={`hidden ${desk ? 'inline-block' : 'sm:inline-block print:inline-block'} h-[1px] w-7 shrink-0 ${theme.hairlineColor}`}
                   />
                 </div>
               </div>
@@ -547,24 +675,16 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               {/* Right: Compact Official Grading Scale Table */}
               {options.showGradeScale ? (
                 <div
-                  className={`shrink-0 w-[156px] rounded-[6px] overflow-hidden bg-white border ${
-                    bw ? 'border-black' : 'border-[#0f4c5c]/40'
-                  }`}
+                  className={`shrink-0 w-[150px] rounded-[6px] overflow-hidden bg-white border ${theme.scaleBorder}`}
                 >
                   <div
-                    className={`text-[9px] font-bold text-center py-0.5 tracking-wide uppercase ${
-                      bw ? 'bg-neutral-100 text-black border-b border-black' : 'bg-[#0f4c5c] text-white'
-                    }`}
+                    className={`text-[8.5px] font-bold text-center py-0.5 tracking-wide uppercase ${theme.scaleHeader}`}
                   >
                     {tx('Grading Scale', 'গ্রেডিং স্কেল')} ({scaleTitle})
                   </div>
                   <table className="w-full text-[8.5px] leading-tight border-collapse">
                     <thead>
-                      <tr
-                        className={`font-bold border-b ${
-                          bw ? 'bg-white text-black border-black/40' : 'bg-[#edf6f8] text-[#0f4c5c] border-[#0f4c5c]/20'
-                        }`}
-                      >
+                      <tr className={`font-bold border-b ${theme.scaleSubHead}`}>
                         <th className="py-0.5 px-1.5 text-left">Marks</th>
                         <th className="py-0.5 px-1 text-center">Grade</th>
                         <th className="py-0.5 px-1.5 text-right">GP</th>
@@ -592,7 +712,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </table>
                 </div>
               ) : (
-                <div className={`${desk ? 'block' : 'hidden sm:block print:block'} w-[66px] shrink-0`} />
+                <div className={`${desk ? 'block' : 'hidden sm:block print:block'} w-[70px] shrink-0`} />
               )}
             </div>
           </div>
@@ -722,9 +842,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 } flex items-center justify-center`}
               >
                 <div
-                  className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${
-                    bw ? 'border-black/70' : 'border-[#0f4c5c]/35'
-                  }`}
+                  className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${theme.photoBorder}`}
                 >
                   {student?.photoUrl && !photoFailed ? (
                     <img
@@ -738,9 +856,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   ) : (
                     <div className="text-center px-1">
                       <div
-                        className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center mx-auto ${
-                          bw ? 'bg-neutral-100 text-black border border-black/40' : 'bg-[#edf6f8] text-[#0f4c5c]'
-                        }`}
+                        className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center mx-auto ${theme.photoFallback}`}
                       >
                         {initials}
                       </div>
@@ -756,9 +872,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
           {/* Marks Table */}
           <div
-            className={`${desk ? 'overflow-visible' : 'overflow-x-auto print:overflow-visible'} rounded-[7px] border ${
-              bw ? 'border-black' : 'border-[#0f4c5c]/40'
-            }`}
+            className={`${desk ? 'overflow-visible' : 'overflow-x-auto print:overflow-visible'} rounded-[7px] border ${theme.tableBorder}`}
           >
             <table className="w-full border-collapse text-[10.5px]">
               <thead>
@@ -829,9 +943,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                             ? 'bg-neutral-100'
                             : 'bg-rose-50/85'
                           : idx % 2 === 1
-                            ? bw
-                              ? 'bg-neutral-50'
-                              : 'bg-[#f4f8f9]'
+                            ? theme.zebraBg
                             : 'bg-white'
                       }
                     >
@@ -948,13 +1060,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 })}
               </tbody>
               <tfoot>
-                <tr
-                  className={`border-t-2 font-extrabold ${
-                    bw
-                      ? 'bg-neutral-100 border-black text-black'
-                      : 'bg-[#edf6f8] border-[#0f4c5c]/40 text-[#0f2f38]'
-                  }`}
-                >
+                <tr className={`border-t-2 font-extrabold ${theme.tfootClass}`}>
                   <td colSpan={2} className="py-[4.5px] print:py-[3px] px-2 text-left border-r border-slate-200">
                     {tx('Grand Total & Result', 'সর্বমোট নম্বর ও ফলাফল')}
                     <span className={`ml-1.5 font-mono-num text-[10px] font-bold ${accentText}`}>
@@ -1049,97 +1155,128 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           )}
 
-          {/* Summary KPI Strip */}
+          {/* Summary KPI Strip (5 boxes) + Large Scan-to-Verify QR Card on the Right */}
           <div
-            className={`grid ${
-              desk ? 'grid-cols-5' : 'grid-cols-2 sm:grid-cols-5 print:grid-cols-5'
-            } gap-1.5`}
+            className={`flex ${
+              desk ? 'flex-row' : 'flex-col sm:flex-row print:flex-row'
+            } items-stretch gap-2`}
           >
-            <div className={`p-1.5 rounded-[7px] border text-center ${softBoxClass}`}>
-              <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
-                {tx('Marks Obtained', 'প্রাপ্ত নম্বর')}
-              </div>
-              <div className="text-[12px] font-extrabold font-mono-num text-slate-900 mt-0.5">
-                {num(row.totalObtained)} / {num(row.totalFull)}
-              </div>
-              <div className={`text-[9.5px] font-bold font-mono-num ${accentText}`}>
-                {num(analytics.totalPct.toFixed(2))}%
-              </div>
-            </div>
-
-            <div className={`p-2 rounded-[7px] border text-center ${softBoxClass}`}>
-              <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
-                {resultDoc.gradingScale === 'cgpa4' ? 'Final CGPA' : 'Final GPA'}
-              </div>
-              <div
-                className={`text-[14px] font-extrabold font-mono-num mt-0.5 leading-tight ${
-                  bw ? 'text-black' : row.passed ? 'text-[#0f4c5c]' : 'text-rose-700'
-                }`}
-              >
-                {num(row.gpa.toFixed(2))}
-              </div>
-              {analytics.gpaWithoutOptional !== null && (
-                <div className="text-[8.5px] font-semibold text-slate-500 font-mono-num">
-                  W/O 4th: {num(analytics.gpaWithoutOptional.toFixed(2))}
-                </div>
-              )}
-            </div>
-
-            <div className={`p-2 rounded-[7px] border text-center ${softBoxClass}`}>
-              <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
-                {tx('Overall Grade', 'সামগ্রিক গ্রেড')}
-              </div>
-              <div
-                className={`text-[14px] font-extrabold mt-0.5 leading-tight ${
-                  bw ? 'text-black' : row.passed ? 'text-emerald-700' : 'text-rose-700'
-                }`}
-              >
-                {row.letterGrade}
-              </div>
-            </div>
-
-            <div className={`p-2 rounded-[7px] border text-center ${softBoxClass}`}>
-              <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-500">
-                {tx('Merit Position', 'মেধাক্রম')}
-              </div>
-              <div className="text-[12px] font-extrabold font-mono-num text-slate-900 mt-0.5">
-                {row.meritPosition > 0 ? num(getOrdinal(row.meritPosition)) : '—'}
-              </div>
-              <div className="text-[8.5px] font-semibold text-slate-500 font-mono-num">
-                {tx('of', 'মোট')} {num(resultDoc.rows.length)} {tx('students', 'জন')}
-              </div>
-            </div>
-
             <div
-              className={`${desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'} p-2 rounded-[7px] border text-center ${
-                bw
-                  ? 'border-black bg-white'
-                  : row.passed
-                    ? 'border-emerald-300 bg-emerald-50/80'
-                    : 'border-rose-300 bg-rose-50/80'
-              }`}
+              className={`flex-1 grid ${
+                desk ? 'grid-cols-5' : 'grid-cols-2 sm:grid-cols-5 print:grid-cols-5'
+              } gap-1.5`}
             >
-              <div className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-600">
-                {tx('Final Status', 'ফলাফল')}
+              <div className={`p-2 rounded-[7px] border text-center flex flex-col justify-center ${softBoxClass}`}>
+                <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
+                  {tx('Marks Obtained', 'প্রাপ্ত নম্বর')}
+                </div>
+                <div className="text-[12px] font-extrabold font-mono-num text-slate-900 mt-0.5 leading-tight">
+                  {num(row.totalObtained)} / {num(row.totalFull)}
+                </div>
+                <div className={`text-[9px] font-bold font-mono-num mt-0.5 ${accentText}`}>
+                  {num(analytics.totalPct.toFixed(2))}%
+                </div>
               </div>
+
+              <div className={`p-2 rounded-[7px] border text-center flex flex-col justify-center ${softBoxClass}`}>
+                <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
+                  {resultDoc.gradingScale === 'cgpa4' ? 'Final CGPA' : 'Final GPA'}
+                </div>
+                <div
+                  className={`text-[15px] font-extrabold font-mono-num mt-0.5 leading-tight ${
+                    bw ? 'text-black' : row.passed ? accentText : 'text-rose-700'
+                  }`}
+                >
+                  {num(row.gpa.toFixed(2))}
+                </div>
+                {analytics.gpaWithoutOptional !== null && (
+                  <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
+                    W/O 4th: {num(analytics.gpaWithoutOptional.toFixed(2))}
+                  </div>
+                )}
+              </div>
+
+              <div className={`p-2 rounded-[7px] border text-center flex flex-col justify-center ${softBoxClass}`}>
+                <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
+                  {tx('Overall Grade', 'সামগ্রিক গ্রেড')}
+                </div>
+                <div
+                  className={`text-[16px] font-extrabold mt-0.5 leading-tight ${
+                    bw ? 'text-black' : row.passed ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {row.letterGrade}
+                </div>
+              </div>
+
+              <div className={`p-2 rounded-[7px] border text-center flex flex-col justify-center ${softBoxClass}`}>
+                <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
+                  {tx('Merit Position', 'মেধাক্রম')}
+                </div>
+                <div className="text-[12.5px] font-extrabold font-mono-num text-slate-900 mt-0.5 leading-tight">
+                  {row.meritPosition > 0 ? num(getOrdinal(row.meritPosition)) : '—'}
+                </div>
+                <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
+                  {tx('of', 'মোট')} {num(resultDoc.rows.length)} {tx('students', 'জন')}
+                </div>
+              </div>
+
               <div
-                className={`text-[12px] font-extrabold mt-0.5 inline-flex items-center gap-1 ${
-                  bw ? 'text-black' : row.passed ? 'text-emerald-800' : 'text-rose-700'
+                className={`${desk ? 'col-span-1' : 'col-span-2 sm:col-span-1 print:col-span-1'} p-2 rounded-[7px] border text-center flex flex-col justify-center ${
+                  bw
+                    ? 'border-black bg-white'
+                    : row.passed
+                      ? 'border-emerald-300 bg-emerald-50/85'
+                      : 'border-rose-300 bg-rose-50/85'
                 }`}
               >
-                {row.passed ? (
-                  <CheckCircle2 className="w-3 h-3 shrink-0" />
-                ) : (
-                  <XCircle className="w-3 h-3 shrink-0" />
-                )}
-                <span>{row.passed ? tx('PASSED', 'উত্তীর্ণ') : tx('FAILED', 'অনুত্তীর্ণ')}</span>
-              </div>
-              {options.showPromotion && promotionLabel && (
-                <div className="text-[8.5px] font-bold text-slate-700 leading-tight mt-0.5">
-                  {promotionLabel}
+                <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-600">
+                  {tx('Final Status', 'ফলাফল')}
                 </div>
-              )}
+                <div
+                  className={`text-[12px] font-extrabold mt-0.5 inline-flex items-center justify-center gap-1 ${
+                    bw ? 'text-black' : row.passed ? 'text-emerald-800' : 'text-rose-700'
+                  }`}
+                >
+                  {row.passed ? (
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <XCircle className="w-3 h-3 shrink-0" />
+                  )}
+                  <span>{row.passed ? tx('PASSED', 'উত্তীর্ণ') : tx('FAILED', 'অনুত্তীর্ণ')}</span>
+                </div>
+                {options.showPromotion && promotionLabel && (
+                  <div className="text-[8px] font-bold text-slate-700 leading-tight mt-0.5">
+                    {promotionLabel}
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* Large Scan-Friendly QR Verification Card beside the 5 KPI boxes */}
+            {options.showQr && qrSvg && (
+              <div
+                className={`shrink-0 ${
+                  desk ? 'w-[86px] self-stretch' : 'self-center sm:self-stretch sm:w-[86px] print:self-stretch print:w-[86px]'
+                } rounded-[7px] border p-1.5 flex flex-col items-center justify-center ${theme.qrBorder}`}
+              >
+                <div className="bg-white p-[3px] rounded border border-slate-200/90 shadow-2xs">
+                  <svg
+                    viewBox={qrSvg.viewBox}
+                    className="w-[62px] h-[62px] block"
+                    role="img"
+                    aria-label="Scan to verify transcript"
+                    shapeRendering="crispEdges"
+                  >
+                    <rect width="100%" height="100%" fill="#ffffff" />
+                    <path d={qrSvg.path} fill="#000000" />
+                  </svg>
+                </div>
+                <div className={`text-[6.5px] font-extrabold tracking-wider uppercase mt-1 leading-none whitespace-nowrap ${accentText}`}>
+                  {tx('Scan to Verify', 'স্ক্যান যাচাই')}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Attendance, Co-curricular, Conduct & Previous Term Comparison */}
@@ -1248,7 +1385,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         />
                         <div
                           className={`absolute inset-y-0 left-0 rounded-full ${
-                            bw ? 'bg-black' : sub.absent || !sub.passed ? 'bg-rose-500' : 'bg-[#0f8f7f]'
+                            sub.absent || !sub.passed ? (bw ? 'bg-black' : 'bg-rose-500') : theme.chartBar
                           }`}
                           style={{ width: `${stuPct}%` }}
                         />
@@ -1329,71 +1466,45 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           </div>
 
-          {/* Slim Compact QR & Verification Strip */}
-          {(options.showVerification || options.showQr) && (
+          {/* Slim Single-Line Official Verification & Authenticity Footer */}
+          {options.showVerification && (
             <div
-              className={`pt-1.5 border-t flex flex-wrap sm:flex-nowrap print:flex-nowrap items-center justify-between gap-2.5 ${
-                bw ? 'border-black/30' : 'border-slate-200'
+              className={`pt-2 border-t flex flex-wrap sm:flex-nowrap print:flex-nowrap items-center justify-between gap-2 text-[8px] ${
+                bw ? 'border-black/35 text-neutral-700' : 'border-slate-200 text-slate-500'
               }`}
             >
-              <div
-                className={`inline-flex items-center gap-2 rounded-[6px] border px-2 py-1 shrink-0 ${
-                  bw ? 'border-black bg-white' : 'border-[#0f4c5c]/25 bg-[#f4fafb]'
-                }`}
-              >
-                {options.showQr && qrSvg && (
-                  <div className="shrink-0 bg-white p-[2px] rounded border border-slate-200">
-                    <svg
-                      viewBox={qrSvg.viewBox}
-                      className="w-[38px] h-[38px] block"
-                      role="img"
-                      aria-label="Scan to verify transcript"
-                      shapeRendering="crispEdges"
-                    >
-                      <rect width="100%" height="100%" fill="#ffffff" />
-                      <path d={qrSvg.path} fill="#000000" />
-                    </svg>
-                  </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {assets?.officialSealUrl && (
+                  <img
+                    src={assets.officialSealUrl}
+                    alt="Official Seal"
+                    className="w-[26px] h-[26px] object-contain shrink-0 opacity-90"
+                  />
                 )}
-
-                {options.showVerification && (
-                  <div className="flex items-center gap-1.5">
-                    {assets?.officialSealUrl ? (
-                      <img
-                        src={assets.officialSealUrl}
-                        alt="Official Seal"
-                        className="w-[34px] h-[34px] object-contain shrink-0 opacity-90"
-                      />
-                    ) : null}
-                    <div className="text-[7.5px] leading-[1.3] text-slate-600">
-                      <div className={`flex items-center gap-1 font-bold text-[8.5px] ${accentText}`}>
-                        <ShieldCheck className="w-3 h-3 shrink-0" />
-                        <span className="whitespace-nowrap">
-                          {resultDoc.published
-                            ? tx('Verified Transcript', 'যাচাইকৃত ট্রান্সক্রিপ্ট')
-                            : tx('Draft Preview', 'খসড়া প্রিভিউ')}
-                        </span>
-                      </div>
-                      <div className="font-mono-num whitespace-nowrap">
-                        <strong>SL:</strong> {serialNo} <span className="text-slate-300 mx-0.5">|</span>{' '}
-                        <strong>Code:</strong> {verificationCode}
-                      </div>
-                      <div className="whitespace-nowrap">
-                        <strong>Issued:</strong> {num(issueDate)}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <span className={`inline-flex items-center gap-1 font-bold ${accentText}`}>
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  {resultDoc.published
+                    ? tx('Verified Transcript', 'যাচাইকৃত ট্রান্সক্রিপ্ট')
+                    : tx('Draft Preview', 'খসড়া প্রিভিউ')}
+                </span>
+                <span className="text-slate-300">|</span>
+                <span className="font-mono-num whitespace-nowrap">
+                  <strong>SL:</strong> {serialNo}
+                </span>
+                <span className="text-slate-300">|</span>
+                <span className="font-mono-num whitespace-nowrap">
+                  <strong>Code:</strong> {verificationCode}
+                </span>
+                <span className="text-slate-300">|</span>
+                <span className="whitespace-nowrap">
+                  <strong>Issued:</strong> {num(issueDate)}
+                </span>
               </div>
 
-              <div
-                className={`text-[7.5px] leading-snug text-left sm:text-right print:text-right ${
-                  bw ? 'text-neutral-700' : 'text-slate-400'
-                }`}
-              >
+              <div className="text-[7.5px] text-slate-400 text-left sm:text-right print:text-right whitespace-nowrap">
                 {tx(
-                  'Computer-generated official academic transcript · Scan the QR code to verify authenticity',
-                  'কম্পিউটার জেনারেটেড অফিসিয়াল একাডেমিক ট্রান্সক্রিপ্ট · সত্যতা যাচাই করতে QR কোডটি স্ক্যান করুন'
+                  'Computer-generated official academic transcript',
+                  'কম্পিউটার জেনারেটেড অফিসিয়াল একাডেমিক ট্রান্সক্রিপ্ট'
                 )}
               </div>
             </div>
