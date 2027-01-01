@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CloudUpload,
@@ -200,6 +201,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [customRemarksByStudent, setCustomRemarksByStudent] = useState<Record<string, string>>({});
   const [showCustomizeBar, setShowCustomizeBar] = useState(false);
   const [showPageDesignBar, setShowPageDesignBar] = useState(false);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [designTab, setDesignTab] = useState<'layout' | 'content' | 'signs'>('layout');
   const [marksheetViewMode, setMarksheetViewMode] = useState<'table' | 'cards' | 'split'>('table');
   const [splitStudentId, setSplitStudentId] = useState<string | null>(null);
@@ -776,9 +778,61 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     };
   }, [resultDoc, studentLookup]);
 
+  const smartSearch = useMemo(() => {
+    const raw = searchQuery.trim();
+    const q = raw.toLowerCase();
+    if (!q) {
+      return {
+        kind: 'none' as const,
+        label: '',
+        minRoll: null as number | null,
+        maxRoll: null as number | null,
+        grade: '',
+        text: '',
+      };
+    }
+    if (q === 'pass' || q === 'passed' || q === 'পাস' || q === 'উত্তীর্ণ') {
+      return { kind: 'passed' as const, label: tx('Pass', 'পাস'), minRoll: null, maxRoll: null, grade: '', text: '' };
+    }
+    if (q === 'fail' || q === 'failed' || q === 'ফেল' || q === 'অনুত্তীর্ণ') {
+      return { kind: 'failed' as const, label: tx('Fail', 'ফেল'), minRoll: null, maxRoll: null, grade: '', text: '' };
+    }
+    if (q === 'no photo' || q === 'nophoto' || q === 'missing photo' || q === 'ছবি নেই') {
+      return { kind: 'no-photo' as const, label: tx('No Photo', 'ছবি নেই'), minRoll: null, maxRoll: null, grade: '', text: '' };
+    }
+    const normalizedGrade = q.toUpperCase();
+    if (['A+', 'A', 'A-', 'B', 'C', 'D', 'F'].includes(normalizedGrade)) {
+      return {
+        kind: 'grade' as const,
+        label: `${tx('Grade', 'গ্রেড')} ${normalizedGrade}`,
+        minRoll: null,
+        maxRoll: null,
+        grade: normalizedGrade,
+        text: '',
+      };
+    }
+    const rangeMatch = q.match(/^(\d+)\s*(?:-|–|—|to|হতে|থেকে)\s*(\d+)$/);
+    if (rangeMatch) {
+      const a = parseInt(rangeMatch[1], 10);
+      const b = parseInt(rangeMatch[2], 10);
+      if (Number.isFinite(a) && Number.isFinite(b)) {
+        const minRoll = Math.min(a, b);
+        const maxRoll = Math.max(a, b);
+        return {
+          kind: 'roll-range' as const,
+          label: `${tx('Roll', 'রোল')} ${minRoll}–${maxRoll}`,
+          minRoll,
+          maxRoll,
+          grade: '',
+          text: '',
+        };
+      }
+    }
+    return { kind: 'text' as const, label: '', minRoll: null, maxRoll: null, grade: '', text: q };
+  }, [searchQuery, tx]);
+
   const filteredRows = useMemo(() => {
     if (!resultDoc) return [];
-    const q = searchQuery.trim().toLowerCase();
     const minRoll = rollFrom.trim() !== '' ? Number(rollFrom) : null;
     const maxRoll = rollTo.trim() !== '' ? Number(rollTo) : null;
     const hasMin = minRoll !== null && Number.isFinite(minRoll);
@@ -788,11 +842,25 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const stuRec =
         studentLookup.byId.get(r.studentId) ||
         studentLookup.byCode.get(r.studentCode.trim().toLowerCase());
-      if (q) {
+      if (smartSearch.kind === 'passed' && !r.passed) return false;
+      if (smartSearch.kind === 'failed' && r.passed) return false;
+      if (smartSearch.kind === 'no-photo' && stuRec?.photoUrl) return false;
+      if (smartSearch.kind === 'grade' && r.letterGrade.toUpperCase() !== smartSearch.grade) {
+        return false;
+      }
+      if (smartSearch.kind === 'roll-range') {
+        const parsedRoll = parseInt(r.roll.replace(/\D+/g, ''), 10);
+        if (!Number.isFinite(parsedRoll)) return false;
+        if (smartSearch.minRoll !== null && parsedRoll < smartSearch.minRoll) return false;
+        if (smartSearch.maxRoll !== null && parsedRoll > smartSearch.maxRoll) return false;
+      }
+      if (smartSearch.kind === 'text' && smartSearch.text) {
+        const q = smartSearch.text;
         const matchQ =
           r.name.toLowerCase().includes(q) ||
           r.studentCode.toLowerCase().includes(q) ||
           r.roll.toLowerCase().includes(q) ||
+          (r.group || '').toLowerCase().includes(q) ||
           (stuRec?.fatherName || '').toLowerCase().includes(q) ||
           (stuRec?.motherName || '').toLowerCase().includes(q);
         if (!matchQ) return false;
@@ -835,7 +903,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       });
     }
     return rows;
-  }, [resultDoc, searchQuery, rollFrom, rollTo, reportView, statusFilter, gradeFilter, sortBy, studentLookup]);
+  }, [resultDoc, smartSearch, rollFrom, rollTo, reportView, statusFilter, gradeFilter, sortBy, studentLookup]);
 
   const activeSplitRow = useMemo(() => {
     if (filteredRows.length === 0) return null;
@@ -1494,12 +1562,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         {/* Header */}
         <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <h1 className="text-base font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
               {reportView === 'marksheet'
                 ? tx('Student Marksheets & Transcripts', 'শিক্ষার্থীর মার্কশীট ও ট্রান্সক্রিপ্ট')
                 : tx('Tabulation Sheet & Marksheets', 'ট্যাবুলেশন শিট ও মার্কশীট')}
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[13px] text-slate-500 mt-0.5">
               {tx(
                 'Review processed class-section tabulation, export CSV, publish results, and print student transcripts.',
                 'প্রসেস করা শ্রেণি-শাখার ফলাফল দেখুন, CSV ডাউনলোড করুন, প্রকাশ করুন এবং শিক্ষার্থীর মার্কশীট প্রিন্ট করুন।'
@@ -1635,93 +1703,141 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
           </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="col-span-2 lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              {tx('Examination Term', 'পরীক্ষার নাম')}
-            </label>
-            <select
-              value={selectedExam?.id || ''}
-              onChange={(e) => setSelectedExamId(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-medium"
+        {/* Filter Controls (Collapsible compact bar on Marksheet view once loaded) */}
+        {reportView === 'marksheet' && resultDoc && !filtersExpanded ? (
+          <div className="print:hidden bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <span className="text-sm font-bold text-slate-900 truncate">
+                {selectedExam ? `${selectedExam.title} (${selectedExam.academicYear})` : resultDoc.examTitle}
+              </span>
+              <span className="text-slate-300">·</span>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+                <span>{department}</span>
+                <span className="text-slate-300">/</span>
+                <span className="text-[#0f4c5c]">{className}</span>
+                <span className="text-slate-300">·</span>
+                <span>{shift}</span>
+                <span className="text-slate-300">·</span>
+                <span>
+                  {tx('Sec', 'শাখা')} {section}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltersExpanded(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer transition-colors shrink-0"
             >
-              {examOptions.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.title} ({ex.academicYear})
-                </option>
-              ))}
-            </select>
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{tx('Change Class / Exam', 'পরীক্ষা / শ্রেণি বদলান')}</span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
           </div>
+        ) : (
+          <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+            {reportView === 'marksheet' && resultDoc && (
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                  {tx('Select Exam, Class & Section', 'পরীক্ষা, শ্রেণি ও শাখা নির্বাচন করুন')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFiltersExpanded(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{tx('Done', 'সম্পন্ন')}</span>
+                </button>
+              </div>
+            )}
+            <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+              <div className="col-span-2 lg:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {tx('Examination Term', 'পরীক্ষার নাম')}
+                </label>
+                <select
+                  value={selectedExam?.id || ''}
+                  onChange={(e) => setSelectedExamId(e.target.value)}
+                  className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white font-medium text-slate-900 focus:outline-none focus:border-[#0f4c5c]"
+                >
+                  {examOptions.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.title} ({ex.academicYear})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              {tx('Department / Wing', 'বিভাগ / উইং')}
-            </label>
-            <select
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              {masterConfig.departments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {tx('Department / Wing', 'বিভাগ / উইং')}
+                </label>
+                <select
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#0f4c5c]"
+                >
+                  {masterConfig.departments.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              {tx('Class', 'শ্রেণি')}
-            </label>
-            <select
-              value={className}
-              onChange={(e) => setClassName(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              {classOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {tx('Class', 'শ্রেণি')}
+                </label>
+                <select
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#0f4c5c]"
+                >
+                  {classOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              {tx('Shift', 'শিফট')}
-            </label>
-            <select
-              value={shift}
-              onChange={(e) => setShift(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              {masterConfig.shifts.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {tx('Shift', 'শিফট')}
+                </label>
+                <select
+                  value={shift}
+                  onChange={(e) => setShift(e.target.value)}
+                  className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#0f4c5c]"
+                >
+                  {masterConfig.shifts.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              {tx('Section', 'শাখা')}
-            </label>
-            <select
-              value={section}
-              onChange={(e) => setSection(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              {masterConfig.sections.map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec}
-                </option>
-              ))}
-            </select>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {tx('Section', 'শাখা')}
+                </label>
+                <select
+                  value={section}
+                  onChange={(e) => setSection(e.target.value)}
+                  className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#0f4c5c]"
+                >
+                  {masterConfig.sections.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
@@ -1767,48 +1883,97 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             </div>
 
             {/* Summary KPI Strip */}
-            <div className={`grid grid-cols-2 sm:grid-cols-5 ${reportView === 'marksheet' ? 'gap-2.5' : 'gap-3'}`}>
-              <div className={`bg-white border border-slate-200 rounded-xl ${reportView === 'marksheet' ? 'px-3.5 py-2.5' : 'p-4'}`}>
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tx('Appeared', 'অংশগ্রহণকারী')}
+            {reportView === 'marksheet' ? (
+              <div className="bg-white border border-slate-200 rounded-xl px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                <div className="flex items-center gap-2 min-w-[92px]">
+                  <span className="text-xs font-medium text-slate-500">
+                    {tx('Appeared', 'মোট')}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-slate-900 tabular-nums">
+                    {resultDoc.summary.totalAppeared.toLocaleString('en-US')}
+                  </span>
                 </div>
-                <div className={`${reportView === 'marksheet' ? 'text-lg mt-0.5' : 'text-xl mt-1'} font-bold text-slate-900 tabular-nums`}>
-                  {resultDoc.summary.totalAppeared.toLocaleString('en-US')}
+                <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                <div className="flex items-center gap-2 min-w-[92px]">
+                  <span className="text-xs font-medium text-slate-500">
+                    {tx('Passed', 'উত্তীর্ণ')}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-emerald-700 tabular-nums">
+                    {resultDoc.summary.passedCount.toLocaleString('en-US')}
+                  </span>
+                </div>
+                <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                <div className="flex items-center gap-2 min-w-[92px]">
+                  <span className="text-xs font-medium text-slate-500">
+                    {tx('Failed', 'অনুত্তীর্ণ')}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-rose-700 tabular-nums">
+                    {resultDoc.summary.failedCount.toLocaleString('en-US')}
+                  </span>
+                </div>
+                <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                <div className="flex items-center gap-2 min-w-[104px]">
+                  <span className="text-xs font-medium text-slate-500">
+                    {tx('Pass Rate', 'পাসের হার')}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-[#2563eb] tabular-nums">
+                    {resultDoc.summary.passRate}%
+                  </span>
+                </div>
+                <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                <div className="flex items-center gap-2 min-w-[108px]">
+                  <span className="text-xs font-medium text-slate-500">
+                    {tx('Highest', 'সর্বোচ্চ')}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-[#1e3a8a] tabular-nums">
+                    {resultDoc.summary.highestTotal.toLocaleString('en-US')}
+                  </span>
                 </div>
               </div>
-              <div className={`bg-white border border-slate-200 rounded-xl ${reportView === 'marksheet' ? 'px-3.5 py-2.5' : 'p-4'}`}>
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tx('Passed', 'উত্তীর্ণ')}
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {tx('Appeared', 'অংশগ্রহণকারী')}
+                  </div>
+                  <div className="text-xl mt-1 font-bold text-slate-900 tabular-nums">
+                    {resultDoc.summary.totalAppeared.toLocaleString('en-US')}
+                  </div>
                 </div>
-                <div className={`${reportView === 'marksheet' ? 'text-lg mt-0.5' : 'text-xl mt-1'} font-bold text-emerald-700 tabular-nums`}>
-                  {resultDoc.summary.passedCount.toLocaleString('en-US')}
+                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {tx('Passed', 'উত্তীর্ণ')}
+                  </div>
+                  <div className="text-xl mt-1 font-bold text-emerald-700 tabular-nums">
+                    {resultDoc.summary.passedCount.toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {tx('Failed', 'অনুত্তীর্ণ')}
+                  </div>
+                  <div className="text-xl mt-1 font-bold text-rose-700 tabular-nums">
+                    {resultDoc.summary.failedCount.toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {tx('Pass Rate', 'পাসের হার')}
+                  </div>
+                  <div className="text-xl mt-1 font-bold text-[#2563eb] tabular-nums">
+                    {resultDoc.summary.passRate}%
+                  </div>
+                </div>
+                <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {tx('Highest Total', 'সর্বোচ্চ নম্বর')}
+                  </div>
+                  <div className="text-xl mt-1 font-bold text-[#1e3a8a] tabular-nums">
+                    {resultDoc.summary.highestTotal.toLocaleString('en-US')}
+                  </div>
                 </div>
               </div>
-              <div className={`bg-white border border-slate-200 rounded-xl ${reportView === 'marksheet' ? 'px-3.5 py-2.5' : 'p-4'}`}>
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tx('Failed', 'অনুত্তীর্ণ')}
-                </div>
-                <div className={`${reportView === 'marksheet' ? 'text-lg mt-0.5' : 'text-xl mt-1'} font-bold text-rose-700 tabular-nums`}>
-                  {resultDoc.summary.failedCount.toLocaleString('en-US')}
-                </div>
-              </div>
-              <div className={`bg-white border border-slate-200 rounded-xl ${reportView === 'marksheet' ? 'px-3.5 py-2.5' : 'p-4'}`}>
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tx('Pass Rate', 'পাসের হার')}
-                </div>
-                <div className={`${reportView === 'marksheet' ? 'text-lg mt-0.5' : 'text-xl mt-1'} font-bold text-[#2563eb] tabular-nums`}>
-                  {resultDoc.summary.passRate}%
-                </div>
-              </div>
-              <div className={`col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl ${reportView === 'marksheet' ? 'px-3.5 py-2.5' : 'p-4'}`}>
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tx('Highest Total', 'সর্বোচ্চ নম্বর')}
-                </div>
-                <div className={`${reportView === 'marksheet' ? 'text-lg mt-0.5' : 'text-xl mt-1'} font-bold text-[#1e3a8a] tabular-nums`}>
-                  {resultDoc.summary.highestTotal.toLocaleString('en-US')}
-                </div>
-              </div>
-            </div>
+            )}
 
             {reportView === 'marksheet' ? (
               <div className="space-y-3">
@@ -1839,7 +2004,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 )}
 
                 {/* Print Readiness Mini-Strip with Direct Language Switch */}
-                <div className="print:hidden bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="print:hidden bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <button
                       type="button"
@@ -1851,9 +2016,9 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       }`}
                     >
                       {readinessStats.missingPhoto > 0 ? (
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <AlertCircle className="w-4 h-4 shrink-0" />
                       ) : (
-                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                        <UserCheck className="w-4 h-4 shrink-0" />
                       )}
                       <span>
                         {tx('Photos:', 'ছবি:')} {readinessStats.withPhoto}/{readinessStats.total}
@@ -1873,7 +2038,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                         uploadedAssetCount === 3 ? 'text-emerald-700' : 'text-[#0f4c5c]'
                       }`}
                     >
-                      <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                      <ImagePlus className="w-4 h-4 shrink-0" />
                       <span>
                         {tx('Signatures & Seal:', 'স্বাক্ষর ও সিল:')} {uploadedAssetCount}/3
                       </span>
@@ -1912,7 +2077,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                         type="button"
                         disabled={Boolean(qrSyncProgress) || getRowsForBulkAction().length === 0}
                         onClick={() => void syncOnlineQrForRows(getRowsForBulkAction(), false)}
-                        className="h-6 px-2.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 transition-colors"
+                        className="h-8 px-3 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
                         title={tx(
                           'Upload selected/filtered marksheets so QR scan opens the exact full marksheet online',
                           'QR স্ক্যান করলে যেন হুবহু পুরো মার্কশিট অনলাইন থেকে দেখায় সেজন্য সিঙ্ক করুন'
@@ -1920,7 +2085,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       >
                         {qrSyncProgress ? (
                           <>
-                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             <span>
                               {tx('Syncing', 'সিঙ্ক হচ্ছে')} {qrSyncProgress.current}/
                               {qrSyncProgress.total}
@@ -1928,7 +2093,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                           </>
                         ) : (
                           <>
-                            <CloudUpload className="w-3 h-3" />
+                            <CloudUpload className="w-3.5 h-3.5" />
                             <span>
                               {tx(
                                 `Sync QR Online (${getRowsForBulkAction().length})`,
@@ -1939,11 +2104,11 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                         )}
                       </button>
                     )}
-                    <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-50 p-0.5">
+                    <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-50 p-0.5 h-8">
                       <button
                         type="button"
                         onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'en' }))}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer transition-colors ${
                           transcriptOpts.transcriptLang !== 'bn'
                             ? 'bg-[#0f8f7f] text-white'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1954,7 +2119,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       <button
                         type="button"
                         onClick={() => setTranscriptOpts((o) => ({ ...o, transcriptLang: 'bn' }))}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer transition-colors ${
                           transcriptOpts.transcriptLang === 'bn'
                             ? 'bg-[#0f8f7f] text-white'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1969,10 +2134,10 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 {/* Student Marksheet List / Cards / Split View Card */}
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   {/* Search, Roll Range, View Switcher, Quick Filters & Sort Toolbar */}
-                  <div className="print:hidden px-4 sm:px-5 py-3 border-b border-slate-200 space-y-2.5">
+                  <div className="print:hidden px-4 sm:px-5 py-3.5 border-b border-slate-200 space-y-3">
                     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-                      <div className="relative flex-1 max-w-xl">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <div className="relative flex-1 max-w-2xl">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           ref={searchInputRef}
                           type="text"
@@ -1988,22 +2153,22 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             }
                           }}
                           placeholder={tx(
-                            "Search name, roll, ID, father or mother's name... (press /)",
-                            'নাম, রোল, আইডি, পিতা বা মাতার নাম খুঁজুন...'
+                            'Search name, roll, ID, "pass", "fail", "A+", or "1-10"...',
+                            'নাম, রোল, আইডি, "পাস", "ফেল", "A+" বা "1-10" লিখুন...'
                           )}
-                          className="w-full pl-9 pr-16 py-2 text-xs border border-slate-300 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0f4c5c] transition-colors"
+                          className="w-full h-10 pl-10 pr-24 text-[13px] text-slate-900 border border-slate-300 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0f4c5c] transition-colors"
                         />
                         {searchQuery ? (
                           <button
                             type="button"
                             onClick={() => setSearchQuery('')}
                             title={tx('Clear search', 'সার্চ মুছুন')}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="w-4 h-4" />
                           </button>
                         ) : (
-                          <span className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-num text-slate-400">
+                          <span className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono-num text-slate-400">
                             {filteredRows.length}/{resultDoc.rows.length}
                           </span>
                         )}
@@ -2011,7 +2176,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
                       <div className="flex flex-wrap items-center gap-2">
                         {/* Roll Range Filter */}
-                        <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px]">
+                        <div className="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs">
                           <span className="text-slate-500 font-semibold whitespace-nowrap">
                             {tx('Roll:', 'রোল:')}
                           </span>
@@ -2021,7 +2186,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             value={rollFrom}
                             onChange={(e) => setRollFrom(e.target.value)}
                             placeholder={tx('From', 'হতে')}
-                            className="w-12 px-1 py-0.5 text-[11px] font-mono-num text-slate-800 focus:outline-none"
+                            className="w-12 px-1 py-0.5 text-xs font-mono-num text-slate-800 focus:outline-none"
                           />
                           <span className="text-slate-400">–</span>
                           <input
@@ -2030,7 +2195,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             value={rollTo}
                             onChange={(e) => setRollTo(e.target.value)}
                             placeholder={tx('To', 'পর্যন্ত')}
-                            className="w-12 px-1 py-0.5 text-[11px] font-mono-num text-slate-800 focus:outline-none"
+                            className="w-12 px-1 py-0.5 text-xs font-mono-num text-slate-800 focus:outline-none"
                           />
                           {(rollFrom || rollTo) && (
                             <button
@@ -2042,7 +2207,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                               title={tx('Clear roll range', 'রোল রেঞ্জ বাতিল')}
                               className="text-slate-400 hover:text-rose-600 cursor-pointer"
                             >
-                              <X className="w-3 h-3" />
+                              <X className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
@@ -2053,7 +2218,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                           onChange={(e) =>
                             setSortBy(e.target.value as 'roll' | 'merit' | 'total' | 'name')
                           }
-                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-700 focus:outline-none focus:border-[#0f4c5c]"
+                          className="h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-700 focus:outline-none focus:border-[#0f4c5c]"
                         >
                           <option value="roll">{tx('Sort: Roll', 'ক্রম: রোল')}</option>
                           <option value="merit">{tx('Sort: Merit Rank', 'ক্রম: মেধাক্রম')}</option>
@@ -2062,12 +2227,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                         </select>
 
                         {/* View Mode Switcher: Table | Cards | Split Preview */}
-                        <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 p-0.5">
+                        <div className="inline-flex h-9 rounded-lg border border-slate-300 bg-slate-50 p-0.5">
                           <button
                             type="button"
                             onClick={() => setMarksheetViewMode('table')}
                             title={tx('Table View', 'টেবিল ভিউ')}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 h-full rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                               marksheetViewMode === 'table'
                                 ? 'bg-[#0f4c5c] text-white'
                                 : 'text-slate-600 hover:text-slate-900'
@@ -2080,7 +2245,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             type="button"
                             onClick={() => setMarksheetViewMode('cards')}
                             title={tx('Photo Cards View', 'কার্ড ভিউ')}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 h-full rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                               marksheetViewMode === 'cards'
                                 ? 'bg-[#0f4c5c] text-white'
                                 : 'text-slate-600 hover:text-slate-900'
@@ -2093,7 +2258,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             type="button"
                             onClick={() => setMarksheetViewMode('split')}
                             title={tx('Split Live Preview', 'স্প্লিট প্রিভিউ')}
-                            className={`hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 h-full rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                               marksheetViewMode === 'split'
                                 ? 'bg-[#0f4c5c] text-white'
                                 : 'text-slate-600 hover:text-slate-900'
@@ -2127,18 +2292,33 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                 setStatusFilter(key);
                                 setGradeFilter('');
                               }}
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
                                 active
                                   ? 'bg-[#2563eb] border-[#2563eb] text-white'
-                                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[#2563eb]'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#2563eb]'
                               }`}
                             >
                               {label} <span className="font-mono-num opacity-80">({count})</span>
                             </button>
                           );
                         })}
+                        {smartSearch.label && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfeff] border border-[#0f4c5c]/30 text-[#0f4c5c] text-xs font-semibold">
+                            <span>
+                              {tx('Filter:', 'ফিল্টার:')} {smartSearch.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSearchQuery('')}
+                              className="hover:text-rose-600 cursor-pointer"
+                              aria-label={tx('Clear smart filter', 'স্মার্ট ফিল্টার মুছুন')}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )}
                         {(searchQuery || rollFrom || rollTo || gradeFilter || statusFilter !== 'all') && (
-                          <span className="text-[11px] text-slate-500 font-semibold pl-1">
+                          <span className="text-xs text-slate-500 font-semibold pl-1">
                             {tx('Showing', 'দেখাচ্ছে')}{' '}
                             <strong className="font-mono-num text-slate-800">{filteredRows.length}</strong>/{resultDoc.rows.length}
                           </span>
@@ -2146,7 +2326,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       </div>
 
                       {readinessStats.gradeCounts.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {readinessStats.gradeCounts.map(([grade, count]) => {
                             const active = gradeFilter === grade;
                             return (
@@ -2157,7 +2337,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                   setGradeFilter((cur) => (cur === grade ? '' : grade));
                                   setStatusFilter('all');
                                 }}
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold border font-mono-num cursor-pointer transition-colors ${
+                                className={`px-2.5 py-1 rounded text-xs font-bold border font-mono-num cursor-pointer transition-colors ${
                                   active
                                     ? 'bg-[#0f4c5c] border-[#0f4c5c] text-white'
                                     : grade === 'F'
@@ -2196,13 +2376,13 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     <>
                       {/* Mobile Card View (Always shown on small screens) */}
                       <div className="md:hidden print:hidden divide-y divide-slate-100">
-                        <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px]">
+                        <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-xs">
                           <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={allVisibleSelected}
                               onChange={toggleSelectAllVisible}
-                              className="w-3.5 h-3.5 rounded accent-[#0f4c5c]"
+                              className="w-4 h-4 rounded accent-[#0f4c5c]"
                             />
                             <span>{tx('Select all visible', 'সবগুলো সিলেক্ট করুন')}</span>
                           </label>
@@ -2216,6 +2396,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                           const shareData = buildShareDataForRow(row);
                           const isChecked = selectedIds.has(row.studentId);
                           const isRowPdfBusy = singleRowPdfId === row.studentId;
+                          const isCopied = copiedRowId === row.studentId;
                           const initials = (row.name || 'S')
                             .split(/\s+/)
                             .slice(0, 2)
@@ -2224,24 +2405,24 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                           return (
                             <div
                               key={row.studentId}
-                              className={`p-3.5 space-y-2.5 text-xs ${isChecked ? 'bg-[#ecfeff]/40' : ''}`}
+                              className={`p-4 space-y-3 ${isChecked ? 'bg-[#ecfeff]/45' : ''}`}
                             >
-                              <div className="flex items-start gap-2.5">
+                              <div className="flex items-start gap-3">
                                 <input
                                   type="checkbox"
                                   checked={isChecked}
                                   onChange={() => toggleSelectRow(row.studentId)}
-                                  className="mt-2.5 w-4 h-4 rounded accent-[#0f4c5c] shrink-0"
+                                  className="mt-3 w-4 h-4 rounded accent-[#0f4c5c] shrink-0"
                                 />
                                 <div className="relative shrink-0">
                                   {stuRec?.photoUrl ? (
                                     <img
                                       src={stuRec.photoUrl}
                                       alt={row.name}
-                                      className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                                      className="w-12 h-12 rounded-xl object-cover border border-slate-200"
                                     />
                                   ) : (
-                                    <div className="w-10 h-10 rounded-lg bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-[11px] font-bold text-slate-500">
+                                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-xs font-bold text-slate-500">
                                       {initials}
                                     </div>
                                   )}
@@ -2256,53 +2437,64 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                   className="min-w-0 flex-1 cursor-pointer"
                                   onClick={() => setSelectedStudentRow(row)}
                                 >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="font-bold text-slate-900 truncate">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="text-[15px] font-bold text-slate-900 leading-snug truncate">
                                       <span className="font-mono-num text-[#0f4c5c] mr-1.5">
                                         #{row.roll}
                                       </span>
                                       {row.name}
                                     </div>
                                     <span
-                                      className={`text-[11px] font-bold shrink-0 ${
-                                        row.passed ? 'text-emerald-700' : 'text-rose-700'
+                                      className={`px-2 py-0.5 rounded-md text-xs font-bold shrink-0 ${
+                                        row.passed
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-rose-50 text-rose-700 border border-rose-200'
                                       }`}
                                     >
                                       {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-slate-500 font-mono-num mt-0.5 flex flex-wrap items-center gap-x-2">
-                                    <span>{row.studentCode}</span>
-                                    <span>·</span>
-                                    <span>
+                                  <div className="text-xs text-slate-500 font-mono-num mt-0.5">
+                                    {row.studentCode} · {row.group}
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold">
                                       {row.totalObtained}/{row.totalFull}
                                     </span>
-                                    <span>·</span>
-                                    <span className="font-bold text-[#1e3a8a]">
-                                      {row.gpa.toFixed(2)} ({row.letterGrade})
+                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1e3a8a] font-bold">
+                                      GPA {row.gpa.toFixed(2)}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded font-bold ${
+                                        row.letterGrade === 'F'
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : 'bg-emerald-50 text-emerald-800'
+                                      }`}
+                                    >
+                                      {row.letterGrade}
                                     </span>
                                     {failedCount > 0 && (
                                       <span className="text-rose-600 font-semibold">
-                                        · {failedCount} {tx('fail', 'ফেল')}
+                                        {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
                                       </span>
                                     )}
                                   </div>
                                 </div>
                               </div>
 
-                              <div className="grid grid-cols-4 gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedStudentRow(row)}
-                                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
+                                  className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
-                                  <span>{tx('View', 'দেখুন')}</span>
+                                  <span>{tx('Preview', 'প্রিভিউ')}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handlePrintSingleRow(row)}
-                                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/25 hover:bg-[#cffafe] rounded-lg cursor-pointer"
+                                  className="h-9 inline-flex items-center justify-center gap-1 px-3 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/25 hover:bg-[#cffafe] rounded-lg cursor-pointer"
                                 >
                                   <Printer className="w-3.5 h-3.5" />
                                   <span>{tx('Print', 'প্রিন্ট')}</span>
@@ -2311,7 +2503,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                   type="button"
                                   disabled={isRowPdfBusy || Boolean(bulkPdfProgress)}
                                   onClick={() => void exportSingleRowPdf(row, true)}
-                                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                  className="h-9 inline-flex items-center justify-center gap-1 px-3 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
                                 >
                                   {isRowPdfBusy ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2320,15 +2512,27 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                   )}
                                   <span>PDF</span>
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyVerifyLink(row)}
+                                  title={tx('Copy verify link', 'ভেরিফাই লিংক কপি')}
+                                  className="h-9 w-9 inline-flex items-center justify-center text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                                >
+                                  {isCopied ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
                                 {shareData && (
                                   <a
                                     href={shareData.whatsappUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                                    title="Share on WhatsApp"
+                                    className="h-9 w-9 inline-flex items-center justify-center text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
                                   >
                                     <Share2 className="w-3.5 h-3.5" />
-                                    <span>{tx('Share', 'শেয়ার')}</span>
                                   </a>
                                 )}
                               </div>
@@ -2721,28 +2925,28 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                               : 'hidden'
                         } print:block overflow-x-auto`}
                       >
-                        <table className="w-full text-left border-collapse text-xs">
+                        <table className="w-full text-left border-collapse text-[13px]">
                           <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                              <th className="print:hidden py-2.5 pl-4 pr-2 w-9">
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-xs">
+                              <th className="print:hidden py-3 pl-4 pr-2 w-10">
                                 <input
                                   type="checkbox"
                                   checked={allVisibleSelected}
                                   onChange={toggleSelectAllVisible}
                                   title={tx('Select all visible', 'সবগুলো সিলেক্ট করুন')}
-                                  className="w-3.5 h-3.5 rounded accent-[#0f4c5c] cursor-pointer"
+                                  className="w-4 h-4 rounded accent-[#0f4c5c] cursor-pointer"
                                 />
                               </th>
-                              <th className="py-2.5 px-2">{tx('Roll', 'রোল')}</th>
-                              <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
-                              <th className="py-2.5 px-3 text-right">{tx('Total Obtained', 'প্রাপ্ত মোট')}</th>
-                              <th className="py-2.5 px-3 text-right">
+                              <th className="py-3 px-2">{tx('Roll', 'রোল')}</th>
+                              <th className="py-3 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
+                              <th className="py-3 px-3 text-right">{tx('Total Obtained', 'প্রাপ্ত মোট')}</th>
+                              <th className="py-3 px-3 text-right">
                                 {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
                               </th>
-                              <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                              <th className="py-2.5 px-3 text-center">{tx('Rank', 'মেধাক্রম')}</th>
-                              <th className="py-2.5 px-3 text-center">{tx('Result', 'ফলাফল')}</th>
-                              <th className="print:hidden py-2.5 px-4 text-right">
+                              <th className="py-3 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
+                              <th className="py-3 px-3 text-center">{tx('Rank', 'মেধাক্রম')}</th>
+                              <th className="py-3 px-3 text-center">{tx('Result', 'ফলাফল')}</th>
+                              <th className="print:hidden py-3 px-4 text-right">
                                 {tx('Actions', 'অ্যাকশন')}
                               </th>
                             </tr>
@@ -2767,36 +2971,36 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                     isChecked ? 'bg-[#ecfeff]/45' : ''
                                   }`}
                                 >
-                                  <td className="print:hidden py-2.5 pl-4 pr-2">
+                                  <td className="print:hidden py-3 pl-4 pr-2">
                                     <input
                                       type="checkbox"
                                       checked={isChecked}
                                       onChange={() => toggleSelectRow(row.studentId)}
-                                      className="w-3.5 h-3.5 rounded accent-[#0f4c5c] cursor-pointer"
+                                      className="w-4 h-4 rounded accent-[#0f4c5c] cursor-pointer"
                                     />
                                   </td>
                                   <td
                                     onClick={() => setSelectedStudentRow(row)}
-                                    className="py-2.5 px-2 font-mono-num font-bold text-slate-900 cursor-pointer"
+                                    className="py-3 px-2 font-mono-num font-bold text-slate-900 cursor-pointer"
                                   >
                                     {row.roll}
                                   </td>
                                   <td
                                     onClick={() => setSelectedStudentRow(row)}
-                                    className="py-2.5 px-3 min-w-[210px] cursor-pointer"
+                                    className="py-3 px-3 min-w-[220px] cursor-pointer"
                                   >
-                                    <div className="flex items-center gap-2.5">
+                                    <div className="flex items-center gap-3">
                                       <div className="relative shrink-0">
                                         {stuRec?.photoUrl ? (
                                           <img
                                             src={stuRec.photoUrl}
                                             alt={row.name}
-                                            className="w-9 h-9 rounded-lg object-cover border border-slate-200"
+                                            className="w-10 h-10 rounded-lg object-cover border border-slate-200"
                                           />
                                         ) : (
                                           <div
                                             title={tx('Photo missing', 'ছবি নেই')}
-                                            className="w-9 h-9 rounded-lg bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-[10px] font-bold text-slate-500"
+                                            className="w-10 h-10 rounded-lg bg-slate-100 border border-dashed border-amber-300 flex items-center justify-center text-xs font-bold text-slate-500"
                                           >
                                             {initials}
                                           </div>
@@ -2812,22 +3016,22 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                         <div className="font-semibold text-slate-900 truncate hover:text-[#0f4c5c]">
                                           {row.name}
                                         </div>
-                                        <div className="text-[11px] text-slate-500 font-mono-num">
+                                        <div className="text-xs text-slate-500 font-mono-num">
                                           {row.studentCode} · {row.group}
                                         </div>
                                       </div>
                                     </div>
                                   </td>
-                                  <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
+                                  <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">
                                     {row.totalObtained.toLocaleString('en-US')} /{' '}
                                     {row.totalFull.toLocaleString('en-US')}
                                   </td>
-                                  <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#1e3a8a]">
+                                  <td className="py-3 px-3 text-right font-mono-num font-bold text-[#1e3a8a]">
                                     {row.gpa.toFixed(2)}
                                   </td>
-                                  <td className="py-2.5 px-3 text-center">
+                                  <td className="py-3 px-3 text-center">
                                     <span
-                                      className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded text-[11px] font-bold ${
+                                      className={`inline-block min-w-[32px] px-2 py-0.5 rounded text-xs font-bold ${
                                         row.letterGrade === 'F'
                                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                           : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
@@ -2836,10 +3040,10 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                       {row.letterGrade}
                                     </span>
                                   </td>
-                                  <td className="py-2.5 px-3 text-center font-mono-num font-semibold text-slate-700">
+                                  <td className="py-3 px-3 text-center font-mono-num font-semibold text-slate-700">
                                     {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
                                   </td>
-                                  <td className="py-2.5 px-3 text-center">
+                                  <td className="py-3 px-3 text-center">
                                     <div
                                       className={`font-semibold ${
                                         row.passed ? 'text-emerald-700' : 'text-rose-700'
@@ -2848,17 +3052,17 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                       {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
                                     </div>
                                     {failedCount > 0 && (
-                                      <div className="text-[10px] font-semibold text-rose-500">
+                                      <div className="text-[11px] font-semibold text-rose-500">
                                         {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
                                       </div>
                                     )}
                                   </td>
-                                  <td className="print:hidden py-2.5 px-4 text-right">
-                                    <div className="inline-flex items-center justify-end gap-1">
+                                  <td className="print:hidden py-3 px-4 text-right">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
                                       <button
                                         type="button"
                                         onClick={() => setSelectedStudentRow(row)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg whitespace-nowrap cursor-pointer"
+                                        className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg whitespace-nowrap cursor-pointer"
                                       >
                                         <Eye className="w-3.5 h-3.5" />
                                         <span>{tx('Preview', 'প্রিভিউ')}</span>
@@ -2867,7 +3071,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                         type="button"
                                         onClick={() => handlePrintSingleRow(row)}
                                         title={tx('Print A4 Marksheet', 'A4 মার্কশিট প্রিন্ট')}
-                                        className="p-1.5 text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/25 hover:bg-[#cffafe] rounded-lg cursor-pointer"
+                                        className="h-8 w-8 inline-flex items-center justify-center text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/25 hover:bg-[#cffafe] rounded-lg cursor-pointer"
                                       >
                                         <Printer className="w-3.5 h-3.5" />
                                       </button>
@@ -2876,7 +3080,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                         disabled={isRowPdfBusy || Boolean(bulkPdfProgress)}
                                         onClick={() => void exportSingleRowPdf(row, true)}
                                         title={tx('Download A4 PDF', 'A4 PDF ডাউনলোড')}
-                                        className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                        className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer disabled:opacity-50"
                                       >
                                         {isRowPdfBusy ? (
                                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2889,7 +3093,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                         type="button"
                                         onClick={() => void handleCopyVerifyLink(row)}
                                         title={tx('Copy verify link', 'ভেরিফাই লিংক কপি')}
-                                        className="p-1.5 text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
+                                        className="h-8 w-8 inline-flex items-center justify-center text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
                                       >
                                         {isCopied ? (
                                           <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -2903,7 +3107,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           title="Share on WhatsApp"
-                                          className="p-1.5 text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
+                                          className="h-8 w-8 inline-flex items-center justify-center text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
                                         >
                                           <Share2 className="w-3.5 h-3.5" />
                                         </a>
