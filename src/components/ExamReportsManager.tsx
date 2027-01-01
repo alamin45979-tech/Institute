@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CloudUpload,
   Columns2,
   Copy,
   Download,
@@ -35,6 +36,7 @@ import {
   buildTranscriptSerial,
   buildVerifyUrl,
   compressSignatureImage,
+  computePublicTranscriptToken,
   computeTranscriptVerificationCode,
   loadConductMap,
   loadTranscriptAssets,
@@ -43,6 +45,10 @@ import {
   type ConductRating,
   type TranscriptAssets,
 } from '../lib/transcriptUtils';
+import {
+  syncPublicTranscriptBatch,
+  syncSinglePublicTranscript,
+} from '../lib/publicTranscripts';
 import {
   AcademicTranscriptSheet,
   type PreviousTermInfo,
@@ -179,6 +185,9 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [resultDoc, setResultDoc] = useState<ExamResultDoc | null>(null);
   const [loading, setLoading] = useState(false);
   const [updatingPublish, setUpdatingPublish] = useState(false);
+  const [qrSyncProgress, setQrSyncProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
   const [selectedStudentRow, setSelectedStudentRow] = useState<ExamStudentTabulationRow | null>(
     null
   );
@@ -452,10 +461,74 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     });
   };
 
+  const syncOnlineQrForRows = async (
+    rowsToSync: ExamStudentTabulationRow[],
+    silent = false
+  ) => {
+    if (!resultDoc || !canEdit || !currentUid || rowsToSync.length === 0) return;
+    if (!silent) {
+      if (qrSyncProgress) return;
+      setFeedback(null);
+      setQrSyncProgress({ current: 0, total: rowsToSync.length });
+    }
+    try {
+      const studentById = new Map<string, StudentRecord>();
+      for (const s of students) studentById.set(s.id, s);
+      const res = await syncPublicTranscriptBatch({
+        institute,
+        resultDoc,
+        rows: rowsToSync,
+        studentById,
+        gradeRules: examSetup.gradeRules,
+        classOrder: masterConfig.classes,
+        assets,
+        conductMap,
+        options: { ...transcriptOpts, customRemark: '' },
+        updatedByUid: currentUid,
+        onProgress: silent
+          ? undefined
+          : (done, total) => setQrSyncProgress({ current: done, total }),
+      });
+      if (!silent) {
+        if (res.failed > 0 && res.synced === 0 && res.skipped === 0) {
+          setFeedback({
+            type: 'error',
+            text: tx(
+              'Could not sync online QR marksheets. Please check your internet connection.',
+              'অনলাইন QR মার্কশিট সিঙ্ক করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।'
+            ),
+          });
+        } else {
+          setFeedback({
+            type: 'success',
+            text: tx(
+              `Online QR Ready! ${res.synced} updated, ${res.skipped} already up-to-date${res.failed ? `, ${res.failed} failed` : ''}.`,
+              `অনলাইন QR প্রস্তুত! ${res.synced}টি আপডেট হয়েছে, ${res.skipped}টি আগে থেকেই হালনাগাদ${res.failed ? `, ${res.failed}টি ব্যর্থ` : ''}।`
+            ),
+          });
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        setFeedback({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : tx('Failed to sync online QR marksheets.', 'অনলাইন QR মার্কশিট সিঙ্ক করা যায়নি।'),
+        });
+      }
+    } finally {
+      if (!silent) setQrSyncProgress(null);
+    }
+  };
+
   const exportSingleRowPdf = async (stuRow: ExamStudentTabulationRow, fromListButton = false) => {
     if (!resultDoc || bulkPdfProgress) return;
     if (fromListButton) setSingleRowPdfId(stuRow.studentId);
     else setDownloadingPdf(true);
+    // Keep online QR snapshot in sync silently in background
+    void syncOnlineQrForRows([stuRow], true);
     try {
       const canvas = await renderOffscreenSheetToCanvas(stuRow, 2);
       if (!canvas) {
@@ -512,6 +585,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const handleBulkPrint = () => {
     const targets = getRowsForBulkAction();
     if (!resultDoc || targets.length === 0) return;
+    void syncOnlineQrForRows(targets, true);
     setSelectedStudentRow(null);
     setSinglePrintRow(null);
     setBulkPrintMode(true);
@@ -524,6 +598,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
   const handlePrintSingleRow = (stuRow: ExamStudentTabulationRow) => {
     if (!resultDoc) return;
+    void syncOnlineQrForRows([stuRow], true);
     setSelectedStudentRow(null);
     setBulkPrintMode(false);
     setSinglePrintRow(stuRow);
@@ -537,6 +612,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const handleExportAllPdf = async () => {
     const rowsToExport = [...getRowsForBulkAction()];
     if (!resultDoc || rowsToExport.length === 0 || bulkPdfProgress) return;
+    void syncOnlineQrForRows(rowsToExport, true);
     setFeedback(null);
     setBulkPdfProgress({ current: 0, total: rowsToExport.length });
     try {
@@ -866,6 +942,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       row.studentId
     );
     const verifyCode = computeTranscriptVerificationCode(institute.id, resultDoc, row);
+    const publicToken = computePublicTranscriptToken(
+      institute.id,
+      resultDoc.resultId,
+      row.studentId,
+      verifyCode
+    );
     const verifyUrl = buildVerifyUrl({
       instituteCode: institute.code,
       instituteName: institute.name,
@@ -881,7 +963,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       grade: row.letterGrade,
       passed: row.passed,
       verifyCode,
-      compact: false,
+      publicToken,
+      compact: true,
     });
     const summaryText = [
       `${institute.name}`,
@@ -890,7 +973,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       `Class: ${resultDoc.className} (${resultDoc.section})`,
       `Marks: ${row.totalObtained}/${row.totalFull} | GPA: ${row.gpa.toFixed(2)} | Grade: ${row.letterGrade}`,
       `Status: ${row.passed ? 'PASSED' : 'FAILED'}`,
-      `Verify: ${verifyUrl}`,
+      `Online Marksheet: ${verifyUrl}`,
     ].join('\n');
     const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
     return { serialNo, verifyCode, verifyUrl, whatsappUrl };
@@ -903,8 +986,23 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   }, [selectedStudentRow, resultDoc, institute.id, institute.code, institute.name]);
 
   const handleCopyVerifyLink = async (row?: ExamStudentTabulationRow) => {
+    const targetRow = row || selectedStudentRow;
     const target = row ? buildShareDataForRow(row) : selectedShareData;
-    if (!target) return;
+    if (!target || !targetRow || !resultDoc) return;
+    if (canEdit && currentUid) {
+      void syncSinglePublicTranscript({
+        institute,
+        resultDoc,
+        row: targetRow,
+        student: students.find((s) => s.id === targetRow.studentId) || null,
+        gradeRules: examSetup.gradeRules,
+        classOrder: masterConfig.classes,
+        assets,
+        conduct: conductMap[targetRow.studentId] || '',
+        options: { ...transcriptOpts, customRemark: '' },
+        updatedByUid: currentUid,
+      }).catch(() => {});
+    }
     try {
       await navigator.clipboard.writeText(target.verifyUrl);
       if (row) {
@@ -952,12 +1050,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
         {activeTab === 'layout' && (
           <div className="space-y-3">
-            {/* 5-Template Visual Picker Cards */}
+            {/* 6-Template Visual Picker Cards */}
             <div>
               <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
                 {tx('Choose Marksheet Template:', 'মার্কশিট টেমপ্লেট বাছাই করুন:')}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                 {(
                   [
                     {
@@ -968,6 +1066,15 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       bar: 'bg-[#0f4c5c]',
                       accent: 'bg-[#b48a3e]',
                       tint: 'bg-[#f4f8f9]',
+                    },
+                    {
+                      id: 'center',
+                      name: tx('Center Crest', 'সেন্টার লোগো'),
+                      desc: tx('Center Logo · Left Photo', 'মাঝে লোগো · বামে ছবি'),
+                      outer: 'border-[2px] border-double border-[#1e3a5f]',
+                      bar: 'bg-[#1e3a5f]',
+                      accent: 'bg-[#b88b32]',
+                      tint: 'bg-[#f6f8fc]',
                     },
                     {
                       id: 'modern',
@@ -1021,7 +1128,18 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     >
                       {/* Mini Swatch Preview */}
                       <div className={`h-11 rounded-md overflow-hidden mb-1.5 flex flex-col justify-between p-1 ${t.outer} ${t.tint}`}>
-                        <div className={`h-2 w-full rounded-[2px] ${t.bar}`} />
+                        {t.id === 'center' ? (
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="w-2.5 h-3 rounded-[1px] bg-[#1e3a5f]/30 border border-[#b88b32]/70 shrink-0" />
+                            <div className="flex flex-col items-center gap-[1.5px] flex-1">
+                              <div className="w-2.5 h-2.5 rounded-full bg-[#1e3a5f] border border-[#b88b32]" />
+                              <div className="h-[2px] w-4/5 rounded bg-[#1e3a5f]/65" />
+                            </div>
+                            <div className="w-2.5 h-3 rounded-[1px] bg-slate-300/80 shrink-0" />
+                          </div>
+                        ) : (
+                          <div className={`h-2 w-full rounded-[2px] ${t.bar}`} />
+                        )}
                         <div className="space-y-[2px]">
                           <div className="h-[3px] w-4/5 rounded bg-slate-300/90" />
                           <div className="flex items-center gap-1">
@@ -1261,10 +1379,16 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const nextPublished = !resultDoc.published;
       await togglePublishExamResult(institute.id, currentUid, resultDoc.resultId, nextPublished);
       setResultDoc({ ...resultDoc, published: nextPublished });
+      if (nextPublished) {
+        void syncOnlineQrForRows(resultDoc.rows, true);
+      }
       setFeedback({
         type: 'success',
         text: nextPublished
-          ? tx('Result status marked as Published.', 'ফলাফল প্রকাশিত (Published) হিসেবে চিহ্নিত হয়েছে।')
+          ? tx(
+              'Result published and online QR marksheets are syncing.',
+              'ফলাফল প্রকাশিত হয়েছে এবং অনলাইন QR মার্কশিট সিঙ্ক হচ্ছে।'
+            )
           : tx('Result reverted to Draft / Unpublished.', 'ফলাফল ড্রাফট অবস্থায় ফেরানো হয়েছে।'),
       });
     } catch (err) {
@@ -1758,13 +1882,15 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     <span className="text-slate-600 font-medium">
                       {transcriptOpts.template === 'royal'
                         ? tx('Royal Navy', 'রয়্যাল নেভি')
-                        : transcriptOpts.template === 'emerald'
-                          ? tx('Emerald Heritage', 'এমেরাল্ড হেরিটেজ')
-                          : transcriptOpts.template === 'minimal'
-                            ? tx('Ink-Saver B&W', 'সাদাকালো মিনিমাল')
-                            : transcriptOpts.template === 'modern'
-                              ? tx('Modern Clean', 'মডার্ন ক্লিন')
-                              : tx('Board Classic', 'বোর্ড ক্লাসিক')}
+                        : transcriptOpts.template === 'center'
+                          ? tx('Center Crest', 'সেন্টার লোগো')
+                          : transcriptOpts.template === 'emerald'
+                            ? tx('Emerald Heritage', 'এমেরাল্ড হেরিটেজ')
+                            : transcriptOpts.template === 'minimal'
+                              ? tx('Ink-Saver B&W', 'সাদাকালো মিনিমাল')
+                              : transcriptOpts.template === 'modern'
+                                ? tx('Modern Clean', 'মডার্ন ক্লিন')
+                                : tx('Board Classic', 'বোর্ড ক্লাসিক')}
                       {transcriptOpts.showQr ? ' · QR On' : ''}
                       {transcriptOpts.bwMode ? ' · B&W' : ''}
                       {transcriptOpts.bnDigits ? ` · ${tx('BN Digits', 'বাংলা সংখ্যা')}` : ''}
@@ -1779,8 +1905,40 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     </span>
                   </div>
 
-                  {/* Quick Marksheet Language Switch right in the bar */}
-                  <div className="flex items-center gap-2.5 ml-auto">
+                  {/* Quick Online QR Sync + Marksheet Language Switch right in the bar */}
+                  <div className="flex flex-wrap items-center gap-2 ml-auto">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={Boolean(qrSyncProgress) || getRowsForBulkAction().length === 0}
+                        onClick={() => void syncOnlineQrForRows(getRowsForBulkAction(), false)}
+                        className="h-6 px-2.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 transition-colors"
+                        title={tx(
+                          'Upload selected/filtered marksheets so QR scan opens the exact full marksheet online',
+                          'QR স্ক্যান করলে যেন হুবহু পুরো মার্কশিট অনলাইন থেকে দেখায় সেজন্য সিঙ্ক করুন'
+                        )}
+                      >
+                        {qrSyncProgress ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>
+                              {tx('Syncing', 'সিঙ্ক হচ্ছে')} {qrSyncProgress.current}/
+                              {qrSyncProgress.total}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <CloudUpload className="w-3 h-3" />
+                            <span>
+                              {tx(
+                                `Sync QR Online (${getRowsForBulkAction().length})`,
+                                `অনলাইন QR সিঙ্ক (${getRowsForBulkAction().length})`
+                              )}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
                     <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-50 p-0.5">
                       <button
                         type="button"

@@ -1573,5 +1573,76 @@ service cloud.firestore {
           )
         );
     }
+
+    function isValidPublicTranscript(data) {
+      return data.keys().hasAll([
+          'token', 'instituteId', 'serialNo', 'verifyCode', 'active',
+          'snapshotJson', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'instituteId', 'serialNo', 'verifyCode', 'active',
+          'snapshotJson', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.token) &&
+        isValidId(data.instituteId) &&
+        data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 80 &&
+        data.verifyCode is string && data.verifyCode.size() >= 4 && data.verifyCode.size() <= 32 &&
+        data.active is bool &&
+        data.snapshotJson is string && data.snapshotJson.size() >= 2 && data.snapshotJson.size() <= 280000 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /publicTranscripts/{token} {
+      allow get: if isValidId(token);
+      allow list: if false;
+      allow create: if isValidId(token) &&
+        isVerifiedUser() &&
+        isValidPublicTranscript(incoming()) &&
+        incoming().token == token &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(incoming().instituteId) &&
+            (
+              isInstituteAdmin(incoming().instituteId) ||
+              canAccessModule(incoming().instituteId, 'exams', ['edit'], ['teacher', 'staff'])
+            )
+          )
+        );
+      allow update: if isValidId(token) &&
+        isVerifiedUser() &&
+        isValidPublicTranscript(incoming()) &&
+        incoming().token == existing().token &&
+        incoming().instituteId == existing().instituteId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(existing().instituteId) &&
+            (
+              isInstituteAdmin(existing().instituteId) ||
+              canAccessModule(existing().instituteId, 'exams', ['edit'], ['teacher', 'staff'])
+            )
+          )
+        );
+      allow delete: if isValidId(token) &&
+        (
+          isSuperAdmin() ||
+          (
+            isInstituteActive(existing().instituteId) &&
+            (
+              isInstituteAdmin(existing().instituteId) ||
+              canAccessModule(existing().instituteId, 'exams', ['edit'], ['teacher', 'staff'])
+            )
+          )
+        );
+    }
   }
 }

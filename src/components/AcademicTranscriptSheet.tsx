@@ -15,14 +15,22 @@ import {
   buildVerifyUrl,
   computeCombinedOverallSummary,
   computeHighestCombinedByGroup,
+  computePublicTranscriptToken,
   computeTranscriptVerificationCode,
   localizeDigits,
   numberToWordsEn,
   type ConductRating,
   type TranscriptAssets,
 } from '../lib/transcriptUtils';
+import type { PublicTranscriptStatsOverride } from '../lib/publicTranscripts';
 
-export type TranscriptTemplate = 'classic' | 'modern' | 'royal' | 'emerald' | 'minimal';
+export type TranscriptTemplate =
+  | 'classic'
+  | 'modern'
+  | 'royal'
+  | 'emerald'
+  | 'minimal'
+  | 'center';
 
 export interface TranscriptDisplayOptions {
   template: TranscriptTemplate;
@@ -61,6 +69,7 @@ export interface AcademicTranscriptSheetProps {
   options: TranscriptDisplayOptions;
   sheetRef?: React.Ref<HTMLDivElement>;
   forceDesktopLayout?: boolean;
+  statsOverride?: PublicTranscriptStatsOverride;
 }
 
 const DEFAULT_GPA5_RULES: GradeRuleItem[] = [
@@ -159,14 +168,17 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   options,
   sheetRef,
   forceDesktopLayout = false,
+  statsOverride,
 }) => {
   const { lang } = useLanguage();
   const isBn = (options.transcriptLang || lang) === 'bn';
   const tx = (en: string, bn: string) => (isBn ? bn : en);
   const tpl: TranscriptTemplate = options.template || 'classic';
-  const isClassic = tpl === 'classic';
-  const hasOrnateFrame = tpl === 'classic' || tpl === 'royal' || tpl === 'emerald';
-  const useSerifHeading = tpl === 'classic' || tpl === 'royal' || tpl === 'emerald';
+  const isCenterLogo = tpl === 'center';
+  const hasOrnateFrame =
+    tpl === 'classic' || tpl === 'royal' || tpl === 'emerald' || tpl === 'center';
+  const useSerifHeading =
+    tpl === 'classic' || tpl === 'royal' || tpl === 'emerald' || tpl === 'center';
   const bw = options.bwMode || tpl === 'minimal';
   const desk = forceDesktopLayout;
   const num = (v: string | number) => localizeDigits(v, options.bnDigits || isBn);
@@ -216,6 +228,14 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     const hasCtBySub: Record<string, boolean> = {};
 
     for (const col of resultDoc.subjectColumns) {
+      if (statsOverride) {
+        highestBySub[col.subjectId] = statsOverride.highestBySub[col.subjectId] ?? 0;
+        hasPracticalBySub[col.subjectId] = Boolean(
+          statsOverride.hasPracticalBySub[col.subjectId]
+        );
+        hasCtBySub[col.subjectId] = Boolean(statsOverride.hasCtBySub[col.subjectId]);
+        continue;
+      }
       let max = 0;
       let anyPr = false;
       let anyCt = false;
@@ -272,7 +292,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       gpaWithoutOptional,
       totalPct,
     };
-  }, [resultDoc, row]);
+  }, [resultDoc, row, statsOverride]);
 
   const rawSubjectRows = useMemo(
     () =>
@@ -297,9 +317,14 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   const hasAnyCombined = displayRows.some((d) => Boolean(d.combined));
 
   const highestCombinedByGroup = useMemo(
-    () => (hasAnyCombined ? computeHighestCombinedByGroup(resultDoc) : {}),
-    [hasAnyCombined, resultDoc]
+    () =>
+      hasAnyCombined
+        ? statsOverride?.highestCombinedByGroup || computeHighestCombinedByGroup(resultDoc)
+        : {},
+    [hasAnyCombined, resultDoc, statsOverride]
   );
+
+  const totalStudentsCount = statsOverride?.totalStudents ?? resultDoc.rows.length;
 
   const combinedSummary = useMemo(
     () =>
@@ -335,6 +360,17 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     [institute.id, resultDoc, row]
   );
 
+  const publicToken = useMemo(
+    () =>
+      computePublicTranscriptToken(
+        institute.id,
+        resultDoc.resultId,
+        row.studentId,
+        verificationCode
+      ),
+    [institute.id, resultDoc.resultId, row.studentId, verificationCode]
+  );
+
   const qrSvg = useMemo(() => {
     if (!options.showQr) return null;
     try {
@@ -353,6 +389,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         grade: effectiveLetterGrade,
         passed: effectivePassed,
         verifyCode: verificationCode,
+        publicToken,
         compact: true,
       });
       const matrix = encodeQrMatrix(compactUrl);
@@ -372,6 +409,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     effectiveLetterGrade,
     effectivePassed,
     verificationCode,
+    publicToken,
   ]);
 
   const promotionLabel = useMemo(() => {
@@ -518,6 +556,36 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
         topBarStyle: undefined as string | undefined,
       };
     }
+    if (tpl === 'center') {
+      return {
+        accentText: 'text-[#1e3a5f]',
+        titleText: 'text-[#13294b]',
+        outerBorder: 'border-[3px] border-double border-[#1e3a5f]',
+        innerBorder: 'border border-[#b88b32]/75',
+        cornerColor: 'border-[#b88b32]',
+        headerDivider: 'border-b-2 border-[#b88b32]/55',
+        logoBorder: 'border-[#b88b32]/65',
+        logoFallbackBg: 'bg-[#1e3a5f] text-[#f5df98] border-[#b88b32]',
+        hairlineColor: 'bg-[#b88b32]/75',
+        bannerClass: 'bg-[#1e3a5f] text-[#fdf7e7] border border-[#b88b32]/65',
+        bannerIcon: 'text-[#f0cf70]',
+        scaleBorder: 'border-[#1e3a5f]/40',
+        scaleHeader: 'bg-[#1e3a5f] text-white',
+        scaleSubHead: 'bg-[#f4f7fb] text-[#1e3a5f] border-[#1e3a5f]/20',
+        photoBorder: 'border-[#b88b32]',
+        photoFallback: 'bg-[#f2f5fa] text-[#1e3a5f]',
+        tableBorder: 'border-[#1e3a5f]/40',
+        theadClass: 'bg-[#1e3a5f] text-white border-b-2 border-[#b88b32]/85',
+        theadCellBorder: 'border-r border-white/15',
+        zebraBg: 'bg-[#f6f8fc]',
+        tfootClass: 'bg-[#edf2f8] border-[#1e3a5f]/45 text-[#13294b]',
+        softBoxClass: 'bg-[#f9fbfd] border-[#1e3a5f]/25',
+        watermarkColor: 'border-[#1e3a5f] text-[#1e3a5f]',
+        chartBar: 'bg-[#1e3a5f]',
+        qrBorder: 'border-[#b88b32]/70 bg-[#fafbfe]',
+        topBarStyle: undefined as string | undefined,
+      };
+    }
     if (tpl === 'modern') {
       return {
         accentText: 'text-[#0f4c5c]',
@@ -650,27 +718,86 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   : 'flex-col sm:flex-row print:flex-row items-center print:items-center'
               } justify-between gap-3`}
             >
-              {/* Left: Institute Logo */}
-              <div className="shrink-0 flex items-center justify-center">
-                {institute.logoDataUrl ? (
-                  <img
-                    src={institute.logoDataUrl}
-                    alt={institute.name}
-                    className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${theme.logoBorder}`}
-                  />
+              {/* Left Slot: Student Photo (Center Crest template) OR Institute Logo (all other 5 templates) */}
+              {isCenterLogo ? (
+                options.showPhoto ? (
+                  <div className="shrink-0 flex items-center justify-center">
+                    <div
+                      className={`w-[72px] h-[88px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center shadow-2xs ${theme.photoBorder}`}
+                    >
+                      {student?.photoUrl && !photoFailed ? (
+                        <img
+                          src={student.photoUrl}
+                          alt={row.name}
+                          loading="eager"
+                          decoding="sync"
+                          onError={() => setPhotoFailed(true)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center px-1">
+                          <div
+                            className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center mx-auto ${theme.photoFallback}`}
+                          >
+                            {initials}
+                          </div>
+                          <div className="text-[7.5px] font-semibold text-slate-400 uppercase mt-1">
+                            Photo
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 ) : (
-                  <div
-                    className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-[3px] shadow-xs ${theme.logoFallbackBg}`}
-                  >
-                    {institute.logoInitials || 'SCH'}
+                  <div className={`${desk ? 'block' : 'hidden sm:block print:block'} w-[72px] shrink-0`} />
+                )
+              ) : (
+                <div className="shrink-0 flex items-center justify-center">
+                  {institute.logoDataUrl ? (
+                    <img
+                      src={institute.logoDataUrl}
+                      alt={institute.name}
+                      className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} object-contain rounded-lg border bg-white p-1 shadow-xs ${theme.logoBorder}`}
+                    />
+                  ) : (
+                    <div
+                      className={`${desk ? 'w-[70px] h-[70px]' : 'w-[60px] h-[60px] sm:w-[70px] sm:h-[70px] print:w-[66px] print:h-[66px]'} rounded-full flex items-center justify-center font-extrabold text-lg tracking-wider border-[3px] shadow-xs ${theme.logoFallbackBg}`}
+                    >
+                      {institute.logoInitials || 'SCH'}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Center: Optional Centered Logo (Center Crest) + Institute Title & Transcript Banner */}
+              <div className="flex-1 text-center min-w-0 px-1">
+                {isCenterLogo && (
+                  <div className="flex justify-center mb-1">
+                    {institute.logoDataUrl ? (
+                      <img
+                        src={institute.logoDataUrl}
+                        alt={institute.name}
+                        className="w-[46px] h-[46px] print:w-[42px] print:h-[42px] object-contain rounded-full border bg-white p-0.5 shadow-xs border-[#b88b32]/65"
+                      />
+                    ) : (
+                      <div
+                        className={`w-[46px] h-[46px] print:w-[42px] print:h-[42px] rounded-full flex items-center justify-center font-extrabold text-sm tracking-wider border-2 shadow-xs ${theme.logoFallbackBg}`}
+                      >
+                        {institute.logoInitials || 'SCH'}
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-
-              {/* Center: Institute Title & Transcript Banner */}
-              <div className="flex-1 text-center min-w-0 px-1">
                 <h2
-                  className={`${desk ? 'text-[19px]' : 'text-base sm:text-[19px] print:text-[18px]'} font-extrabold leading-tight tracking-tight ${theme.titleText} ${useSerifHeading ? 'font-serif' : ''}`}
+                  className={`${
+                    isCenterLogo
+                      ? desk
+                        ? 'text-[17px]'
+                        : 'text-[15px] sm:text-[17px] print:text-[16.5px]'
+                      : desk
+                        ? 'text-[19px]'
+                        : 'text-base sm:text-[19px] print:text-[18px]'
+                  } font-extrabold leading-tight tracking-tight ${theme.titleText} ${useSerifHeading ? 'font-serif' : ''}`}
                 >
                   {instituteHeading}
                 </h2>
@@ -867,7 +994,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
               </div>
             </div>
 
-            {options.showPhoto && (
+            {options.showPhoto && !isCenterLogo && (
               <div
                 className={`shrink-0 ${
                   desk ? 'self-stretch' : 'self-center sm:self-stretch print:self-stretch'
@@ -1346,7 +1473,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   {row.meritPosition > 0 ? num(getOrdinal(row.meritPosition)) : '—'}
                 </div>
                 <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
-                  {tx('of', 'মোট')} {num(resultDoc.rows.length)} {tx('students', 'জন')}
+                  {tx('of', 'মোট')} {num(totalStudentsCount)} {tx('students', 'জন')}
                 </div>
               </div>
 

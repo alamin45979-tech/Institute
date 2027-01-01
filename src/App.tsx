@@ -550,7 +550,7 @@ function PortalApp() {
 
   if (verifyParams) {
     return (
-      <div key={`verify-${verifyParams.vc || verifyParams.sl}`} className="ip-anim-fade">
+      <div key={`verify-${verifyParams.pt || verifyParams.vc || verifyParams.sl}`} className="ip-anim-fade">
         <Suspense fallback={workspaceFallback}>
           <ResultVerifyPage data={verifyParams} onBackToPortal={handleExitVerify} />
         </Suspense>

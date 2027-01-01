@@ -116,6 +116,29 @@ export function buildTranscriptSerial(
   return `TR-${cleanCode}-${cleanYear}-${cleanStu}`;
 }
 
+export function computePublicTranscriptToken(
+  instituteId: string,
+  resultId: string,
+  studentId: string,
+  verifyCode: string
+): string {
+  const seed = `pt-v1|${instituteId}|${resultId}|${studentId}|${verifyCode}`;
+  let h1 = 0x811c9dc5 ^ seed.length;
+  let h2 = 0x9e3779b9 ^ seed.length;
+  for (let i = 0; i < seed.length; i += 1) {
+    const ch = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619);
+    h2 = Math.imul(h2 ^ ch, 2246822507);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 15), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const partA =
+    (h1 >>> 0).toString(36).toLowerCase().padStart(6, '0').slice(0, 6) +
+    (h2 >>> 0).toString(36).toLowerCase().padStart(6, '0').slice(0, 6);
+  const cleanVc = verifyCode.replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 12);
+  return `tr_${partA}_${cleanVc}`;
+}
+
 export function buildVerifyUrl(params: {
   origin?: string;
   instituteCode: string;
@@ -132,6 +155,7 @@ export function buildVerifyUrl(params: {
   grade: string;
   passed: boolean;
   verifyCode: string;
+  publicToken?: string;
   compact?: boolean;
 }): string {
   const base =
@@ -139,6 +163,11 @@ export function buildVerifyUrl(params: {
     (typeof window !== 'undefined' ? window.location.origin : 'https://institute-teal-five.vercel.app');
   const q = new URLSearchParams();
   q.set('verify', '1');
+  if (params.publicToken) {
+    q.set('pt', params.publicToken);
+    q.set('vc', params.verifyCode);
+    return `${base}/?${q.toString()}`;
+  }
   q.set('eiin', params.instituteCode || '');
   q.set('sl', params.serialNo);
   q.set('id', params.studentCode);
