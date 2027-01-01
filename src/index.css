@@ -199,6 +199,26 @@
     overflow: hidden !important;
   }
 
+  @page tabulation-landscape {
+    size: A4 landscape;
+    margin: 6mm;
+  }
+
+  .tabulation-print-page {
+    page: tabulation-landscape;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .tabulation-print-page thead {
+    display: table-header-group !important;
+  }
+
+  .tabulation-print-page tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
   .ip-anim-fade,
   .ip-anim-screen,
   .ip-anim-backdrop,

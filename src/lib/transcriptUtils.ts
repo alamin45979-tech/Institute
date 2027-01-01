@@ -222,6 +222,162 @@ export function localizeSubjectName(name: string, isBn: boolean): string {
   return paperSuffix ? `${base}${paperSuffix}` : trimmed;
 }
 
+const SHORT_SUBJECT_EN_MAP: Record<string, string> = {
+  bangla: 'Ban',
+  bengali: 'Ban',
+  english: 'Eng',
+  mathematics: 'Math',
+  math: 'Math',
+  'general math': 'Math',
+  'higher math': 'H.Math',
+  'higher mathematics': 'H.Math',
+  religion: 'Rel.',
+  'islam and moral education': 'Islam',
+  'islam studies': 'Islam',
+  'islamic studies': 'Islam',
+  islam: 'Islam',
+  'hindu religion': 'Hindu',
+  hinduism: 'Hindu',
+  'christian religion': 'Christ.',
+  'buddhist religion': 'Budd.',
+  ict: 'ICT',
+  'information and communication technology': 'ICT',
+  'information & communication technology': 'ICT',
+  'bd & global studies': 'BGS',
+  'bd and global studies': 'BGS',
+  'bangladesh & global studies': 'BGS',
+  'bangladesh and global studies': 'BGS',
+  bgs: 'BGS',
+  science: 'Sci',
+  'general science': 'Sci',
+  physics: 'Phy',
+  chemistry: 'Chem',
+  biology: 'Bio',
+  'agriculture studies': 'Agri',
+  agriculture: 'Agri',
+  'home science': 'H.Sci',
+  'physical education': 'P.Ed',
+  'arts & crafts': 'Arts',
+  'arts and crafts': 'Arts',
+  'work & life oriented education': 'W.Life',
+  'career education': 'Career',
+  accounting: 'Acct',
+  'finance & banking': 'Fin.',
+  'finance and banking': 'Fin.',
+  'business entrepreneurship': 'B.Ent',
+  'business organization': 'B.Org',
+  management: 'Mgmt',
+  marketing: 'Mktg',
+  economics: 'Econ',
+  civics: 'Civics',
+  'civics & citizenship': 'Civics',
+  'civics & good governance': 'Civics',
+  history: 'Hist',
+  'history & world civilization': 'Hist',
+  'islamic history': 'I.Hist',
+  geography: 'Geog',
+  'geography & environment': 'Geog',
+  sociology: 'Socio',
+  'social work': 'S.Work',
+  logic: 'Logic',
+  psychology: 'Psych',
+  statistics: 'Stat',
+  'social science': 'S.Sci',
+  arabic: 'Arab',
+  quran: 'Quran',
+  'quran majid': 'Quran',
+  hadith: 'Hadith',
+  fiqh: 'Fiqh',
+  aqaid: 'Aqaid',
+};
+
+const SHORT_SUBJECT_BN_MAP: Record<string, string> = {
+  bangla: 'বাংলা',
+  bengali: 'বাংলা',
+  english: 'ইংরেজি',
+  mathematics: 'গণিত',
+  math: 'গণিত',
+  'general math': 'গণিত',
+  'higher math': 'উ.গণিত',
+  'higher mathematics': 'উ.গণিত',
+  religion: 'ধর্ম',
+  'islam and moral education': 'ইসলাম',
+  'islam studies': 'ইসলাম',
+  'islamic studies': 'ইসলাম',
+  islam: 'ইসলাম',
+  'hindu religion': 'হিন্দু',
+  hinduism: 'হিন্দু',
+  'christian religion': 'খ্রিস্ট',
+  'buddhist religion': 'বৌদ্ধ',
+  ict: 'আইসিটি',
+  'information and communication technology': 'আইসিটি',
+  'information & communication technology': 'আইসিটি',
+  'bd & global studies': 'বা.ও বি.',
+  'bd and global studies': 'বা.ও বি.',
+  'bangladesh & global studies': 'বা.ও বি.',
+  'bangladesh and global studies': 'বা.ও বি.',
+  bgs: 'বা.ও বি.',
+  science: 'বিজ্ঞান',
+  'general science': 'বিজ্ঞান',
+  physics: 'পদার্থ',
+  chemistry: 'রসায়ন',
+  biology: 'জীববিজ্ঞান',
+  'agriculture studies': 'কৃষি',
+  agriculture: 'কৃষি',
+  'home science': 'গার্হস্থ্য',
+  'physical education': 'শা.শিক্ষা',
+  'arts & crafts': 'চারু ও কা.',
+  'arts and crafts': 'চারু ও কা.',
+  'work & life oriented education': 'কর্মশিক্ষা',
+  'career education': 'ক্যারিয়ার',
+  accounting: 'হিসাববি.',
+  'finance & banking': 'ফিন্যান্স',
+  'finance and banking': 'ফিন্যান্স',
+  'business entrepreneurship': 'ব্য.উদ্যোগ',
+  'business organization': 'ব্য.সংগঠন',
+  management: 'ব্যবস্থাপনা',
+  marketing: 'বিপণন',
+  economics: 'অর্থনীতি',
+  civics: 'পৌরনীতি',
+  'civics & citizenship': 'পৌরনীতি',
+  'civics & good governance': 'পৌরনীতি',
+  history: 'ইতিহাস',
+  'history & world civilization': 'ইতিহাস',
+  'islamic history': 'ই.ইতিহাস',
+  geography: 'ভূগোল',
+  'geography & environment': 'ভূগোল',
+  sociology: 'সমাজবি.',
+  'social work': 'সমাজকর্ম',
+  logic: 'যুক্তিবি.',
+  psychology: 'মনোবি.',
+  statistics: 'পরিসংখ্যান',
+  'social science': 'সমাজবি.',
+  arabic: 'আরবি',
+  quran: 'কুরআন',
+  'quran majid': 'কুরআন',
+  hadith: 'হাদিস',
+  fiqh: 'ফিকাহ',
+  aqaid: 'আকাইদ',
+};
+
+export function formatShortSubjectName(name: string, isBn: boolean): string {
+  const trimmed = name.trim();
+  const parsed = stripPaperSuffix(trimmed);
+  const baseLower = parsed.base.toLowerCase().replace(/\s+/g, ' ');
+  const dict = isBn ? SHORT_SUBJECT_BN_MAP : SHORT_SUBJECT_EN_MAP;
+  let shortBase = dict[baseLower];
+  if (!shortBase) {
+    shortBase = isBn
+      ? localizeSubjectName(parsed.base, true)
+      : parsed.base.length > 10
+        ? `${parsed.base.slice(0, 9)}.`
+        : parsed.base;
+  }
+  if (parsed.paper === 1) return isBn ? `${shortBase} ১ম` : `${shortBase}-1`;
+  if (parsed.paper === 2) return isBn ? `${shortBase} ২য়` : `${shortBase}-2`;
+  return shortBase;
+}
+
 const CLASS_BN_MAP: Record<string, string> = {
   play: 'প্লে',
   nursery: 'নার্সারি',
@@ -582,7 +738,7 @@ export interface SubjectDisplayRow {
 const PAPER_1_RE = /\s+(1st|first|i|১ম|প্রথম)(?:\s+(paper|part|পত্র))?$/i;
 const PAPER_2_RE = /\s+(2nd|second|ii|২য়|২য়|দ্বিতীয়|দ্বিতীয়)(?:\s+(paper|part|পত্র))?$/i;
 
-function stripPaperSuffix(name: string): { base: string; paper: 1 | 2 | null } {
+export function stripPaperSuffix(name: string): { base: string; paper: 1 | 2 | null } {
   const trimmed = name.trim();
   if (PAPER_1_RE.test(trimmed)) {
     return { base: trimmed.replace(PAPER_1_RE, '').trim(), paper: 1 };

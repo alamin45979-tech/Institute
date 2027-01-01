@@ -34,16 +34,25 @@ import { getExamResult, makeResultId, togglePublishExamResult } from '../service
 import { useLanguage } from '../lib/i18n';
 import {
   CONDUCT_OPTIONS,
+  buildCombinedDisplayRows,
   buildTranscriptSerial,
   buildVerifyUrl,
   compressSignatureImage,
+  computeCombinedOverallSummary,
   computePublicTranscriptToken,
   computeTranscriptVerificationCode,
+  formatClassShiftLabel,
+  formatDateLocalized,
+  formatShortSubjectName,
   loadConductMap,
   loadTranscriptAssets,
+  localizeExamTitle,
+  localizeSubjectName,
   saveConductMap,
   saveTranscriptAssets,
+  stripPaperSuffix,
   type ConductRating,
+  type SubjectDisplayRow,
   type TranscriptAssets,
 } from '../lib/transcriptUtils';
 import {
@@ -121,7 +130,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   examTypeFilter = 'all',
   defaultFocus = 'tabulation',
 }) => {
-  const { tx } = useLanguage();
+  const { tx, lang } = useLanguage();
+  const isBnUi = lang === 'bn';
   const [reportView, setReportView] = useState<'tabulation' | 'marksheet'>(defaultFocus);
 
   useEffect(() => {
@@ -215,6 +225,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'passed' | 'failed' | 'a-plus' | 'no-photo'>('all');
   const [gradeFilter, setGradeFilter] = useState<string>('');
   const [sortBy, setSortBy] = useState<'roll' | 'merit' | 'total' | 'name'>('roll');
+  const [tabCombinePapers, setTabCombinePapers] = useState(true);
+  const [showTabSubjectsMobile, setShowTabSubjectsMobile] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [assets, setAssets] = useState<TranscriptAssets>(() => loadTranscriptAssets(institute.id));
   const [conductMap, setConductMap] = useState<Record<string, ConductRating>>({});
@@ -747,6 +759,336 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     [assets]
   );
 
+  const tabulationColumns = useMemo(() => {
+    if (!resultDoc) return [];
+    const cols = resultDoc.subjectColumns;
+    if (!tabCombinePapers) {
+      return cols.map((col) => ({
+        kind: 'single' as const,
+        key: col.subjectId,
+        col,
+        col2: null,
+        label: localizeSubjectName(col.subjectName, isBnUi),
+        shortLabel: formatShortSubjectName(col.subjectName, isBnUi),
+        codeLabel: col.subjectCode,
+        fullMarks: col.fullMarks,
+        isOptional: col.subjectType === 'Optional (4th)',
+      }));
+    }
+    const used = new Set<number>();
+    const out: Array<{
+      kind: 'single' | 'combined';
+      key: string;
+      col: (typeof cols)[number];
+      col2: (typeof cols)[number] | null;
+      label: string;
+      shortLabel: string;
+      codeLabel: string;
+      fullMarks: number;
+      isOptional: boolean;
+    }> = [];
+    for (let i = 0; i < cols.length; i += 1) {
+      if (used.has(i)) continue;
+      const p1 = stripPaperSuffix(cols[i].subjectName);
+      if (p1.paper === 1) {
+        const baseLower = p1.base.toLowerCase();
+        let partnerIdx = -1;
+        for (let j = i + 1; j < cols.length; j += 1) {
+          if (used.has(j)) continue;
+          const p2 = stripPaperSuffix(cols[j].subjectName);
+          if (p2.paper === 2 && p2.base.toLowerCase() === baseLower) {
+            partnerIdx = j;
+            break;
+          }
+        }
+        if (partnerIdx !== -1) {
+          const c1 = cols[i];
+          const c2 = cols[partnerIdx];
+          out.push({
+            kind: 'combined',
+            key: `comb_${c1.subjectId}_${c2.subjectId}`,
+            col: c1,
+            col2: c2,
+            label: localizeSubjectName(p1.base, isBnUi),
+            shortLabel: formatShortSubjectName(p1.base, isBnUi),
+            codeLabel: `${c1.subjectCode}+${c2.subjectCode}`,
+            fullMarks: c1.fullMarks + c2.fullMarks,
+            isOptional: c1.subjectType === 'Optional (4th)' || c2.subjectType === 'Optional (4th)',
+          });
+          used.add(i);
+          used.add(partnerIdx);
+          continue;
+        }
+      }
+      const c = cols[i];
+      out.push({
+        kind: 'single',
+        key: c.subjectId,
+        col: c,
+        col2: null,
+        label: localizeSubjectName(c.subjectName, isBnUi),
+        shortLabel: formatShortSubjectName(c.subjectName, isBnUi),
+        codeLabel: c.subjectCode,
+        fullMarks: c.fullMarks,
+        isOptional: c.subjectType === 'Optional (4th)',
+      });
+      used.add(i);
+    }
+    return out;
+  }, [resultDoc, tabCombinePapers, isBnUi]);
+
+  const tabulationMetaByStudent = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        gpa: number;
+        letterGrade: string;
+        passed: boolean;
+        failedCount: number;
+        absentCount: number;
+        meritPosition: number;
+        cells: Record<
+          string,
+          {
+            total: number;
+            grade: string;
+            passed: boolean;
+            absent: boolean;
+            subText?: string;
+            graceApplied?: number;
+          }
+        >;
+      }
+    >();
+    if (!resultDoc) return map;
+
+    const tempList: Array<{
+      row: ExamStudentTabulationRow;
+      gpa: number;
+      letterGrade: string;
+      passed: boolean;
+      failedCount: number;
+      absentCount: number;
+      cells: Record<
+        string,
+        {
+          total: number;
+          grade: string;
+          passed: boolean;
+          absent: boolean;
+          subText?: string;
+          graceApplied?: number;
+        }
+      >;
+    }> = [];
+
+    for (const row of resultDoc.rows) {
+      const cells: Record<
+        string,
+        {
+          total: number;
+          grade: string;
+          passed: boolean;
+          absent: boolean;
+          subText?: string;
+          graceApplied?: number;
+        }
+      > = {};
+
+      if (!tabCombinePapers) {
+        let failedCount = 0;
+        let absentCount = 0;
+        for (const col of resultDoc.subjectColumns) {
+          const sub = row.subjects[col.subjectId];
+          if (!sub) continue;
+          const isOpt = Boolean(sub.fourthSubject || col.subjectType === 'Optional (4th)');
+          if (!isOpt) {
+            if (sub.absent) absentCount += 1;
+            else if (!sub.passed) failedCount += 1;
+          }
+          cells[col.subjectId] = {
+            total: sub.total,
+            grade: sub.grade,
+            passed: sub.passed,
+            absent: sub.absent,
+            graceApplied: sub.graceApplied,
+          };
+        }
+        tempList.push({
+          row,
+          gpa: row.gpa,
+          letterGrade: row.letterGrade,
+          passed: row.passed,
+          failedCount,
+          absentCount,
+          cells,
+        });
+      } else {
+        const subjectRows = resultDoc.subjectColumns
+          .map((col) => {
+            const sub = row.subjects[col.subjectId];
+            return sub ? { col, sub } : null;
+          })
+          .filter((x): x is { col: ExamResultDoc['subjectColumns'][number]; sub: ExamStudentTabulationRow['subjects'][string] } => Boolean(x));
+
+        const displayRows: SubjectDisplayRow[] = buildCombinedDisplayRows(
+          subjectRows,
+          examSetup.gradeRules,
+          true
+        );
+        const overall = computeCombinedOverallSummary(
+          displayRows,
+          examSetup.gradeRules,
+          resultDoc.gradingScale
+        );
+
+        for (const item of displayRows) {
+          if (item.combined && item.groupKey) {
+            if (item.paperIndex !== 0) continue;
+            const c = item.combined;
+            const p1Str = c.p1Absent ? 'AB' : String(c.p1Total);
+            const p2Str = c.p2Absent ? 'AB' : String(c.p2Total);
+            cells[item.groupKey] = {
+              total: c.total,
+              grade: c.grade,
+              passed: c.passed,
+              absent: c.absentAll,
+              subText: `${p1Str}+${p2Str}`,
+            };
+          } else {
+            cells[item.col.subjectId] = {
+              total: item.sub.total,
+              grade: item.sub.grade,
+              passed: item.sub.passed,
+              absent: item.sub.absent,
+              graceApplied: item.sub.graceApplied,
+            };
+          }
+        }
+
+        tempList.push({
+          row,
+          gpa: overall.hasCombined ? overall.gpa : row.gpa,
+          letterGrade: overall.hasCombined ? overall.letterGrade : row.letterGrade,
+          passed: overall.hasCombined ? overall.passed : row.passed,
+          failedCount: overall.failedNames.length,
+          absentCount: overall.absentNames.length,
+          cells,
+        });
+      }
+    }
+
+    if (tabCombinePapers) {
+      const passedSorted = tempList
+        .filter((x) => x.passed)
+        .sort((a, b) => {
+          if (b.gpa !== a.gpa) return b.gpa - a.gpa;
+          if (b.row.totalObtained !== a.row.totalObtained) return b.row.totalObtained - a.row.totalObtained;
+          return a.row.roll.localeCompare(b.row.roll, undefined, { numeric: true });
+        });
+      const rankMap = new Map<string, number>();
+      passedSorted.forEach((x, idx) => rankMap.set(x.row.studentId, idx + 1));
+      for (const x of tempList) {
+        map.set(x.row.studentId, {
+          gpa: x.gpa,
+          letterGrade: x.letterGrade,
+          passed: x.passed,
+          failedCount: x.failedCount,
+          absentCount: x.absentCount,
+          meritPosition: rankMap.get(x.row.studentId) || 0,
+          cells: x.cells,
+        });
+      }
+    } else {
+      for (const x of tempList) {
+        map.set(x.row.studentId, {
+          gpa: x.gpa,
+          letterGrade: x.letterGrade,
+          passed: x.passed,
+          failedCount: x.failedCount,
+          absentCount: x.absentCount,
+          meritPosition: x.row.meritPosition,
+          cells: x.cells,
+        });
+      }
+    }
+
+    return map;
+  }, [resultDoc, tabCombinePapers, examSetup.gradeRules]);
+
+  const tabulationStats = useMemo(() => {
+    const colStats: Record<string, { highest: number; passed: number; failed: number; absent: number }> = {};
+    for (const c of tabulationColumns) {
+      colStats[c.key] = { highest: 0, passed: 0, failed: 0, absent: 0 };
+    }
+    if (!resultDoc) {
+      return {
+        totalAppeared: 0,
+        passedCount: 0,
+        failedCount: 0,
+        passRate: 0,
+        highestTotal: 0,
+        aPlusCount: 0,
+        gradeCounts: [] as Array<[string, number]>,
+        colStats,
+      };
+    }
+
+    let passedCount = 0;
+    let aPlusCount = 0;
+    let highestTotal = 0;
+    const gradeMap = new Map<string, number>();
+
+    for (const row of resultDoc.rows) {
+      const meta = tabulationMetaByStudent.get(row.studentId);
+      const passed = meta ? meta.passed : row.passed;
+      const grade = meta ? meta.letterGrade : row.letterGrade;
+      if (passed) passedCount += 1;
+      if (grade === 'A+') aPlusCount += 1;
+      if (row.totalObtained > highestTotal) highestTotal = row.totalObtained;
+      gradeMap.set(grade, (gradeMap.get(grade) || 0) + 1);
+
+      if (meta) {
+        for (const c of tabulationColumns) {
+          const cell = meta.cells[c.key];
+          if (!cell) continue;
+          const st = colStats[c.key];
+          if (cell.absent) {
+            st.absent += 1;
+          } else {
+            if (cell.total > st.highest) st.highest = cell.total;
+            if (cell.passed) st.passed += 1;
+            else st.failed += 1;
+          }
+        }
+      }
+    }
+
+    const totalAppeared = resultDoc.rows.length;
+    const failedCount = totalAppeared - passedCount;
+    const passRate = totalAppeared > 0 ? Math.round((passedCount / totalAppeared) * 100) : 0;
+    const gradeOrder = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'F'];
+    const gradeCounts = Array.from(gradeMap.entries()).sort((a, b) => {
+      const ai = gradeOrder.indexOf(a[0]);
+      const bi = gradeOrder.indexOf(b[0]);
+      if (ai === -1 && bi === -1) return a[0].localeCompare(b[0]);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+
+    return {
+      totalAppeared,
+      passedCount,
+      failedCount,
+      passRate,
+      highestTotal,
+      aPlusCount,
+      gradeCounts,
+      colStats,
+    };
+  }, [resultDoc, tabulationColumns, tabulationMetaByStudent]);
+
   const readinessStats = useMemo(() => {
     if (!resultDoc) return { total: 0, withPhoto: 0, missingPhoto: 0, aPlus: 0, gradeCounts: [] as Array<[string, number]> };
     let withPhoto = 0;
@@ -842,10 +1184,14 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const stuRec =
         studentLookup.byId.get(r.studentId) ||
         studentLookup.byCode.get(r.studentCode.trim().toLowerCase());
-      if (smartSearch.kind === 'passed' && !r.passed) return false;
-      if (smartSearch.kind === 'failed' && r.passed) return false;
+      const tabMeta = reportView === 'tabulation' ? tabulationMetaByStudent.get(r.studentId) : null;
+      const effPassed = tabMeta ? tabMeta.passed : r.passed;
+      const effGrade = tabMeta ? tabMeta.letterGrade : r.letterGrade;
+
+      if (smartSearch.kind === 'passed' && !effPassed) return false;
+      if (smartSearch.kind === 'failed' && effPassed) return false;
       if (smartSearch.kind === 'no-photo' && stuRec?.photoUrl) return false;
-      if (smartSearch.kind === 'grade' && r.letterGrade.toUpperCase() !== smartSearch.grade) {
+      if (smartSearch.kind === 'grade' && effGrade.toUpperCase() !== smartSearch.grade) {
         return false;
       }
       if (smartSearch.kind === 'roll-range') {
@@ -865,45 +1211,49 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
           (stuRec?.motherName || '').toLowerCase().includes(q);
         if (!matchQ) return false;
       }
-      if (reportView === 'marksheet') {
-        if (hasMin || hasMax) {
-          const parsedRoll = parseInt(r.roll.replace(/\D+/g, ''), 10);
-          if (Number.isFinite(parsedRoll)) {
-            if (hasMin && parsedRoll < minRoll!) return false;
-            if (hasMax && parsedRoll > maxRoll!) return false;
-          } else {
-            return false;
-          }
+      if (hasMin || hasMax) {
+        const parsedRoll = parseInt(r.roll.replace(/\D+/g, ''), 10);
+        if (Number.isFinite(parsedRoll)) {
+          if (hasMin && parsedRoll < minRoll!) return false;
+          if (hasMax && parsedRoll > maxRoll!) return false;
+        } else {
+          return false;
         }
-        if (statusFilter === 'passed' && !r.passed) return false;
-        if (statusFilter === 'failed' && r.passed) return false;
-        if (statusFilter === 'a-plus' && r.letterGrade !== 'A+') return false;
-        if (statusFilter === 'no-photo' && stuRec?.photoUrl) return false;
-        if (gradeFilter && r.letterGrade !== gradeFilter) return false;
       }
+      if (statusFilter === 'passed' && !effPassed) return false;
+      if (statusFilter === 'failed' && effPassed) return false;
+      if (statusFilter === 'a-plus' && effGrade !== 'A+') return false;
+      if (reportView === 'marksheet' && statusFilter === 'no-photo' && stuRec?.photoUrl) return false;
+      if (gradeFilter && effGrade !== gradeFilter) return false;
       return true;
     });
 
-    if (reportView === 'marksheet') {
-      rows = [...rows].sort((a, b) => {
-        if (sortBy === 'merit') {
-          const am = a.meritPosition > 0 ? a.meritPosition : 999999;
-          const bm = b.meritPosition > 0 ? b.meritPosition : 999999;
-          if (am !== bm) return am - bm;
-          return b.totalObtained - a.totalObtained;
-        }
-        if (sortBy === 'total') {
-          if (b.totalObtained !== a.totalObtained) return b.totalObtained - a.totalObtained;
-          return a.roll.localeCompare(b.roll, undefined, { numeric: true });
-        }
-        if (sortBy === 'name') {
-          return a.name.localeCompare(b.name);
-        }
+    rows = [...rows].sort((a, b) => {
+      if (sortBy === 'merit') {
+        const amRaw =
+          reportView === 'tabulation'
+            ? tabulationMetaByStudent.get(a.studentId)?.meritPosition ?? a.meritPosition
+            : a.meritPosition;
+        const bmRaw =
+          reportView === 'tabulation'
+            ? tabulationMetaByStudent.get(b.studentId)?.meritPosition ?? b.meritPosition
+            : b.meritPosition;
+        const am = amRaw > 0 ? amRaw : 999999;
+        const bm = bmRaw > 0 ? bmRaw : 999999;
+        if (am !== bm) return am - bm;
+        return b.totalObtained - a.totalObtained;
+      }
+      if (sortBy === 'total') {
+        if (b.totalObtained !== a.totalObtained) return b.totalObtained - a.totalObtained;
         return a.roll.localeCompare(b.roll, undefined, { numeric: true });
-      });
-    }
+      }
+      if (sortBy === 'name') {
+        return a.name.localeCompare(b.name);
+      }
+      return a.roll.localeCompare(b.roll, undefined, { numeric: true });
+    });
     return rows;
-  }, [resultDoc, smartSearch, rollFrom, rollTo, reportView, statusFilter, gradeFilter, sortBy, studentLookup]);
+  }, [resultDoc, smartSearch, rollFrom, rollTo, reportView, statusFilter, gradeFilter, sortBy, studentLookup, tabulationMetaByStudent]);
 
   const activeSplitRow = useMemo(() => {
     if (filteredRows.length === 0) return null;
@@ -1474,8 +1824,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
 
   const exportTabulationCsv = () => {
     if (!resultDoc) return;
-    const subjectHeaders = resultDoc.subjectColumns.map(
-      (c) => `${c.subjectCode} ${c.subjectName} (${c.fullMarks})`
+    const subjectHeaders = tabulationColumns.map(
+      (c) => `${c.codeLabel} ${c.label} (${c.fullMarks})`
     );
     const headers = [
       'Roll',
@@ -1491,13 +1841,21 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       'Status',
     ];
 
-    const csvRows = resultDoc.rows.map((r) => {
-      const subjValues = resultDoc.subjectColumns.map((col) => {
-        const sub = r.subjects[col.subjectId];
-        if (!sub) return '-';
-        if (sub.absent) return 'AB (0)';
-        return `${sub.total} (${sub.grade})`;
+    const exportRows = filteredRows.length > 0 ? filteredRows : resultDoc.rows;
+    const csvRows = exportRows.map((r) => {
+      const meta = tabulationMetaByStudent.get(r.studentId);
+      const subjValues = tabulationColumns.map((col) => {
+        const cell = meta?.cells[col.key];
+        if (!cell) return '-';
+        if (cell.absent) return 'AB (0)';
+        return cell.subText
+          ? `${cell.total} [${cell.subText}] (${cell.grade})`
+          : `${cell.total} (${cell.grade})`;
       });
+      const effGpa = meta ? meta.gpa : r.gpa;
+      const effGrade = meta ? meta.letterGrade : r.letterGrade;
+      const effRank = meta ? meta.meritPosition : r.meritPosition;
+      const effPassed = meta ? meta.passed : r.passed;
       return [
         r.roll,
         r.studentCode,
@@ -1506,16 +1864,17 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         ...subjValues,
         String(r.totalObtained),
         String(r.totalFull),
-        r.gpa.toFixed(2),
-        r.letterGrade,
-        r.meritPosition > 0 ? String(r.meritPosition) : '-',
-        r.passed ? 'Passed' : 'Failed',
+        effGpa.toFixed(2),
+        effGrade,
+        effRank > 0 ? String(effRank) : '-',
+        effPassed ? 'Passed' : 'Failed',
       ]
         .map((v) => `"${v.replace(/"/g, '""')}"`)
         .join(',');
     });
 
-    const csv = [headers.join(','), ...csvRows].join('\n');
+    // Include UTF-8 BOM so Bengali subject names open properly in Excel
+    const csv = '\uFEFF' + [headers.join(','), ...csvRows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1575,12 +1934,12 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
+            <div className="inline-flex w-full sm:w-auto rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setReportView('tabulation')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   reportView === 'tabulation'
                     ? 'bg-white text-[#2563eb] shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1591,7 +1950,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setReportView('marksheet')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   reportView === 'marksheet'
                     ? 'bg-white text-[#2563eb] shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1601,24 +1960,24 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
               </button>
             </div>
             {resultDoc && (
-              <>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
                 {reportView === 'tabulation' ? (
                   <>
                     <button
                       type="button"
                       onClick={exportTabulationCsv}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                      className="flex-1 sm:flex-none h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>{tx('Export CSV', 'CSV ডাউনলোড')}</span>
+                      <span>{tx('CSV', 'CSV')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                      className="flex-1 sm:flex-none h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer whitespace-nowrap"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>{tx('Print Tabulation', 'ট্যাবুলেশন প্রিন্ট')}</span>
+                      <span>{tx('Print', 'প্রিন্ট')}</span>
                     </button>
                   </>
                 ) : (
@@ -1626,7 +1985,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPageDesignBar((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                      className={`h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold rounded-lg border cursor-pointer transition-colors whitespace-nowrap ${
                         showPageDesignBar
                           ? 'bg-[#0f4c5c] text-white border-[#0f4c5c]'
                           : 'bg-white text-[#0f4c5c] border-[#0f4c5c]/35 hover:bg-[#ecfeff]'
@@ -1639,7 +1998,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       type="button"
                       disabled={bulkTargetRows.length === 0 || Boolean(bulkPdfProgress)}
                       onClick={handleBulkPrint}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer disabled:opacity-50"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       <span>
@@ -1652,7 +2011,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       type="button"
                       disabled={bulkTargetRows.length === 0 || Boolean(bulkPdfProgress)}
                       onClick={() => void handleExportAllPdf()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
                     >
                       {bulkPdfProgress ? (
                         <>
@@ -1679,7 +2038,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     type="button"
                     disabled={updatingPublish}
                     onClick={handleTogglePublish}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                    className={`flex-1 sm:flex-none h-9 inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                       resultDoc.published
                         ? 'bg-slate-900 text-white hover:bg-slate-800'
                         : 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]'
@@ -1698,13 +2057,13 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     )}
                   </button>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
 
-        {/* Filter Controls (Collapsible compact bar on Marksheet view once loaded) */}
-        {reportView === 'marksheet' && resultDoc && !filtersExpanded ? (
+        {/* Filter Controls (Collapsible compact bar once loaded) */}
+        {resultDoc && !filtersExpanded ? (
           <div className="print:hidden bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <span className="text-sm font-bold text-slate-900 truncate">
@@ -1735,7 +2094,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
           </div>
         ) : (
           <div className="print:hidden bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
-            {reportView === 'marksheet' && resultDoc && (
+            {resultDoc && (
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                   {tx('Select Exam, Class & Section', 'পরীক্ষা, শ্রেণি ও শাখা নির্বাচন করুন')}
@@ -1869,111 +2228,76 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
           </div>
         ) : (
           <>
-            {/* Print-Only Header */}
-            <div className="hidden print:block text-center pb-4 border-b border-slate-300 mb-4">
-              <div className="text-lg font-bold text-slate-900">{institute.name}</div>
-              <div className="text-xs text-slate-600">{institute.address}</div>
-              <div className="text-sm font-bold text-slate-900 mt-2">
-                {tx('Tabulation Sheet', 'ট্যাবুলেশন শিট')} — {resultDoc.examTitle}
-              </div>
-              <div className="text-xs text-slate-600 mt-0.5">
-                {resultDoc.department} · {tx('Class', 'শ্রেণি')} {resultDoc.className} · {resultDoc.shift} ·{' '}
-                {tx('Section', 'শাখা')} {resultDoc.section} · {resultDoc.academicYear}
-              </div>
-            </div>
-
-            {/* Summary KPI Strip */}
-            {reportView === 'marksheet' ? (
-              <div className="bg-white border border-slate-200 rounded-xl px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-                <div className="flex items-center gap-2 min-w-[92px]">
-                  <span className="text-xs font-medium text-slate-500">
-                    {tx('Appeared', 'মোট')}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-slate-900 tabular-nums">
-                    {resultDoc.summary.totalAppeared.toLocaleString('en-US')}
-                  </span>
+            {/* Print-Only Header (moved inside Tabulation Landscape Sheet when reportView === 'tabulation') */}
+            {reportView !== 'tabulation' && (
+              <div className="hidden print:block text-center pb-4 border-b border-slate-300 mb-4">
+                <div className="text-lg font-bold text-slate-900">{institute.name}</div>
+                <div className="text-xs text-slate-600">{institute.address}</div>
+                <div className="text-sm font-bold text-slate-900 mt-2">
+                  {tx('Result Summary', 'ফলাফল সারসংক্ষেপ')} — {resultDoc.examTitle}
                 </div>
-                <div className="hidden sm:block h-5 w-px bg-slate-200" />
-                <div className="flex items-center gap-2 min-w-[92px]">
-                  <span className="text-xs font-medium text-slate-500">
-                    {tx('Passed', 'উত্তীর্ণ')}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-emerald-700 tabular-nums">
-                    {resultDoc.summary.passedCount.toLocaleString('en-US')}
-                  </span>
-                </div>
-                <div className="hidden sm:block h-5 w-px bg-slate-200" />
-                <div className="flex items-center gap-2 min-w-[92px]">
-                  <span className="text-xs font-medium text-slate-500">
-                    {tx('Failed', 'অনুত্তীর্ণ')}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-rose-700 tabular-nums">
-                    {resultDoc.summary.failedCount.toLocaleString('en-US')}
-                  </span>
-                </div>
-                <div className="hidden sm:block h-5 w-px bg-slate-200" />
-                <div className="flex items-center gap-2 min-w-[104px]">
-                  <span className="text-xs font-medium text-slate-500">
-                    {tx('Pass Rate', 'পাসের হার')}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-[#2563eb] tabular-nums">
-                    {resultDoc.summary.passRate}%
-                  </span>
-                </div>
-                <div className="hidden sm:block h-5 w-px bg-slate-200" />
-                <div className="flex items-center gap-2 min-w-[108px]">
-                  <span className="text-xs font-medium text-slate-500">
-                    {tx('Highest', 'সর্বোচ্চ')}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-[#1e3a8a] tabular-nums">
-                    {resultDoc.summary.highestTotal.toLocaleString('en-US')}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] font-medium text-slate-500">
-                    {tx('Appeared', 'অংশগ্রহণকারী')}
-                  </div>
-                  <div className="text-xl mt-1 font-bold text-slate-900 tabular-nums">
-                    {resultDoc.summary.totalAppeared.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] font-medium text-slate-500">
-                    {tx('Passed', 'উত্তীর্ণ')}
-                  </div>
-                  <div className="text-xl mt-1 font-bold text-emerald-700 tabular-nums">
-                    {resultDoc.summary.passedCount.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] font-medium text-slate-500">
-                    {tx('Failed', 'অনুত্তীর্ণ')}
-                  </div>
-                  <div className="text-xl mt-1 font-bold text-rose-700 tabular-nums">
-                    {resultDoc.summary.failedCount.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] font-medium text-slate-500">
-                    {tx('Pass Rate', 'পাসের হার')}
-                  </div>
-                  <div className="text-xl mt-1 font-bold text-[#2563eb] tabular-nums">
-                    {resultDoc.summary.passRate}%
-                  </div>
-                </div>
-                <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4">
-                  <div className="text-[11px] font-medium text-slate-500">
-                    {tx('Highest Total', 'সর্বোচ্চ নম্বর')}
-                  </div>
-                  <div className="text-xl mt-1 font-bold text-[#1e3a8a] tabular-nums">
-                    {resultDoc.summary.highestTotal.toLocaleString('en-US')}
-                  </div>
+                <div className="text-xs text-slate-600 mt-0.5">
+                  {resultDoc.department} · {tx('Class', 'শ্রেণি')} {resultDoc.className} · {resultDoc.shift} ·{' '}
+                  {tx('Section', 'শাখা')} {resultDoc.section} · {resultDoc.academicYear}
                 </div>
               </div>
             )}
+
+            {/* Single-Row Crisp KPI Summary Strip (Shared for Marksheet & Tabulation) */}
+            {(() => {
+              const kpi =
+                reportView === 'tabulation'
+                  ? tabulationStats
+                  : resultDoc.summary;
+              return (
+                <div className="print:hidden bg-white border border-slate-200 rounded-xl px-3.5 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                  <div className="flex items-center gap-2 min-w-[84px]">
+                    <span className="text-xs font-medium text-slate-500">
+                      {tx('Appeared', 'মোট')}
+                    </span>
+                    <span className="text-base sm:text-lg font-bold text-slate-900 tabular-nums">
+                      {kpi.totalAppeared.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                  <div className="flex items-center gap-2 min-w-[84px]">
+                    <span className="text-xs font-medium text-slate-500">
+                      {tx('Passed', 'উত্তীর্ণ')}
+                    </span>
+                    <span className="text-base sm:text-lg font-bold text-emerald-700 tabular-nums">
+                      {kpi.passedCount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                  <div className="flex items-center gap-2 min-w-[84px]">
+                    <span className="text-xs font-medium text-slate-500">
+                      {tx('Failed', 'অনুত্তীর্ণ')}
+                    </span>
+                    <span className="text-base sm:text-lg font-bold text-rose-700 tabular-nums">
+                      {kpi.failedCount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                  <div className="flex items-center gap-2 min-w-[96px]">
+                    <span className="text-xs font-medium text-slate-500">
+                      {tx('Pass Rate', 'পাসের হার')}
+                    </span>
+                    <span className="text-base sm:text-lg font-bold text-[#2563eb] tabular-nums">
+                      {kpi.passRate}%
+                    </span>
+                  </div>
+                  <div className="hidden sm:block h-5 w-px bg-slate-200" />
+                  <div className="flex items-center gap-2 min-w-[96px]">
+                    <span className="text-xs font-medium text-slate-500">
+                      {tx('Highest', 'সর্বোচ্চ')}
+                    </span>
+                    <span className="text-base sm:text-lg font-bold text-[#1e3a8a] tabular-nums">
+                      {kpi.highestTotal.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {reportView === 'marksheet' ? (
               <div className="space-y-3">
@@ -3125,207 +3449,668 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </div>
               </div>
             ) : (
-              /* Tabulation Table */
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="print:hidden px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs">
-                    <Award className="w-4 h-4 text-[#2563eb]" />
-                    <span className="font-bold text-slate-900">{resultDoc.examTitle}</span>
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-600">{scaleLabel}</span>
-                    <span className="text-slate-400">·</span>
-                    <span
-                      className={`font-semibold ${
-                        resultDoc.published ? 'text-emerald-700' : 'text-amber-700'
-                      }`}
-                    >
-                      {resultDoc.published ? tx('Published', 'প্রকাশিত') : tx('Draft', 'ড্রাফট')}
-                    </span>
+              /* Professional Tabulation Sheet (Mobile Grid + Sticky Desktop Table + A4 Landscape Print) */
+              <div className="tabulation-print-page bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none">
+                {/* Official Print-Only A4 Landscape Header */}
+                <div className="hidden print:block px-2 pt-1 pb-2.5 border-b-2 border-[#0f4c5c] mb-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      {institute.logoDataUrl && (
+                        <img
+                          src={institute.logoDataUrl}
+                          alt={institute.name}
+                          className="w-12 h-12 object-contain shrink-0"
+                        />
+                      )}
+                      <div>
+                        <div className="text-base font-extrabold text-[#0f4c5c] leading-tight">
+                          {isBnUi && institute.nameBn ? institute.nameBn : institute.name}
+                        </div>
+                        <div className="text-[10px] text-slate-600 mt-0.5">
+                          {institute.address}
+                          {institute.code ? ` · ${tx('Code / EIIN', 'কোড / EIIN')}: ${institute.code}` : ''}
+                          {institute.phone ? ` · ${tx('Phone', 'ফোন')}: ${institute.phone}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="inline-block px-3 py-0.5 rounded bg-[#0f4c5c] text-white text-[11px] font-bold tracking-wide uppercase">
+                        {tx('OFFICIAL TABULATION SHEET', 'অফিসিয়াল ট্যাবুলেশন শিট')}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-900 mt-1">
+                        {localizeExamTitle(resultDoc.examTitle, isBnUi)} ({resultDoc.academicYear})
+                      </div>
+                      <div className="text-[10px] text-slate-600">
+                        {formatClassShiftLabel(
+                          resultDoc.className,
+                          resultDoc.shift,
+                          resultDoc.section,
+                          undefined,
+                          isBnUi
+                        )}{' '}
+                        · {scaleLabel} ·{' '}
+                        {tx('Printed:', 'প্রিন্ট:')} {formatDateLocalized(new Date(), isBnUi, false)}
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={tx('Search roll, ID, or name...', 'রোল, আইডি বা নাম খুঁজুন...')}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563eb]"
-                    />
+                  <div className="grid grid-cols-6 gap-1.5 mt-2 text-center">
+                    {[
+                      [tx('Appeared', 'অংশগ্রহণকারী'), String(tabulationStats.totalAppeared), 'text-slate-900'],
+                      [tx('Passed', 'উত্তীর্ণ'), String(tabulationStats.passedCount), 'text-emerald-700'],
+                      [tx('Failed', 'অনুত্তীর্ণ'), String(tabulationStats.failedCount), 'text-rose-700'],
+                      ['A+', String(tabulationStats.aPlusCount), 'text-[#0f4c5c]'],
+                      [tx('Pass Rate', 'পাসের হার'), `${tabulationStats.passRate}%`, 'text-[#2563eb]'],
+                      [tx('Highest', 'সর্বোচ্চ'), String(tabulationStats.highestTotal), 'text-[#1e3a8a]'],
+                    ].map(([lbl, val, cls]) => (
+                      <div key={lbl} className="border border-slate-300 rounded px-2 py-1 bg-slate-50">
+                        <div className="text-[8.5px] font-semibold text-slate-500 uppercase">{lbl}</div>
+                        <div className={`text-xs font-extrabold tabular-nums ${cls}`}>{val}</div>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                <div className="md:hidden print:hidden divide-y divide-slate-100">
-                  {filteredRows.map((row) => (
-                    <div key={row.studentId} className="p-4 space-y-2.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-num font-bold text-slate-800">
-                              #{row.roll}
-                            </span>
-                            <span className="font-semibold text-slate-900 truncate">{row.name}</span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono-num mt-1">
-                            {row.studentCode} · {row.group}
-                          </div>
-                        </div>
-                        <span
-                          className={`font-semibold shrink-0 ${
-                            row.passed ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                        </span>
-                      </div>
+                {/* Screen Toolbar: Title + Combine Papers Toggle + Smart Search + Filters + Sort */}
+                <div className="print:hidden px-4 sm:px-5 py-3.5 border-b border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs sm:text-[13px]">
+                      <Award className="w-4 h-4 text-[#0f4c5c] shrink-0" />
+                      <span className="font-bold text-slate-900">{resultDoc.examTitle}</span>
+                      <span className="text-slate-300">·</span>
+                      <span className="text-slate-600">{scaleLabel}</span>
+                      <span className="text-slate-300">·</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                          resultDoc.published
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}
+                      >
+                        {resultDoc.published ? tx('Published', 'প্রকাশিত') : tx('Draft', 'ড্রাফট')}
+                      </span>
+                    </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        {resultDoc.subjectColumns.map((col) => {
-                          const sub = row.subjects[col.subjectId];
-                          if (!sub) return null;
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Combined 1st+2nd Paper Toggle */}
+                      <button
+                        type="button"
+                        onClick={() => setTabCombinePapers((v) => !v)}
+                        className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          tabCombinePapers
+                            ? 'bg-[#0f4c5c] border-[#0f4c5c] text-white'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                        title={tx(
+                          'Combine 1st and 2nd papers with strict pass rule matching the marksheet',
+                          'মার্কশিটের মতো ১ম ও ২য় পত্র একসাথে (Strict Pass Rule সহ) দেখান'
+                        )}
+                      >
+                        <Check className={`w-3.5 h-3.5 ${tabCombinePapers ? 'opacity-100' : 'opacity-30'}`} />
+                        <span>
+                          {tabCombinePapers
+                            ? tx('1st+2nd Combined', '১ম+২য় যুক্ত')
+                            : tx('Separate Papers', 'আলাদা পত্র')}
+                        </span>
+                      </button>
+
+                      {/* Mobile Show/Hide Subject Marks Toggle */}
+                      <button
+                        type="button"
+                        onClick={() => setShowTabSubjectsMobile((v) => !v)}
+                        className="md:hidden h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {showTabSubjectsMobile ? (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>{tx('Hide Subjects', 'বিষয় লুকান')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{tx('Show Subjects', 'বিষয় দেখুন')}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Smart Search + Sort */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="relative flex-1 max-w-xl">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={tx(
+                          'Search name, roll, ID, "pass", "fail", "A+", or "1-10"...',
+                          'নাম, রোল, আইডি, "পাস", "ফেল", "A+" বা "1-10" লিখুন...'
+                        )}
+                        className="w-full h-10 pl-10 pr-20 text-[13px] text-slate-900 border border-slate-300 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0f4c5c] transition-colors"
+                      />
+                      {searchQuery ? (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                          aria-label={tx('Clear search', 'সার্চ মুছুন')}
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <span className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono-num text-slate-400">
+                          {filteredRows.length}/{resultDoc.rows.length}
+                        </span>
+                      )}
+                    </div>
+
+                    <select
+                      value={sortBy}
+                      onChange={(e) =>
+                        setSortBy(e.target.value as 'roll' | 'merit' | 'total' | 'name')
+                      }
+                      className="h-10 sm:h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#0f4c5c]"
+                    >
+                      <option value="roll">{tx('Sort: Roll', 'ক্রম: রোল')}</option>
+                      <option value="merit">{tx('Sort: Merit Rank', 'ক্রম: মেধাক্রম')}</option>
+                      <option value="total">{tx('Sort: Highest Total', 'ক্রম: সর্বোচ্চ নম্বর')}</option>
+                      <option value="name">{tx('Sort: Name (A-Z)', 'ক্রম: নাম (A-Z)')}</option>
+                    </select>
+                  </div>
+
+                  {/* Quick Filter Chips & Grade Distribution */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          ['all', tx('All', 'সব'), tabulationStats.totalAppeared],
+                          ['passed', tx('Pass', 'পাস'), tabulationStats.passedCount],
+                          ['failed', tx('Fail', 'ফেল'), tabulationStats.failedCount],
+                          ['a-plus', 'A+', tabulationStats.aPlusCount],
+                        ] as const
+                      ).map(([key, label, count]) => {
+                        const active = statusFilter === key && !gradeFilter;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setStatusFilter(key);
+                              setGradeFilter('');
+                            }}
+                            className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-[#2563eb] border-[#2563eb] text-white'
+                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#2563eb]'
+                            }`}
+                          >
+                            {label} <span className="font-mono-num opacity-80">({count})</span>
+                          </button>
+                        );
+                      })}
+                      {smartSearch.label && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfeff] border border-[#0f4c5c]/30 text-[#0f4c5c] text-xs font-semibold">
+                          <span>
+                            {tx('Filter:', 'ফিল্টার:')} {smartSearch.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            className="hover:text-rose-600 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+
+                    {tabulationStats.gradeCounts.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {tabulationStats.gradeCounts.map(([grade, count]) => {
+                          const active = gradeFilter === grade;
                           return (
-                            <span
-                              key={col.subjectId}
-                              className={`px-2 py-1 rounded border text-[11px] font-mono-num ${
-                                sub.absent || !sub.passed
-                                  ? 'bg-rose-50 border-rose-200 text-rose-700 font-semibold'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                            <button
+                              key={grade}
+                              type="button"
+                              onClick={() => {
+                                setGradeFilter((cur) => (cur === grade ? '' : grade));
+                                setStatusFilter('all');
+                              }}
+                              className={`px-2.5 py-1 rounded text-xs font-bold border font-mono-num cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-[#0f4c5c] border-[#0f4c5c] text-white'
+                                  : grade === 'F'
+                                    ? 'bg-rose-50 border-rose-200 text-rose-700 hover:border-rose-400'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:border-[#0f4c5c]'
                               }`}
                             >
-                              {col.subjectCode}: {sub.absent ? 'AB' : `${sub.total} (${sub.grade})`}
-                            </span>
+                              {grade}: {count}
+                            </button>
                           );
                         })}
                       </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num">
-                          <span>
-                            {tx('Total', 'মোট')}: <strong>{row.totalObtained.toLocaleString('en-US')}</strong>
-                          </span>
-                          <span>
-                            {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}:{' '}
-                            <strong className="text-[#1e3a8a]">
-                              {row.gpa.toFixed(2)} ({row.letterGrade})
-                            </strong>
-                          </span>
-                          {row.meritPosition > 0 && <span>#{row.meritPosition}</span>}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedStudentRow(row)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#2563eb] font-semibold whitespace-nowrap shrink-0"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>{tx('Marksheet', 'মার্কশীট')}</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    )}
+                  </div>
                 </div>
-                <div className="hidden md:block print:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-3">{tx('Roll', 'রোল')}</th>
-                        <th className="py-2.5 px-3">{tx('Student', 'শিক্ষার্থী')}</th>
-                        {resultDoc.subjectColumns.map((col) => (
-                          <th key={col.subjectId} className="py-2.5 px-3 text-center whitespace-nowrap">
-                            <div>{col.subjectCode}</div>
-                            <div className="text-[10px] font-normal text-slate-500 max-w-[96px] truncate mx-auto">
-                              {col.subjectName}
+
+                {filteredRows.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-slate-500 space-y-2">
+                    <FileSpreadsheet className="w-8 h-8 text-slate-300 mx-auto" />
+                    <div>{tx('No students match the current search or filter.', 'এই সার্চ বা ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।')}</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setGradeFilter('');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#0f4c5c] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {tx('Reset filters', 'ফিল্টার রিসেট করুন')}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* Mobile Card View with Aligned 2-Column Subject Grid */}
+                    <div className="md:hidden print:hidden divide-y divide-slate-200">
+                      {filteredRows.map((row) => {
+                        const meta = tabulationMetaByStudent.get(row.studentId);
+                        const effPassed = meta ? meta.passed : row.passed;
+                        const effGpa = meta ? meta.gpa : row.gpa;
+                        const effGrade = meta ? meta.letterGrade : row.letterGrade;
+                        const effRank = meta ? meta.meritPosition : row.meritPosition;
+                        const failedCount = meta ? meta.failedCount : getFailedSubjectCount(row);
+                        return (
+                          <div key={row.studentId} className="p-4 space-y-3">
+                            {/* Top Student Info Row */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono-num text-xs font-bold text-[#0f4c5c] shrink-0">
+                                    {tx('Roll', 'রোল')} {row.roll}
+                                  </span>
+                                  <span className="text-[15px] font-bold text-slate-900 truncate">
+                                    {row.name}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-slate-500 font-mono-num mt-1">
+                                  {row.studentCode} · {row.group}
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-md text-xs font-bold border ${
+                                    effPassed
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  {effPassed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                                </span>
+                                {failedCount > 0 && (
+                                  <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                                    {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </th>
-                        ))}
-                        <th className="py-2.5 px-3 text-right">{tx('Total', 'মোট')}</th>
-                        <th className="py-2.5 px-3 text-right">
-                          {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
-                        </th>
-                        <th className="py-2.5 px-3 text-center">{tx('Grade', 'গ্রেড')}</th>
-                        <th className="py-2.5 px-3 text-center">{tx('Merit', 'মেধাক্রম')}</th>
-                        <th className="py-2.5 px-3 text-center">{tx('Result', 'ফলাফল')}</th>
-                        <th className="print:hidden py-2.5 px-3 text-right">
-                          {tx('Transcript', 'মার্কশীট')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredRows.map((row) => (
-                        <tr key={row.studentId} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-3 font-mono-num font-bold text-slate-900">
-                            {row.roll}
-                          </td>
-                          <td className="py-2.5 px-3 min-w-[160px]">
-                            <div className="font-semibold text-slate-900">{row.name}</div>
-                            <div className="text-[11px] text-slate-500 font-mono-num">
-                              {row.studentCode} · {row.group}
-                            </div>
-                          </td>
-                          {resultDoc.subjectColumns.map((col) => {
-                            const sub = row.subjects[col.subjectId];
-                            return (
-                              <td
-                                key={col.subjectId}
-                                className="py-2.5 px-3 text-center font-mono-num whitespace-nowrap"
-                              >
-                                {!sub ? (
-                                  <span className="text-slate-300">—</span>
-                                ) : sub.absent ? (
-                                  <span className="text-rose-700 font-semibold">AB</span>
-                                ) : (
-                                  <span
-                                    className={
-                                      sub.passed ? 'text-slate-800' : 'text-rose-700 font-semibold'
-                                    }
-                                  >
-                                    {sub.total}{' '}
-                                    <span className="text-[10px] text-slate-500">({sub.grade})</span>
-                                    {sub.graceApplied ? (
-                                      <span className="text-[9px] text-indigo-600 font-semibold ml-0.5">
-                                        +{sub.graceApplied}G
-                                      </span>
-                                    ) : null}
+
+                            {/* Aligned 2-Column Subject Grid */}
+                            {showTabSubjectsMobile && (
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {tabulationColumns.map((col) => {
+                                  const cell = meta?.cells[col.key];
+                                  if (!cell) return null;
+                                  const isFailOrAb = cell.absent || !cell.passed;
+                                  return (
+                                    <div
+                                      key={col.key}
+                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
+                                        isFailOrAb
+                                          ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                          : 'bg-slate-50/80 border-slate-200 text-slate-800'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-semibold truncate leading-tight">
+                                          {col.shortLabel}
+                                          {col.isOptional ? '*' : ''}
+                                        </div>
+                                        {cell.subText && (
+                                          <div className="text-[10px] font-mono-num text-slate-500 leading-tight">
+                                            ({cell.subText})
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="text-right font-mono-num shrink-0 leading-tight">
+                                        {cell.absent ? (
+                                          <span className="font-bold text-rose-700">AB</span>
+                                        ) : (
+                                          <>
+                                            <span className="font-bold">{cell.total}</span>{' '}
+                                            <span
+                                              className={`text-[10.5px] font-bold ${
+                                                isFailOrAb ? 'text-rose-700' : 'text-slate-500'
+                                              }`}
+                                            >
+                                              {cell.grade}
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Bottom Summary Bar */}
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num">
+                                <span>
+                                  {tx('Total', 'মোট')}:{' '}
+                                  <strong className="text-slate-900">
+                                    {row.totalObtained.toLocaleString('en-US')}
+                                  </strong>
+                                </span>
+                                <span>
+                                  {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}:{' '}
+                                  <strong className="text-[#1e3a8a]">
+                                    {effGpa.toFixed(2)} ({effGrade})
+                                  </strong>
+                                </span>
+                                {effRank > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1e3a8a] font-bold text-[11px]">
+                                    {tx(`Rank ${effRank}`, `মেধা ${effRank}`)}
                                   </span>
                                 )}
-                              </td>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedStudentRow(row)}
+                                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#0f4c5c] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>{tx('Marksheet', 'মার্কশীট')}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Sticky-Column Table & A4 Landscape Print Grid */}
+                    <div className="hidden md:block print:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[12.5px] print:text-[9.5px] border border-slate-200 print:border-slate-500">
+                        <thead>
+                          <tr className="bg-slate-100 print:bg-slate-100 border-b border-slate-300 print:border-slate-500 text-slate-700 font-bold">
+                            <th className="sticky left-0 z-20 print:static bg-slate-100 py-2.5 px-2.5 border-r border-slate-200 print:border-slate-400 text-center w-14">
+                              {tx('Roll', 'রোল')}
+                            </th>
+                            <th className="sticky left-14 z-20 print:static bg-slate-100 py-2.5 px-3 border-r border-slate-300 print:border-slate-400 min-w-[165px] print:min-w-[125px] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)] print:shadow-none">
+                              {tx('Student', 'শিক্ষার্থী')}
+                            </th>
+                            {tabulationColumns.map((col) => (
+                              <th
+                                key={col.key}
+                                className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-200 print:border-slate-400 leading-tight"
+                                title={`${col.label} (${col.codeLabel} · ${col.fullMarks})`}
+                              >
+                                <div className="font-bold text-slate-800">
+                                  {col.shortLabel}
+                                  {col.isOptional ? '*' : ''}
+                                </div>
+                                <div className="text-[10px] print:text-[8px] font-medium text-slate-500 mt-0.5">
+                                  {col.codeLabel} · {col.fullMarks}
+                                </div>
+                              </th>
+                            ))}
+                            <th className="py-2.5 px-2.5 text-right border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
+                              {tx('Total', 'মোট')}
+                            </th>
+                            <th className="py-2.5 px-2.5 text-right border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
+                              {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
+                            </th>
+                            <th className="py-2.5 px-2 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
+                              {tx('Grade', 'গ্রেড')}
+                            </th>
+                            <th className="py-2.5 px-2 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
+                              {tx('Rank', 'মেধা')}
+                            </th>
+                            <th className="py-2.5 px-2.5 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
+                              {tx('Result', 'ফলাফল')}
+                            </th>
+                            <th className="print:hidden py-2.5 px-3 text-right whitespace-nowrap">
+                              {tx('Action', 'অ্যাকশন')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 print:divide-slate-400">
+                          {filteredRows.map((row, idx) => {
+                            const meta = tabulationMetaByStudent.get(row.studentId);
+                            const effPassed = meta ? meta.passed : row.passed;
+                            const effGpa = meta ? meta.gpa : row.gpa;
+                            const effGrade = meta ? meta.letterGrade : row.letterGrade;
+                            const effRank = meta ? meta.meritPosition : row.meritPosition;
+                            const failedCount = meta ? meta.failedCount : getFailedSubjectCount(row);
+                            const rowBg = idx % 2 === 1 ? 'bg-slate-50/55 print:bg-slate-50/60' : 'bg-white';
+                            const stickyBg = idx % 2 === 1 ? 'bg-[#f8fafc]' : 'bg-white';
+                            return (
+                              <tr key={row.studentId} className={`${rowBg} hover:bg-[#ecfeff]/40`}>
+                                <td
+                                  className={`sticky left-0 z-10 print:static ${stickyBg} py-2.5 print:py-1.5 px-2.5 font-mono-num font-bold text-[#0f4c5c] text-center border-r border-slate-200 print:border-slate-400`}
+                                >
+                                  {row.roll}
+                                </td>
+                                <td
+                                  className={`sticky left-14 z-10 print:static ${stickyBg} py-2.5 print:py-1.5 px-3 min-w-[165px] print:min-w-[125px] border-r border-slate-300 print:border-slate-400 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)] print:shadow-none`}
+                                >
+                                  <div className="font-semibold text-slate-900 leading-tight">
+                                    {row.name}
+                                  </div>
+                                  <div className="text-[11px] print:text-[8px] text-slate-500 font-mono-num mt-0.5">
+                                    {row.studentCode}
+                                    {row.group && row.group !== 'Common' ? ` · ${row.group}` : ''}
+                                  </div>
+                                </td>
+                                {tabulationColumns.map((col) => {
+                                  const cell = meta?.cells[col.key];
+                                  return (
+                                    <td
+                                      key={col.key}
+                                      className={`py-2 print:py-1 px-2 text-center font-mono-num whitespace-nowrap border-r border-slate-200 print:border-slate-400 ${
+                                        cell && (cell.absent || !cell.passed)
+                                          ? 'bg-rose-50/70 print:bg-rose-50'
+                                          : ''
+                                      }`}
+                                    >
+                                      {!cell ? (
+                                        <span className="text-slate-300">—</span>
+                                      ) : cell.absent ? (
+                                        <span className="text-rose-700 font-bold">AB</span>
+                                      ) : (
+                                        <div className="leading-tight">
+                                          <span
+                                            className={
+                                              cell.passed
+                                                ? 'text-slate-900 font-semibold'
+                                                : 'text-rose-700 font-bold'
+                                            }
+                                          >
+                                            {cell.total}
+                                          </span>{' '}
+                                          <span
+                                            className={`text-[10.5px] print:text-[8px] font-semibold ${
+                                              cell.passed ? 'text-slate-500' : 'text-rose-700'
+                                            }`}
+                                          >
+                                            ({cell.grade})
+                                          </span>
+                                          {cell.graceApplied ? (
+                                            <span className="text-[9px] text-indigo-600 font-semibold ml-0.5">
+                                              +{cell.graceApplied}G
+                                            </span>
+                                          ) : null}
+                                          {cell.subText && (
+                                            <div className="text-[9.5px] print:text-[7.5px] text-slate-400">
+                                              ({cell.subText})
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-2.5 print:py-1.5 px-2.5 text-right font-mono-num font-bold text-slate-900 border-r border-slate-200 print:border-slate-400">
+                                  {row.totalObtained.toLocaleString('en-US')}
+                                </td>
+                                <td className="py-2.5 print:py-1.5 px-2.5 text-right font-mono-num font-bold text-[#1e3a8a] border-r border-slate-200 print:border-slate-400">
+                                  {effGpa.toFixed(2)}
+                                </td>
+                                <td className="py-2.5 print:py-1.5 px-2 text-center border-r border-slate-200 print:border-slate-400">
+                                  <span
+                                    className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded text-xs print:text-[8.5px] font-bold ${
+                                      effGrade === 'F'
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                    }`}
+                                  >
+                                    {effGrade}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 print:py-1.5 px-2 text-center font-mono-num font-bold text-slate-700 border-r border-slate-200 print:border-slate-400">
+                                  {effRank > 0 ? effRank : '—'}
+                                </td>
+                                <td className="py-2.5 print:py-1.5 px-2.5 text-center border-r border-slate-200 print:border-slate-400">
+                                  <div
+                                    className={`font-bold ${
+                                      effPassed ? 'text-emerald-700' : 'text-rose-700'
+                                    }`}
+                                  >
+                                    {effPassed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
+                                  </div>
+                                  {failedCount > 0 && (
+                                    <div className="text-[10px] print:text-[7.5px] font-semibold text-rose-600 leading-tight">
+                                      {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="print:hidden py-2.5 px-3 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentRow(row)}
+                                    className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-[#ecfeff] border border-[#0f4c5c]/25 text-[#0f4c5c] hover:bg-[#cffafe] text-xs font-semibold cursor-pointer"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                    <span>{tx('Marksheet', 'মার্কশীট')}</span>
+                                  </button>
+                                </td>
+                              </tr>
                             );
                           })}
-                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-slate-900">
-                            {row.totalObtained.toLocaleString('en-US')}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-num font-bold text-[#1e3a8a]">
-                            {row.gpa.toFixed(2)}
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-bold text-slate-900">
-                            {row.letterGrade}
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-mono-num font-semibold text-slate-700">
-                            {row.meritPosition > 0 ? `#${row.meritPosition}` : '—'}
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <span
-                              className={`font-semibold ${
-                                row.passed ? 'text-emerald-700' : 'text-rose-700'
-                              }`}
+                        </tbody>
+
+                        {/* Subject-wise Highest / Pass / Fail Summary Footer */}
+                        <tfoot className="bg-slate-50 border-t-2 border-slate-300 print:border-slate-500 text-[11px] print:text-[8.5px]">
+                          <tr>
+                            <td
+                              colSpan={2}
+                              className="sticky left-0 z-10 print:static bg-slate-50 py-2 px-3 font-bold text-slate-700 border-r border-slate-300 print:border-slate-400"
                             >
-                              {row.passed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                            </span>
-                          </td>
-                          <td className="print:hidden py-2.5 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedStudentRow(row)}
-                              className="inline-flex items-center gap-1 text-[#2563eb] hover:underline font-semibold whitespace-nowrap"
+                              {tx('Subject Stats (High / P / F)', 'বিষয়ভিত্তিক (সর্বোচ্চ / পাস / ফেল)')}
+                            </td>
+                            {tabulationColumns.map((col) => {
+                              const st = tabulationStats.colStats[col.key];
+                              const failAb = st ? st.failed + st.absent : 0;
+                              return (
+                                <td
+                                  key={col.key}
+                                  className="py-1.5 px-2 text-center font-mono-num border-r border-slate-200 print:border-slate-400 whitespace-nowrap"
+                                >
+                                  <div className="font-bold text-[#1e3a8a]">{st ? st.highest : 0}</div>
+                                  <div className="text-[10px] print:text-[7.5px]">
+                                    <span className="text-emerald-700 font-semibold">
+                                      P:{st ? st.passed : 0}
+                                    </span>{' '}
+                                    <span className={failAb > 0 ? 'text-rose-700 font-semibold' : 'text-slate-400'}>
+                                      F:{failAb}
+                                    </span>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                            <td
+                              colSpan={5}
+                              className="py-2 px-3 text-right font-semibold text-slate-700 border-r border-slate-200 print:border-slate-400"
                             >
-                              <FileText className="w-3.5 h-3.5" />
-                              <span>{tx('Marksheet', 'মার্কশীট')}</span>
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              {tx('Overall Pass Rate:', 'মোট পাসের হার:')}{' '}
+                              <span className="text-[#2563eb] font-bold font-mono-num">
+                                {tabulationStats.passRate}%
+                              </span>{' '}
+                              ({tabulationStats.passedCount}/{tabulationStats.totalAppeared})
+                            </td>
+                            <td className="print:hidden py-2 px-3 text-right text-[10px] text-slate-400">
+                              * {tx('4th sub.', '৪র্থ বিষয়')}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+
+                    {/* Print-Only Official Signature Lines */}
+                    <div className="hidden print:grid grid-cols-3 gap-10 mt-8 pt-4 px-4">
+                      <div className="text-center">
+                        <div className="h-9 flex items-end justify-center mb-1">
+                          {assets.teacherSignUrl && (
+                            <img
+                              src={assets.teacherSignUrl}
+                              alt="Class Teacher"
+                              className="max-h-9 max-w-[110px] object-contain"
+                            />
+                          )}
+                        </div>
+                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
+                          {tx('Class Teacher', 'শ্রেণি শিক্ষক')}
+                        </div>
+                      </div>
+                      <div className="text-center">
+                        <div className="h-9 flex items-end justify-center mb-1">
+                          {assets.controllerSignUrl && (
+                            <img
+                              src={assets.controllerSignUrl}
+                              alt="Exam Controller"
+                              className="max-h-9 max-w-[110px] object-contain"
+                            />
+                          )}
+                        </div>
+                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
+                          {tx('Exam Controller', 'পরীক্ষা নিয়ন্ত্রক')}
+                        </div>
+                      </div>
+                      <div className="text-center">
+                        <div className="h-9 flex items-end justify-center gap-2 mb-1">
+                          {assets.officialSealUrl && (
+                            <img
+                              src={assets.officialSealUrl}
+                              alt="Seal"
+                              className="max-h-9 max-w-[44px] object-contain opacity-90"
+                            />
+                          )}
+                          {assets.principalSignUrl && (
+                            <img
+                              src={assets.principalSignUrl}
+                              alt="Principal"
+                              className="max-h-9 max-w-[110px] object-contain"
+                            />
+                          )}
+                        </div>
+                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
+                          {tx('Principal / Head of Institute', 'অধ্যক্ষ / প্রধান শিক্ষক')}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </>
