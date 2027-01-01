@@ -52,6 +52,7 @@ export interface PublicTranscriptSnapshot {
     | 'examTitle'
     | 'academicYear'
     | 'className'
+    | 'shift'
     | 'section'
     | 'gradingScale'
     | 'subjectColumns'
@@ -182,6 +183,7 @@ export function buildPublicTranscriptSnapshot(params: {
       examTitle: resultDoc.examTitle,
       academicYear: resultDoc.academicYear,
       className: resultDoc.className,
+      shift: resultDoc.shift || '',
       section: resultDoc.section,
       gradingScale: resultDoc.gradingScale,
       subjectColumns: resultDoc.subjectColumns,

@@ -17,7 +17,16 @@ import {
   computeHighestCombinedByGroup,
   computePublicTranscriptToken,
   computeTranscriptVerificationCode,
+  formatClassShiftLabel,
+  formatDateLocalized,
+  formatDobLocalized,
+  getOrdinalLocalized,
+  localizeClassName,
+  localizeConduct,
   localizeDigits,
+  localizeExamTitle,
+  localizeSubjectName,
+  numberToWordsBn,
   numberToWordsEn,
   type ConductRating,
   type TranscriptAssets,
@@ -190,14 +199,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
   const formatDob = (raw?: string): string => {
     if (!raw) return '';
-    const trimmed = raw.trim();
-    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-    if (!iso) return num(trimmed);
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const mIdx = Number(iso[2]) - 1;
-    const monthName = months[mIdx];
-    if (!monthName) return num(trimmed);
-    return num(`${Number(iso[3])} ${monthName} ${iso[1]}`);
+    return formatDobLocalized(raw, isBn, options.bnDigits || isBn);
   };
 
   const rawRules = useMemo(
@@ -423,22 +425,33 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
       );
       if (idx >= 0 && idx < classOrder.length - 1) {
         const nextClass = classOrder[idx + 1];
-        return isBn ? `${nextClass} শ্রেণিতে উত্তীর্ণ` : `Promoted to ${nextClass}`;
+        return isBn
+          ? `${localizeClassName(nextClass, true)} শ্রেণিতে উত্তীর্ণ`
+          : `Promoted to ${nextClass}`;
       }
     }
     return isBn ? 'পরবর্তী শ্রেণিতে উত্তীর্ণ' : 'Promoted';
   }, [options.showPromotion, effectivePassed, classOrder, resultDoc.className, isBn]);
 
+  const localizedFailedNames = useMemo(
+    () => effectiveFailedNames.map((n) => localizeSubjectName(n, isBn)),
+    [effectiveFailedNames, isBn]
+  );
+  const localizedAbsentNames = useMemo(
+    () => effectiveAbsentNames.map((n) => localizeSubjectName(n, isBn)),
+    [effectiveAbsentNames, isBn]
+  );
+
   const remarkText =
     options.customRemark.trim() ||
     buildAutoRemark(
       { ...row, passed: effectivePassed, gpa: effectiveGpa, letterGrade: effectiveLetterGrade },
-      effectiveFailedNames,
-      effectiveAbsentNames,
+      localizedFailedNames,
+      localizedAbsentNames,
       isBn
     );
 
-  const issueDate = formatDateReadable(new Date());
+  const issueDate = formatDateLocalized(new Date(), isBn, options.bnDigits || isBn);
   const fatherName = student?.fatherName?.trim() || '';
   const motherName = student?.motherName?.trim() || '';
   const initials = (row.name || 'S')
@@ -447,7 +460,22 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     .map((w) => w[0]?.toUpperCase() || '')
     .join('');
 
-  const scaleTitle = resultDoc.gradingScale === 'cgpa4' ? 'CGPA 4.00' : 'GPA 5.00';
+  const scaleTitle =
+    resultDoc.gradingScale === 'cgpa4'
+      ? tx('CGPA 4.00', 'সিজিপিএ ৪.০০')
+      : tx('GPA 5.00', 'জিপিএ ৫.০০');
+  const localizedExamTitle = localizeExamTitle(resultDoc.examTitle, isBn);
+  const classShiftLabel = formatClassShiftLabel(
+    resultDoc.className,
+    resultDoc.shift,
+    resultDoc.section,
+    row.group,
+    isBn
+  );
+  const hasSpecificGroup = (() => {
+    const g = (row.group || '').trim().toLowerCase();
+    return Boolean(g) && g !== 'common' && g !== 'general' && g !== 'n/a' && g !== '-';
+  })();
   const instituteHeading = isBn && institute.nameBn ? institute.nameBn : institute.name;
   const showCtColumn = useMemo(
     () =>
@@ -461,8 +489,13 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     if (!options.showPrevComparison || !previousTerm) return null;
     const totalDiff = Number((row.totalObtained - previousTerm.row.totalObtained).toFixed(2));
     const gpaDiff = Number((effectiveGpa - previousTerm.row.gpa).toFixed(2));
-    return { examTitle: previousTerm.examTitle, prev: previousTerm.row, totalDiff, gpaDiff };
-  }, [options.showPrevComparison, previousTerm, row, effectiveGpa]);
+    return {
+      examTitle: localizeExamTitle(previousTerm.examTitle, isBn),
+      prev: previousTerm.row,
+      totalDiff,
+      gpaDiff,
+    };
+  }, [options.showPrevComparison, previousTerm, row, effectiveGpa, isBn]);
 
   // 5-template cohesive color tokens (bwMode turns any template crisp grayscale; 'minimal' is built ink-saver by default)
   const theme = (() => {
@@ -742,7 +775,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                             {initials}
                           </div>
                           <div className="text-[7.5px] font-semibold text-slate-400 uppercase mt-1">
-                            Photo
+                            {tx('Photo', 'ছবি')}
                           </div>
                         </div>
                       )}
@@ -805,8 +838,16 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   {institute.address}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[9.5px] font-semibold text-slate-700 mt-0.5">
-                  {institute.code && <span>EIIN / Code: {num(institute.code)}</span>}
-                  {institute.phone && <span>Phone: {num(institute.phone)}</span>}
+                  {institute.code && (
+                    <span>
+                      {tx('EIIN / Code:', 'ইআইআইএন / কোড:')} {num(institute.code)}
+                    </span>
+                  )}
+                  {institute.phone && (
+                    <span>
+                      {tx('Phone:', 'ফোন:')} {num(institute.phone)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-1.5 flex items-center justify-center gap-2">
@@ -821,7 +862,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   >
                     <Award className={`w-3.5 h-3.5 shrink-0 ${theme.bannerIcon}`} />
                     <span>
-                      {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')} — {resultDoc.examTitle}
+                      {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')} — {localizedExamTitle}
                     </span>
                   </div>
                   <span
@@ -844,9 +885,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   <table className="w-full text-[8.5px] leading-tight border-collapse">
                     <thead>
                       <tr className={`font-bold border-b ${theme.scaleSubHead}`}>
-                        <th className="py-0.5 px-1.5 text-left">Marks</th>
-                        <th className="py-0.5 px-1 text-center">Grade</th>
-                        <th className="py-0.5 px-1.5 text-right">GP</th>
+                        <th className="py-0.5 px-1.5 text-left">{tx('Marks', 'নম্বর')}</th>
+                        <th className="py-0.5 px-1 text-center">{tx('Grade', 'গ্রেড')}</th>
+                        <th className="py-0.5 px-1.5 text-right">{tx('GP', 'জিপি')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80">
@@ -935,13 +976,13 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       </tr>
                       <tr>
                         <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
-                          {tx('Class & Group', 'শ্রেণি ও গ্রুপ')}
+                          {hasSpecificGroup
+                            ? tx('Class-Shift-Group', 'শ্রেণি-শিফট-গ্রুপ')
+                            : tx('Class-Shift-Sec', 'শ্রেণি-শিফট-শাখা')}
                         </td>
                         <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
                         <td className="py-[2.5px] font-bold text-slate-900 align-top">
-                          {resultDoc.className} ({resultDoc.section})
-                          <span className="mx-1.5 font-normal text-slate-300">|</span>
-                          <span className="font-semibold text-slate-700">{row.group}</span>
+                          {classShiftLabel}
                         </td>
                       </tr>
                     </tbody>
@@ -1020,7 +1061,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         {initials}
                       </div>
                       <div className="text-[8px] font-semibold text-slate-400 uppercase mt-1">
-                        Photo
+                        {tx('Photo', 'ছবি')}
                       </div>
                     </div>
                   )}
@@ -1160,7 +1201,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         {num(col.subjectCode)}
                       </td>
                       <td className="py-[4px] print:py-[2.5px] px-2 font-semibold text-slate-900 border-r border-slate-200/80">
-                        <span>{col.subjectName}</span>
+                        <span>{localizeSubjectName(col.subjectName, isBn)}</span>
                         {isOpt && (
                           <span
                             className={`ml-1 inline-block text-[8.5px] font-bold px-1 py-[1px] rounded border align-middle ${
@@ -1184,7 +1225,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
-                            AB
+                            {tx('AB', 'অনু.')}
                           </span>
                         ) : (
                           num(sub.written)
@@ -1193,7 +1234,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       <td className="py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num border-r border-slate-200/80">
                         {sub.absent ? (
                           <span className={`text-[9.5px] font-bold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
-                            AB
+                            {tx('AB', 'অনু.')}
                           </span>
                         ) : (
                           num(sub.mcq)
@@ -1218,7 +1259,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                             >
                               {combined.absentAll ? (
                                 <span className={`font-extrabold ${bw ? 'text-black underline' : 'text-rose-700'}`}>
-                                  AB
+                                  {tx('AB', 'অনু.')}
                                 </span>
                               ) : (
                                 <div className="leading-tight">
@@ -1230,8 +1271,8 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                                     {num(combined.total)}
                                   </div>
                                   <div className="text-[8px] font-medium text-slate-500 mt-[1px] whitespace-nowrap">
-                                    ({combined.p1Absent ? 'AB' : num(combined.p1Total)}+
-                                    {combined.p2Absent ? 'AB' : num(combined.p2Total)})
+                                    ({combined.p1Absent ? tx('AB', 'অনু.') : num(combined.p1Total)}+
+                                    {combined.p2Absent ? tx('AB', 'অনু.') : num(combined.p2Total)})
                                   </div>
                                 </div>
                               )}
@@ -1261,7 +1302,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                                       : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                                 }`}
                               >
-                                {combined.grade}
+                                {combined.grade === 'AB' ? tx('AB', 'অনু.') : combined.grade}
                               </span>
                             </td>
                             <td
@@ -1279,7 +1320,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                               isFailedOrAbsent && !bw ? 'text-rose-700' : 'text-slate-900'
                             }`}
                           >
-                            {sub.absent ? 'AB' : num(sub.total)}
+                            {sub.absent ? tx('AB', 'অনু.') : num(sub.total)}
                           </td>
                           {options.showHighest && (
                             <td className={`py-[4px] print:py-[2.5px] px-1.5 text-center font-mono-num font-semibold border-r border-slate-200/80 ${accentText}`}>
@@ -1298,7 +1339,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                                     : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                               }`}
                             >
-                              {sub.absent ? 'AB' : sub.grade}
+                              {sub.absent ? tx('AB', 'অনু.') : sub.grade}
                             </span>
                           </td>
                           <td
@@ -1373,38 +1414,38 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 {tx('Total Obtained in Words:', 'মোট প্রাপ্ত নম্বর (কথায়):')}
               </span>
               <span className="font-semibold text-slate-900">
-                {numberToWordsEn(row.totalObtained)}
+                {isBn ? numberToWordsBn(row.totalObtained) : numberToWordsEn(row.totalObtained)}
               </span>
             </div>
           )}
 
           {/* Failed / Absent Subjects Callout */}
-          {(effectiveFailedNames.length > 0 || effectiveAbsentNames.length > 0) && (
+          {(localizedFailedNames.length > 0 || localizedAbsentNames.length > 0) && (
             <div
               className={`rounded-[7px] border px-2.5 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[10.5px] ${
                 bw ? 'border-black bg-white text-black' : 'border-rose-200 bg-rose-50/80 text-rose-800'
               }`}
             >
-              {effectiveFailedNames.length > 0 && (
+              {localizedFailedNames.length > 0 && (
                 <div className="flex items-center gap-1 font-semibold">
                   <XCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {tx(
-                      `Failed in ${effectiveFailedNames.length} subject(s):`,
-                      `অকৃতকার্য বিষয় (${num(effectiveFailedNames.length)}টি):`
+                      `Failed in ${localizedFailedNames.length} subject(s):`,
+                      `অকৃতকার্য বিষয় (${num(localizedFailedNames.length)}টি):`
                     )}{' '}
-                    <strong>{effectiveFailedNames.join(', ')}</strong>
+                    <strong>{localizedFailedNames.join(', ')}</strong>
                   </span>
                 </div>
               )}
-              {effectiveAbsentNames.length > 0 && (
+              {localizedAbsentNames.length > 0 && (
                 <div className="flex items-center gap-1 font-semibold">
                   <span>
                     {tx(
-                      `Absent in ${effectiveAbsentNames.length} subject(s):`,
-                      `অনুপস্থিত বিষয় (${num(effectiveAbsentNames.length)}টি):`
+                      `Absent in ${localizedAbsentNames.length} subject(s):`,
+                      `অনুপস্থিত বিষয় (${num(localizedAbsentNames.length)}টি):`
                     )}{' '}
-                    <strong>{effectiveAbsentNames.join(', ')}</strong>
+                    <strong>{localizedAbsentNames.join(', ')}</strong>
                   </span>
                 </div>
               )}
@@ -1436,7 +1477,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
 
               <div className={`p-2 rounded-[7px] border text-center flex flex-col justify-center ${softBoxClass}`}>
                 <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
-                  {resultDoc.gradingScale === 'cgpa4' ? 'Final CGPA' : 'Final GPA'}
+                  {resultDoc.gradingScale === 'cgpa4'
+                    ? tx('Final CGPA', 'চূড়ান্ত সিজিপিএ')
+                    : tx('Final GPA', 'চূড়ান্ত জিপিএ')}
                 </div>
                 <div
                   className={`text-[15px] font-extrabold font-mono-num mt-0.5 leading-tight ${
@@ -1447,7 +1490,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </div>
                 {effectiveGpaWithoutOptional !== null && (
                   <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
-                    W/O 4th: {num(effectiveGpaWithoutOptional.toFixed(2))}
+                    {tx('W/O 4th:', '৪র্থ ছাড়া:')} {num(effectiveGpaWithoutOptional.toFixed(2))}
                   </div>
                 )}
               </div>
@@ -1470,7 +1513,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   {tx('Merit Position', 'মেধাক্রম')}
                 </div>
                 <div className="text-[12.5px] font-extrabold font-mono-num text-slate-900 mt-0.5 leading-tight">
-                  {row.meritPosition > 0 ? num(getOrdinal(row.meritPosition)) : '—'}
+                  {row.meritPosition > 0 ? getOrdinalLocalized(row.meritPosition, isBn) : '—'}
                 </div>
                 <div className="text-[8px] font-semibold text-slate-500 font-mono-num mt-0.5">
                   {tx('of', 'মোট')} {num(totalStudentsCount)} {tx('students', 'জন')}
@@ -1570,7 +1613,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 )}
                 {conduct && (
                   <span>
-                    <strong>{tx('Conduct', 'আচরণ')}:</strong> {conduct}
+                    <strong>{tx('Conduct', 'আচরণ')}:</strong> {localizeConduct(conduct, isBn)}
                   </span>
                 )}
               </div>
@@ -1633,7 +1676,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       key={col.subjectId}
                       className="grid grid-cols-[105px_1fr_36px] items-center gap-2 text-[9px]"
                     >
-                      <span className="truncate font-semibold text-slate-700">{col.subjectName}</span>
+                      <span className="truncate font-semibold text-slate-700">
+                        {localizeSubjectName(col.subjectName, isBn)}
+                      </span>
                       <div className="relative h-2 rounded-full bg-slate-100 overflow-hidden">
                         <div
                           className="absolute inset-y-0 left-0 rounded-full bg-slate-300/80"
@@ -1647,7 +1692,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         />
                       </div>
                       <span className="text-right font-mono-num font-bold text-slate-700">
-                        {sub.absent ? 'AB' : `${num(stuPct)}%`}
+                        {sub.absent ? tx('AB', 'অনু.') : `${num(stuPct)}%`}
                       </span>
                     </div>
                   );
@@ -1745,15 +1790,15 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 </span>
                 <span className="text-slate-300">|</span>
                 <span className="font-mono-num whitespace-nowrap">
-                  <strong>SL:</strong> {serialNo}
+                  <strong>{tx('SL:', 'ক্রমিক:')}</strong> {num(serialNo)}
                 </span>
                 <span className="text-slate-300">|</span>
                 <span className="font-mono-num whitespace-nowrap">
-                  <strong>Code:</strong> {verificationCode}
+                  <strong>{tx('Code:', 'কোড:')}</strong> {verificationCode}
                 </span>
                 <span className="text-slate-300">|</span>
                 <span className="whitespace-nowrap">
-                  <strong>Issued:</strong> {num(issueDate)}
+                  <strong>{tx('Issued:', 'ইস্যু:')}</strong> {issueDate}
                 </span>
               </div>
 

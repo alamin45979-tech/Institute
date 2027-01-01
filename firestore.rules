@@ -1595,7 +1595,18 @@ service cloud.firestore {
     }
 
     match /publicTranscripts/{token} {
-      allow get: if isValidId(token);
+      allow get: if isValidId(token) && (
+        resource == null ||
+        existing().active == true ||
+        isSuperAdmin() ||
+        (
+          isInstituteActive(existing().instituteId) &&
+          (
+            isInstituteAdmin(existing().instituteId) ||
+            canAccessModule(existing().instituteId, 'exams', ['edit'], ['teacher', 'staff'])
+          )
+        )
+      );
       allow list: if false;
       allow create: if isValidId(token) &&
         isVerifiedUser() &&

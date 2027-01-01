@@ -98,7 +98,17 @@ export const ResultVerifyPage: React.FC<ResultVerifyPageProps> = ({ data, onBack
       .catch((err) => {
         if (!active) return;
         console.warn('Online verification fetch error:', err);
-        setErrorMsg('Could not load the online marksheet right now. Please check your internet connection and retry.');
+        const code = (err as { code?: string } | null)?.code || '';
+        const msg = err instanceof Error ? err.message : String(err || '');
+        if (code === 'permission-denied' || msg.toLowerCase().includes('permission')) {
+          setErrorMsg(
+            'This online marksheet has been unpublished or revoked by the institute.'
+          );
+        } else {
+          setErrorMsg(
+            'Could not load the online marksheet right now. Please check your internet connection and retry.'
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
