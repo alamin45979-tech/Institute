@@ -43,6 +43,24 @@ export function saveSharedPromoFilter(
   }
 }
 
+export function syncSharedPromoFilterYear(instituteId: string, nextActiveYear: string): void {
+  try {
+    const raw = window.localStorage.getItem(storageKey(instituteId));
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<SharedPromoFilter>;
+    window.localStorage.setItem(
+      storageKey(instituteId),
+      JSON.stringify({
+        year: nextActiveYear,
+        dept: typeof parsed?.dept === 'string' ? parsed.dept : '',
+        comboKey: '',
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export interface PromoRollValidationResult {
   invalidIds: Set<string>;
   duplicateInBatchIds: Set<string>;

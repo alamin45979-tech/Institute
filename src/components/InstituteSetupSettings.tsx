@@ -1,9 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowRight,
   Building2,
+  Calendar,
   Check,
+  CheckCircle2,
   Edit3,
+  GraduationCap,
   ImagePlus,
+  Layers,
   ListChecks,
   Lock,
   Plus,
@@ -14,8 +20,17 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { compressImageFileToDataUrl } from '../lib/imageUtils';
+import { syncSharedPromoFilterYear } from '../lib/studentPromoShared';
+import { syncSharedReportFilterYear } from '../lib/studentReportShared';
+import { syncSharedUpdateFilterYear } from '../lib/studentUpdateShared';
 import { saveAcademicConfig, updateInstituteBasicProfile } from '../services/portalService';
-import type { AcademicMasterPayload, Institute } from '../types/portal';
+import type {
+  AcademicMasterPayload,
+  ClassMappingsPayload,
+  Institute,
+  ScreenId,
+  StudentRecord,
+} from '../types/portal';
 
 type StartupCategoryKey =
   | 'academicYears'
@@ -35,9 +50,12 @@ interface InstituteSetupSettingsProps {
   currentUid: string;
   canEdit: boolean;
   masterConfig: AcademicMasterPayload;
+  mappingsConfig?: ClassMappingsPayload;
+  students?: StudentRecord[];
   onMasterUpdated: (next: AcademicMasterPayload) => void;
   onInstituteUpdated: (patch: Partial<Institute>) => void;
   onGoHrProfile?: () => void;
+  onNavigate?: (screen: ScreenId) => void;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -47,9 +65,12 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
   currentUid,
   canEdit,
   masterConfig,
+  mappingsConfig,
+  students = [],
   onMasterUpdated,
   onInstituteUpdated,
   onGoHrProfile,
+  onNavigate,
   onToast,
 }) => {
   const { tx } = useLanguage();
@@ -234,19 +255,20 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
   };
 
   // --- Startup Category Handlers ---
-  const persistMaster = async (updated: AcademicMasterPayload, message: string) => {
+  const persistMaster = async (updated: AcademicMasterPayload, message: string): Promise<boolean> => {
     if (!canEdit) {
       onToast(
         'error',
         tx('You have view-only permission for Master Settings.', 'আপনার শুধু দেখার অনুমতি রয়েছে।')
       );
-      return;
+      return false;
     }
     setSaving(true);
     try {
       await saveAcademicConfig(institute.id, 'master', currentUid, updated);
       onMasterUpdated(updated);
       onToast('success', message);
+      return true;
     } catch (err) {
       onToast(
         'error',
@@ -254,18 +276,73 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
           ? err.message
           : tx('Failed to update startup list.', 'তালিকা আপডেট করা যায়নি।')
       );
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
+  const syncAllYearFilters = (nextActiveYear: string) => {
+    syncSharedReportFilterYear(institute.id, nextActiveYear);
+    syncSharedPromoFilterYear(institute.id, nextActiveYear);
+    syncSharedUpdateFilterYear(institute.id, nextActiveYear);
+  };
+
   const handleSaveActiveYear = async () => {
     if (!selectedActiveYear) return;
-    await persistMaster(
+    const ok = await persistMaster(
       { ...masterConfig, activeYear: selectedActiveYear },
       tx(
-        `Default active academic year set to ${selectedActiveYear}.`,
-        `ডিফল্ট সক্রিয় শিক্ষাবর্ষ ${selectedActiveYear} সেট করা হয়েছে।`
+        `Active year set to ${selectedActiveYear}. Report, Promotion & Update filters synced automatically.`,
+        `চলমান শিক্ষাবর্ষ ${selectedActiveYear} সেট করা হয়েছে এবং রিপোর্ট, প্রমোশন ও আপডেট ফিল্টার স্বয়ংক্রিয়ভাবে সিঙ্ক হয়েছে।`
+      )
+    );
+    if (ok) syncAllYearFilters(selectedActiveYear);
+  };
+
+  const currentActiveYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
+  const suggestedNextYear = /^\d{4}$/.test(currentActiveYear)
+    ? String(Number(currentActiveYear) + 1)
+    : '';
+  const targetReadyYear =
+    selectedActiveYear && selectedActiveYear !== currentActiveYear
+      ? selectedActiveYear
+      : suggestedNextYear || currentActiveYear;
+
+  const yearReadiness = useMemo(() => {
+    const hasTargetInList = masterConfig.academicYears.some(
+      (y) => y.trim() === targetReadyYear
+    );
+    const activeStudents = students.filter((s) => s.status === 'active');
+    const currentYearStudents = activeStudents.filter(
+      (s) => (s.academicYear || '').trim() === currentActiveYear
+    ).length;
+    const targetYearStudents = activeStudents.filter(
+      (s) => (s.academicYear || '').trim() === targetReadyYear
+    ).length;
+    const targetMappingsCount = (mappingsConfig?.rows || []).filter(
+      (r) => r.active && (r.academicYear || '').trim() === targetReadyYear
+    ).length;
+
+    return {
+      hasTargetInList,
+      currentYearStudents,
+      targetYearStudents,
+      targetMappingsCount,
+    };
+  }, [currentActiveYear, mappingsConfig?.rows, masterConfig.academicYears, students, targetReadyYear]);
+
+  const handleQuickAddTargetYear = async () => {
+    if (!targetReadyYear || yearReadiness.hasTargetInList) return;
+    const updated: AcademicMasterPayload = {
+      ...masterConfig,
+      academicYears: [...masterConfig.academicYears, targetReadyYear],
+    };
+    await persistMaster(
+      updated,
+      tx(
+        `Added academic year ${targetReadyYear}.`,
+        `শিক্ষাবর্ষ ${targetReadyYear} তালিকায় যোগ করা হয়েছে।`
       )
     );
   };
@@ -320,6 +397,9 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
       updated,
       tx(`Updated "${oldValue}" to "${clean}".`, `"${oldValue}" পরিবর্তন করে "${clean}" করা হয়েছে।`)
     );
+    if (selectedCategory === 'academicYears' && masterConfig.activeYear === oldValue) {
+      syncAllYearFilters(clean);
+    }
     setEditingIndex(null);
     setEditingValue('');
   };
@@ -345,6 +425,9 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
       updated,
       tx(`Removed "${val}" from list.`, `"${val}" তালিকা থেকে মুছে ফেলা হয়েছে।`)
     );
+    if (selectedCategory === 'academicYears' && masterConfig.activeYear === val && nextList[0]) {
+      syncAllYearFilters(nextList[0]);
+    }
   };
 
   if (mode === 'ms-institute-profile') {
@@ -676,6 +759,157 @@ export const InstituteSetupSettings: React.FC<InstituteSetupSettingsProps> = ({
               <span>{tx('Set Active Year', 'সেট করুন')}</span>
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Safe Read-Only New Academic Year Readiness Card */}
+      <div className="bg-white border border-emerald-200/90 rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-emerald-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {tx(
+                  `New Academic Year Readiness (${currentActiveYear} → ${targetReadyYear})`,
+                  `নতুন শিক্ষাবর্ষ প্রস্তুতি (${currentActiveYear} → ${targetReadyYear})`
+                )}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {tx(
+                  'Read-only overview before switching Active Year. Does not modify or delete any student records automatically.',
+                  'এটি শুধু প্রস্তুতির অবস্থা দেখায় — কোনো শিক্ষার্থীর তথ্য নিজে থেকে পরিবর্তন বা মুছে ফেলে না।'
+                )}
+              </p>
+            </div>
+          </div>
+
+          {onNavigate && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('ms-class-mapping')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                <span>{tx('Class Mapping', 'ক্লাস ম্যাপিং')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('stu-promo-merit')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>{tx('Promotion', 'প্রমোশন')}</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('ms-academic-calendar')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                <span>{tx('Calendar', 'ক্যালেন্ডার')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Tile 1: Target Year in List */}
+          <div
+            className={`rounded-lg border p-3 ${
+              yearReadiness.hasTargetInList
+                ? 'bg-emerald-50/60 border-emerald-200'
+                : 'bg-amber-50/70 border-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-600">
+              <span>{tx(`Year ${targetReadyYear}`, `শিক্ষাবর্ষ ${targetReadyYear}`)}</span>
+              {yearReadiness.hasTargetInList ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              )}
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <span
+                className={`text-xs font-bold ${
+                  yearReadiness.hasTargetInList ? 'text-emerald-800' : 'text-amber-800'
+                }`}
+              >
+                {yearReadiness.hasTargetInList
+                  ? tx('Ready in list', 'তালিকায় প্রস্তুত')
+                  : tx('Not added yet', 'যোগ করা হয়নি')}
+              </span>
+              {!yearReadiness.hasTargetInList && canEdit && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleQuickAddTargetYear()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded cursor-pointer disabled:opacity-50"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{tx('Add', 'যোগ')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Tile 2: Class Mappings for Target Year */}
+          <div
+            className={`rounded-lg border p-3 ${
+              yearReadiness.targetMappingsCount > 0
+                ? 'bg-emerald-50/60 border-emerald-200'
+                : 'bg-amber-50/70 border-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-600">
+              <span>{tx(`${targetReadyYear} Mappings`, `${targetReadyYear} ম্যাপিং`)}</span>
+              {yearReadiness.targetMappingsCount > 0 ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              )}
+            </div>
+            <div className="mt-1 text-lg font-bold font-mono-num text-slate-900">
+              {yearReadiness.targetMappingsCount}
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              {yearReadiness.targetMappingsCount > 0
+                ? tx('Active class setups', 'সক্রিয় শ্রেণি সেটআপ')
+                : tx('Set up before enrollment', 'ভর্তির আগে সেট করুন')}
+            </div>
+          </div>
+
+          {/* Tile 3: Active Students Still in Current Year */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <div className="text-[11px] font-semibold text-slate-600">
+              {tx(`In ${currentActiveYear} (Active)`, `${currentActiveYear}-এ সক্রিয়`)}
+            </div>
+            <div className="mt-1 text-lg font-bold font-mono-num text-slate-900">
+              {yearReadiness.currentYearStudents}
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              {yearReadiness.currentYearStudents > 0 && targetReadyYear !== currentActiveYear
+                ? tx('Pending promotion', 'প্রমোশন বাকি আছে')
+                : tx('All set', 'সব হালনাগাদ')}
+            </div>
+          </div>
+
+          {/* Tile 4: Active Students Already in Target Year */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3">
+            <div className="text-[11px] font-semibold text-blue-800">
+              {tx(`In ${targetReadyYear} (Active)`, `${targetReadyYear}-এ সক্রিয়`)}
+            </div>
+            <div className="mt-1 text-lg font-bold font-mono-num text-blue-900">
+              {yearReadiness.targetYearStudents}
+            </div>
+            <div className="text-[10.5px] text-blue-700/80">
+              {tx('Promoted / enrolled', 'প্রমোটেড বা ভর্তি')}
+            </div>
+          </div>
         </div>
       </div>
 

@@ -140,9 +140,12 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({
           currentUid={currentUid}
           canEdit={canEdit}
           masterConfig={masterConfig}
+          mappingsConfig={mappingsConfig}
+          students={students}
           onMasterUpdated={onMasterUpdated}
           onInstituteUpdated={onInstituteUpdated}
           onGoHrProfile={onNavigate ? () => onNavigate('hr-staff') : undefined}
+          onNavigate={onNavigate}
           onToast={showToast}
         />
       )}

@@ -50,6 +50,23 @@ export function saveSharedReportFilter(instituteId: string, filter: SharedReport
   }
 }
 
+export function syncSharedReportFilterYear(instituteId: string, nextActiveYear: string): void {
+  try {
+    const raw = window.localStorage.getItem(`${FILTER_KEY_PREFIX}${instituteId}`);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<SharedReportFilter>;
+    window.localStorage.setItem(
+      `${FILTER_KEY_PREFIX}${instituteId}`,
+      JSON.stringify({
+        year: nextActiveYear,
+        dept: typeof parsed?.dept === 'string' ? parsed.dept : '',
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function saveReportDrilldown(instituteId: string, payload: ReportDrilldownPayload): void {
   try {
     window.sessionStorage.setItem(`${DRILL_KEY_PREFIX}${instituteId}`, JSON.stringify(payload));

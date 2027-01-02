@@ -44,6 +44,24 @@ export function saveSharedUpdateFilter(
   }
 }
 
+export function syncSharedUpdateFilterYear(instituteId: string, nextActiveYear: string): void {
+  try {
+    const raw = window.localStorage.getItem(storageKey(instituteId));
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<SharedUpdateFilter>;
+    window.localStorage.setItem(
+      storageKey(instituteId),
+      JSON.stringify({
+        year: nextActiveYear,
+        dept: typeof parsed?.dept === 'string' ? parsed.dept : '',
+        comboKey: '',
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export interface StudentDataHealth {
   total: number;
   active: number;
