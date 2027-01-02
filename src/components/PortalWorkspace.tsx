@@ -1865,7 +1865,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen print:min-h-0 print:block print:bg-white bg-slate-50 flex">
       {/* Desktop Sidebar (auto-collapses to left on inner pages) */}
       <aside
         aria-hidden={!desktopSidebarOpen}
@@ -2123,7 +2123,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 p-3 sm:p-6 pb-20 lg:pb-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-6 pb-20 lg:pb-6 max-w-7xl w-full mx-auto print:p-0 print:pb-0 print:max-w-none print:m-0">
           <Suspense
             fallback={
               <div className="space-y-4">

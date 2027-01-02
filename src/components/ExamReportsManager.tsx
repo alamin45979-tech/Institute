@@ -64,6 +64,14 @@ import {
   type PreviousTermInfo,
   type TranscriptDisplayOptions,
 } from './AcademicTranscriptSheet';
+import {
+  DEFAULT_TABULATION_OPTS,
+  TABULATION_TEMPLATE_OPTIONS,
+  TabulationSheetView,
+  type TabulationDisplayOptions,
+  type TabulationOrientation,
+  type TabulationPaperSize,
+} from './TabulationSheetView';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -115,6 +123,20 @@ function loadSavedTranscriptOpts(): Omit<TranscriptDisplayOptions, 'customRemark
     return { ...DEFAULT_TRANSCRIPT_OPTS, ...parsed };
   } catch {
     return DEFAULT_TRANSCRIPT_OPTS;
+  }
+}
+
+const TABULATION_OPTS_KEY = 'ip_tabulation_opts_v1';
+
+function loadSavedTabulationOpts(): TabulationDisplayOptions {
+  if (typeof window === 'undefined') return DEFAULT_TABULATION_OPTS;
+  try {
+    const raw = window.localStorage.getItem(TABULATION_OPTS_KEY);
+    if (!raw) return DEFAULT_TABULATION_OPTS;
+    const parsed = JSON.parse(raw) as Partial<TabulationDisplayOptions>;
+    return { ...DEFAULT_TABULATION_OPTS, ...parsed };
+  } catch {
+    return DEFAULT_TABULATION_OPTS;
   }
 }
 
@@ -227,6 +249,9 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [sortBy, setSortBy] = useState<'roll' | 'merit' | 'total' | 'name'>('roll');
   const [tabCombinePapers, setTabCombinePapers] = useState(true);
   const [showTabSubjectsMobile, setShowTabSubjectsMobile] = useState(true);
+  const [tabOpts, setTabOpts] = useState<TabulationDisplayOptions>(() => loadSavedTabulationOpts());
+  const [showTabDesignBar, setShowTabDesignBar] = useState(false);
+  const [downloadingTabPdf, setDownloadingTabPdf] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [assets, setAssets] = useState<TranscriptAssets>(() => loadTranscriptAssets(institute.id));
   const [conductMap, setConductMap] = useState<Record<string, ConductRating>>({});
@@ -238,6 +263,40 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [bulkCaptureRow, setBulkCaptureRow] = useState<ExamStudentTabulationRow | null>(null);
   const transcriptSheetRef = useRef<HTMLDivElement | null>(null);
   const bulkSheetRef = useRef<HTMLDivElement | null>(null);
+  const tabSheetRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TABULATION_OPTS_KEY, JSON.stringify(tabOpts));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [tabOpts]);
+
+  // Dynamic @page size & orientation specifically for Tabulation Sheet printing.
+  // Avoids mid-document named page switches that cause Chrome/Safari to emit a blank Portrait page first.
+  useEffect(() => {
+    const styleId = 'ip-tabulation-page-style';
+    const shouldApply =
+      reportView === 'tabulation' && !selectedStudentRow && !singlePrintRow && !bulkPrintMode;
+    let el = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!shouldApply) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement('style');
+      el.id = styleId;
+      document.head.appendChild(el);
+    }
+    const sizeToken =
+      tabOpts.paperSize === 'legal' ? 'Legal' : tabOpts.paperSize === 'a3' ? 'A3' : 'A4';
+    el.textContent = `@media print { @page { size: ${sizeToken} ${tabOpts.orientation}; margin: 5mm; } }`;
+    return () => {
+      const node = document.getElementById(styleId);
+      if (node) node.remove();
+    };
+  }, [reportView, tabOpts.paperSize, tabOpts.orientation, selectedStudentRow, singlePrintRow, bulkPrintMode]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const bulkCaptureDoneRef = useRef<(() => void) | null>(null);
 
@@ -1884,12 +1943,117 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadTabulationPdf = async () => {
+    if (!resultDoc || !tabSheetRef.current || downloadingTabPdf) return;
+    setDownloadingTabPdf(true);
+    try {
+      const el = tabSheetRef.current;
+      const isCompact = tabOpts.density === 'compact';
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        windowWidth: tabOpts.orientation === 'landscape' ? 1400 : 960,
+        onclone: (doc) => {
+          const clone = doc.querySelector('.tabulation-print-page') as HTMLElement | null;
+          if (!clone) return;
+          clone.style.borderRadius = '0';
+          clone.style.overflow = 'visible';
+          clone.style.width = tabOpts.template === 'detailed' ? '1600px' : tabOpts.orientation === 'landscape' ? '1280px' : '820px';
+          // Reveal print-only header/signatures and hide action column in PDF capture
+          clone.querySelectorAll('.print\\:hidden').forEach((n) => {
+            (n as HTMLElement).style.display = 'none';
+          });
+          clone.querySelectorAll('.hidden.print\\:block, .hidden.md\\:block').forEach((n) => {
+            (n as HTMLElement).style.display = 'block';
+          });
+          clone.querySelectorAll('.hidden.print\\:grid, .hidden.md\\:grid').forEach((n) => {
+            (n as HTMLElement).style.display = 'grid';
+          });
+          clone.querySelectorAll('.hidden.print\\:flex, .hidden.md\\:flex').forEach((n) => {
+            (n as HTMLElement).style.display = 'flex';
+          });
+          clone.querySelectorAll('.overflow-x-auto').forEach((n) => {
+            (n as HTMLElement).style.overflow = 'visible';
+          });
+          clone.querySelectorAll('.sticky').forEach((n) => {
+            (n as HTMLElement).style.position = 'static';
+          });
+        },
+      });
+
+      const formatMap: Record<TabulationPaperSize, [number, number]> = {
+        a4: [210, 297],
+        legal: [215.9, 355.6],
+        a3: [297, 420],
+      };
+      const [shortSide, longSide] = formatMap[tabOpts.paperSize];
+      const pageW = tabOpts.orientation === 'landscape' ? longSide : shortSide;
+      const pageH = tabOpts.orientation === 'landscape' ? shortSide : longSide;
+      const margin = isCompact ? 5 : 8;
+      const usableW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
+
+      const pdf = new jsPDF({
+        orientation: tabOpts.orientation,
+        unit: 'mm',
+        format: tabOpts.paperSize,
+      });
+
+      const imgW = canvas.width;
+      const imgH = canvas.height;
+      const imgData = canvas.toDataURL('image/jpeg', 0.94);
+
+      if (tabOpts.autoFitOnePage) {
+        const scale = Math.min(usableW / imgW, usableH / imgH);
+        const renderW = imgW * scale;
+        const renderH = imgH * scale;
+        const offsetX = margin + (usableW - renderW) / 2;
+        const offsetY = margin;
+        pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH);
+      } else {
+        const renderW = usableW;
+        const scale = renderW / imgW;
+        const slicePxH = Math.floor(usableH / scale);
+        let yOffset = 0;
+        let pageIdx = 0;
+        while (yOffset < imgH) {
+          if (pageIdx > 0) pdf.addPage();
+          const curH = Math.min(slicePxH, imgH - yOffset);
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = imgW;
+          sliceCanvas.height = curH;
+          const ctx = sliceCanvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, imgW, curH);
+            ctx.drawImage(canvas, 0, yOffset, imgW, curH, 0, 0, imgW, curH);
+            pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', margin, margin, renderW, curH * scale);
+          }
+          yOffset += curH;
+          pageIdx += 1;
+        }
+      }
+
+      const fileName = `${institute.code}_tabulation_${className}_${section}_${tabOpts.template}.pdf`;
+      pdf.save(fileName);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: tx('Could not generate tabulation PDF.', 'ট্যাবুলেশন PDF তৈরি করা যায়নি।'),
+      });
+    } finally {
+      setDownloadingTabPdf(false);
+    }
+  };
+
   const scaleLabel = resultDoc?.gradingScale === 'cgpa4' ? 'CGPA (4.00)' : 'GPA (5.00)';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 print:space-y-0 print:m-0 print:p-0">
       {/* Main Tabulation View (Hidden in print if individual transcript modal, single row print, or bulk print mode is active) */}
-      <div className={selectedStudentRow || singlePrintRow || bulkPrintMode ? 'print:hidden space-y-5' : 'space-y-4'}>
+      <div className={selectedStudentRow || singlePrintRow || bulkPrintMode ? 'print:hidden space-y-5' : 'space-y-4 print:space-y-0 print:m-0 print:p-0'}>
         {feedback && (
           <div
             className={`ip-anim-toast print:hidden px-4 py-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
@@ -1965,16 +2129,41 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                   <>
                     <button
                       type="button"
+                      onClick={() => setShowTabDesignBar((v) => !v)}
+                      className={`h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold rounded-lg border cursor-pointer transition-colors whitespace-nowrap ${
+                        showTabDesignBar
+                          ? 'bg-[#0f4c5c] text-white border-[#0f4c5c]'
+                          : 'bg-white text-[#0f4c5c] border-[#0f4c5c]/35 hover:bg-[#ecfeff]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>{tx('Templates & Print', 'টেম্পলেট ও প্রিন্ট')}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={exportTabulationCsv}
-                      className="flex-1 sm:flex-none h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>{tx('CSV', 'CSV')}</span>
+                      <span>CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingTabPdf || filteredRows.length === 0}
+                      onClick={() => void handleDownloadTabulationPdf()}
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {downloadingTabPdf ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>PDF</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="flex-1 sm:flex-none h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer whitespace-nowrap"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#0f4c5c] bg-[#ecfeff] border border-[#0f4c5c]/30 hover:bg-[#cffafe] rounded-lg cursor-pointer whitespace-nowrap"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       <span>{tx('Print', 'প্রিন্ট')}</span>
@@ -3449,69 +3638,171 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </div>
               </div>
             ) : (
-              /* Professional Tabulation Sheet (Mobile Grid + Sticky Desktop Table + A4 Landscape Print) */
-              <div className="tabulation-print-page bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none">
-                {/* Official Print-Only A4 Landscape Header */}
-                <div className="hidden print:block px-2 pt-1 pb-2.5 border-b-2 border-[#0f4c5c] mb-2.5">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      {institute.logoDataUrl && (
-                        <img
-                          src={institute.logoDataUrl}
-                          alt={institute.name}
-                          className="w-12 h-12 object-contain shrink-0"
-                        />
-                      )}
-                      <div>
-                        <div className="text-base font-extrabold text-[#0f4c5c] leading-tight">
-                          {isBnUi && institute.nameBn ? institute.nameBn : institute.name}
-                        </div>
-                        <div className="text-[10px] text-slate-600 mt-0.5">
-                          {institute.address}
-                          {institute.code ? ` · ${tx('Code / EIIN', 'কোড / EIIN')}: ${institute.code}` : ''}
-                          {institute.phone ? ` · ${tx('Phone', 'ফোন')}: ${institute.phone}` : ''}
-                        </div>
+              /* Professional Multi-Template Tabulation Sheet Workspace */
+              <div className="space-y-3 print:space-y-0">
+                {/* Inline Tabulation Templates & Print Setup Bar */}
+                {showTabDesignBar && (
+                  <div className="print:hidden bg-slate-50 border border-[#0f4c5c]/25 rounded-xl p-4 shadow-xs space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal className="w-4 h-4 text-[#0f4c5c]" />
+                        <span className="text-xs font-bold text-slate-900">
+                          {tx(
+                            'Tabulation Templates, Paper Size & Print Setup',
+                            'ট্যাবুলেশন টেম্পলেট, পেপার সাইজ ও প্রিন্ট সেটআপ'
+                          )}
+                        </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowTabDesignBar(false)}
+                        className="p-1 text-slate-400 hover:text-slate-700 rounded-md cursor-pointer"
+                        aria-label="Close"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div className="text-right">
-                      <div className="inline-block px-3 py-0.5 rounded bg-[#0f4c5c] text-white text-[11px] font-bold tracking-wide uppercase">
-                        {tx('OFFICIAL TABULATION SHEET', 'অফিসিয়াল ট্যাবুলেশন শিট')}
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-900 mt-1">
-                        {localizeExamTitle(resultDoc.examTitle, isBnUi)} ({resultDoc.academicYear})
-                      </div>
-                      <div className="text-[10px] text-slate-600">
-                        {formatClassShiftLabel(
-                          resultDoc.className,
-                          resultDoc.shift,
-                          resultDoc.section,
-                          undefined,
-                          isBnUi
-                        )}{' '}
-                        · {scaleLabel} ·{' '}
-                        {tx('Printed:', 'প্রিন্ট:')} {formatDateLocalized(new Date(), isBnUi, false)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-6 gap-1.5 mt-2 text-center">
-                    {[
-                      [tx('Appeared', 'অংশগ্রহণকারী'), String(tabulationStats.totalAppeared), 'text-slate-900'],
-                      [tx('Passed', 'উত্তীর্ণ'), String(tabulationStats.passedCount), 'text-emerald-700'],
-                      [tx('Failed', 'অনুত্তীর্ণ'), String(tabulationStats.failedCount), 'text-rose-700'],
-                      ['A+', String(tabulationStats.aPlusCount), 'text-[#0f4c5c]'],
-                      [tx('Pass Rate', 'পাসের হার'), `${tabulationStats.passRate}%`, 'text-[#2563eb]'],
-                      [tx('Highest', 'সর্বোচ্চ'), String(tabulationStats.highestTotal), 'text-[#1e3a8a]'],
-                    ].map(([lbl, val, cls]) => (
-                      <div key={lbl} className="border border-slate-300 rounded px-2 py-1 bg-slate-50">
-                        <div className="text-[8.5px] font-semibold text-slate-500 uppercase">{lbl}</div>
-                        <div className={`text-xs font-extrabold tabular-nums ${cls}`}>{val}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
 
-                {/* Screen Toolbar: Title + Combine Papers Toggle + Smart Search + Filters + Sort */}
-                <div className="print:hidden px-4 sm:px-5 py-3.5 border-b border-slate-200 space-y-3">
+                    {/* 6-Template Visual Picker Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                      {TABULATION_TEMPLATE_OPTIONS.map((tpl) => {
+                        const active = tabOpts.template === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() =>
+                              setTabOpts((o) => ({
+                                ...o,
+                                template: tpl.id,
+                                orientation:
+                                  tpl.id === 'notice' ? 'portrait' : 'landscape',
+                                paperSize: tpl.id === 'detailed' ? 'legal' : o.paperSize === 'legal' ? 'a4' : o.paperSize,
+                              }))
+                            }
+                            className={`text-left rounded-lg p-2 border-2 transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#0f4c5c] bg-white shadow-sm ring-1 ring-[#0f4c5c]/20'
+                                : 'border-slate-200 bg-white/80 hover:border-slate-400'
+                            }`}
+                          >
+                            <div className={`h-9 rounded-sm overflow-hidden flex flex-col ${tpl.outer} ${tpl.tint} mb-1.5`}>
+                              <div className={`h-2.5 ${tpl.bar}`} />
+                              <div className={`h-0.5 ${tpl.accent}`} />
+                              <div className="flex-1 p-1 space-y-0.5">
+                                <div className="h-0.5 bg-slate-300 rounded w-full" />
+                                <div className="h-0.5 bg-slate-300 rounded w-4/5" />
+                                <div className="h-0.5 bg-slate-200 rounded w-3/4" />
+                              </div>
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-900 leading-tight truncate">
+                              {tx(tpl.nameEn, tpl.nameBn)}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                              {tx(tpl.descEn, tpl.descBn)}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Paper Size, Orientation, Language, Density & Display Toggles */}
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 text-xs">
+                      <select
+                        value={tabOpts.paperSize}
+                        onChange={(e) =>
+                          setTabOpts((o) => ({
+                            ...o,
+                            paperSize: e.target.value as TabulationPaperSize,
+                          }))
+                        }
+                        className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700"
+                      >
+                        <option value="a4">A4</option>
+                        <option value="legal">Legal</option>
+                        <option value="a3">A3</option>
+                      </select>
+
+                      <select
+                        value={tabOpts.orientation}
+                        onChange={(e) =>
+                          setTabOpts((o) => ({
+                            ...o,
+                            orientation: e.target.value as TabulationOrientation,
+                          }))
+                        }
+                        className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700"
+                      >
+                        <option value="landscape">{tx('Landscape', 'আড়াআড়ি (Landscape)')}</option>
+                        <option value="portrait">{tx('Portrait', 'লম্বা (Portrait)')}</option>
+                      </select>
+
+                      <select
+                        value={tabOpts.density}
+                        onChange={(e) =>
+                          setTabOpts((o) => ({
+                            ...o,
+                            density: e.target.value as 'compact' | 'normal',
+                          }))
+                        }
+                        className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700"
+                      >
+                        <option value="compact">{tx('Compact Density', 'কমপ্যাক্ট')}</option>
+                        <option value="normal">{tx('Comfortable', 'স্বাভাবিক')}</option>
+                      </select>
+
+                      <div className="inline-flex h-8 rounded-lg border border-slate-300 bg-white p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setTabOpts((o) => ({ ...o, tabLang: 'en', bnDigits: false }))}
+                          className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer ${
+                            tabOpts.tabLang !== 'bn' ? 'bg-[#0f8f7f] text-white' : 'text-slate-600'
+                          }`}
+                        >
+                          EN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTabOpts((o) => ({ ...o, tabLang: 'bn', bnDigits: true }))}
+                          className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer ${
+                            tabOpts.tabLang === 'bn' ? 'bg-[#0f8f7f] text-white' : 'text-slate-600'
+                          }`}
+                        >
+                          বাংলা
+                        </button>
+                      </div>
+
+                      {(
+                        [
+                          ['autoFitOnePage', tx('Auto-Fit 1 Page PDF', '১ পেজে PDF')],
+                          ['highlightTop3', tx('Top 3 Highlight', 'সেরা ৩ হাইলাইট')],
+                          ['showGradeSummary', tx('Grade Summary', 'গ্রেড সামারি')],
+                          ['showSubjectStats', tx('Subject Stats', 'বিষয় সামারি')],
+                          ['showSignatures', tx('Signatures', 'স্বাক্ষর')],
+                          ['showHeaderOnScreen', tx('Show Header', 'হেডার দেখুন')],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <label
+                          key={key}
+                          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 cursor-pointer hover:border-[#0f4c5c]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={tabOpts[key]}
+                            onChange={(e) =>
+                              setTabOpts((o) => ({ ...o, [key]: e.target.checked }))
+                            }
+                            className="w-3.5 h-3.5 rounded accent-[#0f4c5c]"
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Screen Toolbar: Title + Combine Toggle + Smart Search + Roll Range + Sort + Filter Chips */}
+                <div className="print:hidden bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs sm:text-[13px]">
                       <Award className="w-4 h-4 text-[#0f4c5c] shrink-0" />
@@ -3528,6 +3819,14 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       >
                         {resultDoc.published ? tx('Published', 'প্রকাশিত') : tx('Draft', 'ড্রাফট')}
                       </span>
+                      <span className="text-slate-300 hidden sm:inline">·</span>
+                      <span className="hidden sm:inline text-xs font-semibold text-[#0f4c5c]">
+                        {tx(
+                          TABULATION_TEMPLATE_OPTIONS.find((t) => t.id === tabOpts.template)?.nameEn || 'Board Classic',
+                          TABULATION_TEMPLATE_OPTIONS.find((t) => t.id === tabOpts.template)?.nameBn || 'বোর্ড ক্লাসিক'
+                        )}{' '}
+                        ({tabOpts.paperSize.toUpperCase()} {tabOpts.orientation === 'landscape' ? tx('Landscape', 'আড়াআড়ি') : tx('Portrait', 'লম্বা')})
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -3540,10 +3839,6 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                             ? 'bg-[#0f4c5c] border-[#0f4c5c] text-white'
                             : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                         }`}
-                        title={tx(
-                          'Combine 1st and 2nd papers with strict pass rule matching the marksheet',
-                          'মার্কশিটের মতো ১ম ও ২য় পত্র একসাথে (Strict Pass Rule সহ) দেখান'
-                        )}
                       >
                         <Check className={`w-3.5 h-3.5 ${tabCombinePapers ? 'opacity-100' : 'opacity-30'}`} />
                         <span>
@@ -3554,29 +3849,31 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       </button>
 
                       {/* Mobile Show/Hide Subject Marks Toggle */}
-                      <button
-                        type="button"
-                        onClick={() => setShowTabSubjectsMobile((v) => !v)}
-                        className="md:hidden h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        {showTabSubjectsMobile ? (
-                          <>
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>{tx('Hide Subjects', 'বিষয় লুকান')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>{tx('Show Subjects', 'বিষয় দেখুন')}</span>
-                          </>
-                        )}
-                      </button>
+                      {tabOpts.template !== 'notice' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTabSubjectsMobile((v) => !v)}
+                          className="md:hidden h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {showTabSubjectsMobile ? (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>{tx('Hide Subjects', 'বিষয় লুকান')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{tx('Show Subjects', 'বিষয় দেখুন')}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Smart Search + Sort */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="relative flex-1 max-w-xl">
+                  {/* Smart Search + Roll Range + Sort */}
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                    <div className="relative flex-1 max-w-2xl">
                       <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
@@ -3604,18 +3901,77 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                       )}
                     </div>
 
-                    <select
-                      value={sortBy}
-                      onChange={(e) =>
-                        setSortBy(e.target.value as 'roll' | 'merit' | 'total' | 'name')
-                      }
-                      className="h-10 sm:h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#0f4c5c]"
-                    >
-                      <option value="roll">{tx('Sort: Roll', 'ক্রম: রোল')}</option>
-                      <option value="merit">{tx('Sort: Merit Rank', 'ক্রম: মেধাক্রম')}</option>
-                      <option value="total">{tx('Sort: Highest Total', 'ক্রম: সর্বোচ্চ নম্বর')}</option>
-                      <option value="name">{tx('Sort: Name (A-Z)', 'ক্রম: নাম (A-Z)')}</option>
-                    </select>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Roll Range Filter for clean batch printing */}
+                      <div className="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs">
+                        <span className="text-slate-500 font-semibold whitespace-nowrap">
+                          {tx('Roll:', 'রোল:')}
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={rollFrom}
+                          onChange={(e) => setRollFrom(e.target.value)}
+                          placeholder={tx('From', 'হতে')}
+                          className="w-12 px-1 py-0.5 text-xs font-mono-num text-slate-800 focus:outline-none"
+                        />
+                        <span className="text-slate-400">–</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={rollTo}
+                          onChange={(e) => setRollTo(e.target.value)}
+                          placeholder={tx('To', 'পর্যন্ত')}
+                          className="w-12 px-1 py-0.5 text-xs font-mono-num text-slate-800 focus:outline-none"
+                        />
+                        {(rollFrom || rollTo) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRollFrom('');
+                              setRollTo('');
+                            }}
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <select
+                        value={sortBy}
+                        onChange={(e) =>
+                          setSortBy(e.target.value as 'roll' | 'merit' | 'total' | 'name')
+                        }
+                        className="h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#0f4c5c]"
+                      >
+                        <option value="roll">{tx('Sort: Roll', 'ক্রম: রোল')}</option>
+                        <option value="merit">{tx('Sort: Merit Rank', 'ক্রম: মেধাক্রম')}</option>
+                        <option value="total">{tx('Sort: Highest Total', 'ক্রম: সর্বোচ্চ নম্বর')}</option>
+                        <option value="name">{tx('Sort: Name (A-Z)', 'ক্রম: নাম (A-Z)')}</option>
+                      </select>
+
+                      <div className="inline-flex h-9 rounded-lg border border-slate-300 bg-slate-50 p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setTabOpts((o) => ({ ...o, tabLang: 'en', bnDigits: false }))}
+                          className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer ${
+                            tabOpts.tabLang !== 'bn' ? 'bg-[#0f8f7f] text-white' : 'text-slate-600'
+                          }`}
+                        >
+                          EN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTabOpts((o) => ({ ...o, tabLang: 'bn', bnDigits: true }))}
+                          className={`px-2.5 h-full rounded-md text-xs font-bold cursor-pointer ${
+                            tabOpts.tabLang === 'bn' ? 'bg-[#0f8f7f] text-white' : 'text-slate-600'
+                          }`}
+                        >
+                          বাংলা
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Quick Filter Chips & Grade Distribution */}
@@ -3694,13 +4050,15 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </div>
 
                 {filteredRows.length === 0 ? (
-                  <div className="p-10 text-center text-xs text-slate-500 space-y-2">
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500 space-y-2">
                     <FileSpreadsheet className="w-8 h-8 text-slate-300 mx-auto" />
                     <div>{tx('No students match the current search or filter.', 'এই সার্চ বা ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।')}</div>
                     <button
                       type="button"
                       onClick={() => {
                         setSearchQuery('');
+                        setRollFrom('');
+                        setRollTo('');
                         setStatusFilter('all');
                         setGradeFilter('');
                       }}
@@ -3710,406 +4068,20 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <>
-                    {/* Mobile Card View with Aligned 2-Column Subject Grid */}
-                    <div className="md:hidden print:hidden divide-y divide-slate-200">
-                      {filteredRows.map((row) => {
-                        const meta = tabulationMetaByStudent.get(row.studentId);
-                        const effPassed = meta ? meta.passed : row.passed;
-                        const effGpa = meta ? meta.gpa : row.gpa;
-                        const effGrade = meta ? meta.letterGrade : row.letterGrade;
-                        const effRank = meta ? meta.meritPosition : row.meritPosition;
-                        const failedCount = meta ? meta.failedCount : getFailedSubjectCount(row);
-                        return (
-                          <div key={row.studentId} className="p-4 space-y-3">
-                            {/* Top Student Info Row */}
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono-num text-xs font-bold text-[#0f4c5c] shrink-0">
-                                    {tx('Roll', 'রোল')} {row.roll}
-                                  </span>
-                                  <span className="text-[15px] font-bold text-slate-900 truncate">
-                                    {row.name}
-                                  </span>
-                                </div>
-                                <div className="text-xs text-slate-500 font-mono-num mt-1">
-                                  {row.studentCode} · {row.group}
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <span
-                                  className={`inline-block px-2 py-0.5 rounded-md text-xs font-bold border ${
-                                    effPassed
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                                  }`}
-                                >
-                                  {effPassed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                                </span>
-                                {failedCount > 0 && (
-                                  <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
-                                    {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Aligned 2-Column Subject Grid */}
-                            {showTabSubjectsMobile && (
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {tabulationColumns.map((col) => {
-                                  const cell = meta?.cells[col.key];
-                                  if (!cell) return null;
-                                  const isFailOrAb = cell.absent || !cell.passed;
-                                  return (
-                                    <div
-                                      key={col.key}
-                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
-                                        isFailOrAb
-                                          ? 'bg-rose-50 border-rose-200 text-rose-800'
-                                          : 'bg-slate-50/80 border-slate-200 text-slate-800'
-                                      }`}
-                                    >
-                                      <div className="min-w-0">
-                                        <div className="font-semibold truncate leading-tight">
-                                          {col.shortLabel}
-                                          {col.isOptional ? '*' : ''}
-                                        </div>
-                                        {cell.subText && (
-                                          <div className="text-[10px] font-mono-num text-slate-500 leading-tight">
-                                            ({cell.subText})
-                                          </div>
-                                        )}
-                                      </div>
-                                      <div className="text-right font-mono-num shrink-0 leading-tight">
-                                        {cell.absent ? (
-                                          <span className="font-bold text-rose-700">AB</span>
-                                        ) : (
-                                          <>
-                                            <span className="font-bold">{cell.total}</span>{' '}
-                                            <span
-                                              className={`text-[10.5px] font-bold ${
-                                                isFailOrAb ? 'text-rose-700' : 'text-slate-500'
-                                              }`}
-                                            >
-                                              {cell.grade}
-                                            </span>
-                                          </>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            {/* Bottom Summary Bar */}
-                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num">
-                                <span>
-                                  {tx('Total', 'মোট')}:{' '}
-                                  <strong className="text-slate-900">
-                                    {row.totalObtained.toLocaleString('en-US')}
-                                  </strong>
-                                </span>
-                                <span>
-                                  {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}:{' '}
-                                  <strong className="text-[#1e3a8a]">
-                                    {effGpa.toFixed(2)} ({effGrade})
-                                  </strong>
-                                </span>
-                                {effRank > 0 && (
-                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1e3a8a] font-bold text-[11px]">
-                                    {tx(`Rank ${effRank}`, `মেধা ${effRank}`)}
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedStudentRow(row)}
-                                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#0f4c5c] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span>{tx('Marksheet', 'মার্কশীট')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Desktop Sticky-Column Table & A4 Landscape Print Grid */}
-                    <div className="hidden md:block print:block overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-[12.5px] print:text-[9.5px] border border-slate-200 print:border-slate-500">
-                        <thead>
-                          <tr className="bg-slate-100 print:bg-slate-100 border-b border-slate-300 print:border-slate-500 text-slate-700 font-bold">
-                            <th className="sticky left-0 z-20 print:static bg-slate-100 py-2.5 px-2.5 border-r border-slate-200 print:border-slate-400 text-center w-14">
-                              {tx('Roll', 'রোল')}
-                            </th>
-                            <th className="sticky left-14 z-20 print:static bg-slate-100 py-2.5 px-3 border-r border-slate-300 print:border-slate-400 min-w-[165px] print:min-w-[125px] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)] print:shadow-none">
-                              {tx('Student', 'শিক্ষার্থী')}
-                            </th>
-                            {tabulationColumns.map((col) => (
-                              <th
-                                key={col.key}
-                                className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-200 print:border-slate-400 leading-tight"
-                                title={`${col.label} (${col.codeLabel} · ${col.fullMarks})`}
-                              >
-                                <div className="font-bold text-slate-800">
-                                  {col.shortLabel}
-                                  {col.isOptional ? '*' : ''}
-                                </div>
-                                <div className="text-[10px] print:text-[8px] font-medium text-slate-500 mt-0.5">
-                                  {col.codeLabel} · {col.fullMarks}
-                                </div>
-                              </th>
-                            ))}
-                            <th className="py-2.5 px-2.5 text-right border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
-                              {tx('Total', 'মোট')}
-                            </th>
-                            <th className="py-2.5 px-2.5 text-right border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
-                              {resultDoc.gradingScale === 'cgpa4' ? 'CGPA' : 'GPA'}
-                            </th>
-                            <th className="py-2.5 px-2 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
-                              {tx('Grade', 'গ্রেড')}
-                            </th>
-                            <th className="py-2.5 px-2 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
-                              {tx('Rank', 'মেধা')}
-                            </th>
-                            <th className="py-2.5 px-2.5 text-center border-r border-slate-200 print:border-slate-400 whitespace-nowrap">
-                              {tx('Result', 'ফলাফল')}
-                            </th>
-                            <th className="print:hidden py-2.5 px-3 text-right whitespace-nowrap">
-                              {tx('Action', 'অ্যাকশন')}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 print:divide-slate-400">
-                          {filteredRows.map((row, idx) => {
-                            const meta = tabulationMetaByStudent.get(row.studentId);
-                            const effPassed = meta ? meta.passed : row.passed;
-                            const effGpa = meta ? meta.gpa : row.gpa;
-                            const effGrade = meta ? meta.letterGrade : row.letterGrade;
-                            const effRank = meta ? meta.meritPosition : row.meritPosition;
-                            const failedCount = meta ? meta.failedCount : getFailedSubjectCount(row);
-                            const rowBg = idx % 2 === 1 ? 'bg-slate-50/55 print:bg-slate-50/60' : 'bg-white';
-                            const stickyBg = idx % 2 === 1 ? 'bg-[#f8fafc]' : 'bg-white';
-                            return (
-                              <tr key={row.studentId} className={`${rowBg} hover:bg-[#ecfeff]/40`}>
-                                <td
-                                  className={`sticky left-0 z-10 print:static ${stickyBg} py-2.5 print:py-1.5 px-2.5 font-mono-num font-bold text-[#0f4c5c] text-center border-r border-slate-200 print:border-slate-400`}
-                                >
-                                  {row.roll}
-                                </td>
-                                <td
-                                  className={`sticky left-14 z-10 print:static ${stickyBg} py-2.5 print:py-1.5 px-3 min-w-[165px] print:min-w-[125px] border-r border-slate-300 print:border-slate-400 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.12)] print:shadow-none`}
-                                >
-                                  <div className="font-semibold text-slate-900 leading-tight">
-                                    {row.name}
-                                  </div>
-                                  <div className="text-[11px] print:text-[8px] text-slate-500 font-mono-num mt-0.5">
-                                    {row.studentCode}
-                                    {row.group && row.group !== 'Common' ? ` · ${row.group}` : ''}
-                                  </div>
-                                </td>
-                                {tabulationColumns.map((col) => {
-                                  const cell = meta?.cells[col.key];
-                                  return (
-                                    <td
-                                      key={col.key}
-                                      className={`py-2 print:py-1 px-2 text-center font-mono-num whitespace-nowrap border-r border-slate-200 print:border-slate-400 ${
-                                        cell && (cell.absent || !cell.passed)
-                                          ? 'bg-rose-50/70 print:bg-rose-50'
-                                          : ''
-                                      }`}
-                                    >
-                                      {!cell ? (
-                                        <span className="text-slate-300">—</span>
-                                      ) : cell.absent ? (
-                                        <span className="text-rose-700 font-bold">AB</span>
-                                      ) : (
-                                        <div className="leading-tight">
-                                          <span
-                                            className={
-                                              cell.passed
-                                                ? 'text-slate-900 font-semibold'
-                                                : 'text-rose-700 font-bold'
-                                            }
-                                          >
-                                            {cell.total}
-                                          </span>{' '}
-                                          <span
-                                            className={`text-[10.5px] print:text-[8px] font-semibold ${
-                                              cell.passed ? 'text-slate-500' : 'text-rose-700'
-                                            }`}
-                                          >
-                                            ({cell.grade})
-                                          </span>
-                                          {cell.graceApplied ? (
-                                            <span className="text-[9px] text-indigo-600 font-semibold ml-0.5">
-                                              +{cell.graceApplied}G
-                                            </span>
-                                          ) : null}
-                                          {cell.subText && (
-                                            <div className="text-[9.5px] print:text-[7.5px] text-slate-400">
-                                              ({cell.subText})
-                                            </div>
-                                          )}
-                                        </div>
-                                      )}
-                                    </td>
-                                  );
-                                })}
-                                <td className="py-2.5 print:py-1.5 px-2.5 text-right font-mono-num font-bold text-slate-900 border-r border-slate-200 print:border-slate-400">
-                                  {row.totalObtained.toLocaleString('en-US')}
-                                </td>
-                                <td className="py-2.5 print:py-1.5 px-2.5 text-right font-mono-num font-bold text-[#1e3a8a] border-r border-slate-200 print:border-slate-400">
-                                  {effGpa.toFixed(2)}
-                                </td>
-                                <td className="py-2.5 print:py-1.5 px-2 text-center border-r border-slate-200 print:border-slate-400">
-                                  <span
-                                    className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded text-xs print:text-[8.5px] font-bold ${
-                                      effGrade === 'F'
-                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                    }`}
-                                  >
-                                    {effGrade}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 print:py-1.5 px-2 text-center font-mono-num font-bold text-slate-700 border-r border-slate-200 print:border-slate-400">
-                                  {effRank > 0 ? effRank : '—'}
-                                </td>
-                                <td className="py-2.5 print:py-1.5 px-2.5 text-center border-r border-slate-200 print:border-slate-400">
-                                  <div
-                                    className={`font-bold ${
-                                      effPassed ? 'text-emerald-700' : 'text-rose-700'
-                                    }`}
-                                  >
-                                    {effPassed ? tx('Pass', 'পাস') : tx('Fail', 'ফেল')}
-                                  </div>
-                                  {failedCount > 0 && (
-                                    <div className="text-[10px] print:text-[7.5px] font-semibold text-rose-600 leading-tight">
-                                      {failedCount} {tx('sub. fail', 'বিষয়ে ফেল')}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="print:hidden py-2.5 px-3 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedStudentRow(row)}
-                                    className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-[#ecfeff] border border-[#0f4c5c]/25 text-[#0f4c5c] hover:bg-[#cffafe] text-xs font-semibold cursor-pointer"
-                                  >
-                                    <FileText className="w-3.5 h-3.5" />
-                                    <span>{tx('Marksheet', 'মার্কশীট')}</span>
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-
-                        {/* Subject-wise Highest / Pass / Fail Summary Footer */}
-                        <tfoot className="bg-slate-50 border-t-2 border-slate-300 print:border-slate-500 text-[11px] print:text-[8.5px]">
-                          <tr>
-                            <td
-                              colSpan={2}
-                              className="sticky left-0 z-10 print:static bg-slate-50 py-2 px-3 font-bold text-slate-700 border-r border-slate-300 print:border-slate-400"
-                            >
-                              {tx('Subject Stats (High / P / F)', 'বিষয়ভিত্তিক (সর্বোচ্চ / পাস / ফেল)')}
-                            </td>
-                            {tabulationColumns.map((col) => {
-                              const st = tabulationStats.colStats[col.key];
-                              const failAb = st ? st.failed + st.absent : 0;
-                              return (
-                                <td
-                                  key={col.key}
-                                  className="py-1.5 px-2 text-center font-mono-num border-r border-slate-200 print:border-slate-400 whitespace-nowrap"
-                                >
-                                  <div className="font-bold text-[#1e3a8a]">{st ? st.highest : 0}</div>
-                                  <div className="text-[10px] print:text-[7.5px]">
-                                    <span className="text-emerald-700 font-semibold">
-                                      P:{st ? st.passed : 0}
-                                    </span>{' '}
-                                    <span className={failAb > 0 ? 'text-rose-700 font-semibold' : 'text-slate-400'}>
-                                      F:{failAb}
-                                    </span>
-                                  </div>
-                                </td>
-                              );
-                            })}
-                            <td
-                              colSpan={5}
-                              className="py-2 px-3 text-right font-semibold text-slate-700 border-r border-slate-200 print:border-slate-400"
-                            >
-                              {tx('Overall Pass Rate:', 'মোট পাসের হার:')}{' '}
-                              <span className="text-[#2563eb] font-bold font-mono-num">
-                                {tabulationStats.passRate}%
-                              </span>{' '}
-                              ({tabulationStats.passedCount}/{tabulationStats.totalAppeared})
-                            </td>
-                            <td className="print:hidden py-2 px-3 text-right text-[10px] text-slate-400">
-                              * {tx('4th sub.', '৪র্থ বিষয়')}
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-
-                    {/* Print-Only Official Signature Lines */}
-                    <div className="hidden print:grid grid-cols-3 gap-10 mt-8 pt-4 px-4">
-                      <div className="text-center">
-                        <div className="h-9 flex items-end justify-center mb-1">
-                          {assets.teacherSignUrl && (
-                            <img
-                              src={assets.teacherSignUrl}
-                              alt="Class Teacher"
-                              className="max-h-9 max-w-[110px] object-contain"
-                            />
-                          )}
-                        </div>
-                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
-                          {tx('Class Teacher', 'শ্রেণি শিক্ষক')}
-                        </div>
-                      </div>
-                      <div className="text-center">
-                        <div className="h-9 flex items-end justify-center mb-1">
-                          {assets.controllerSignUrl && (
-                            <img
-                              src={assets.controllerSignUrl}
-                              alt="Exam Controller"
-                              className="max-h-9 max-w-[110px] object-contain"
-                            />
-                          )}
-                        </div>
-                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
-                          {tx('Exam Controller', 'পরীক্ষা নিয়ন্ত্রক')}
-                        </div>
-                      </div>
-                      <div className="text-center">
-                        <div className="h-9 flex items-end justify-center gap-2 mb-1">
-                          {assets.officialSealUrl && (
-                            <img
-                              src={assets.officialSealUrl}
-                              alt="Seal"
-                              className="max-h-9 max-w-[44px] object-contain opacity-90"
-                            />
-                          )}
-                          {assets.principalSignUrl && (
-                            <img
-                              src={assets.principalSignUrl}
-                              alt="Principal"
-                              className="max-h-9 max-w-[110px] object-contain"
-                            />
-                          )}
-                        </div>
-                        <div className="border-t border-slate-600 pt-1 text-[10px] font-bold text-slate-800">
-                          {tx('Principal / Head of Institute', 'অধ্যক্ষ / প্রধান শিক্ষক')}
-                        </div>
-                      </div>
-                    </div>
-                  </>
+                  <TabulationSheetView
+                    sheetRef={tabSheetRef}
+                    institute={institute}
+                    resultDoc={resultDoc}
+                    rows={filteredRows}
+                    columns={tabulationColumns}
+                    metaByStudent={tabulationMetaByStudent}
+                    stats={tabulationStats}
+                    assets={assets}
+                    options={tabOpts}
+                    showMobileSubjects={showTabSubjectsMobile}
+                    onSelectStudent={(row) => setSelectedStudentRow(row)}
+                    getFailedCountFallback={getFailedSubjectCount}
+                  />
                 )}
               </div>
             )}
