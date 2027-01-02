@@ -5,11 +5,14 @@ import { useLanguage } from '../lib/i18n';
 import {
   STUDENT_LIST_PRESETS,
   consumeReportDrilldown,
-  formatOfficialPdfDate,
+  formatOfficialReportDate,
   loadSharedReportFilter,
   saveSharedReportFilter,
+  translateReportValueToBn,
   type StudentReportScreenId,
 } from '../lib/studentReportShared';
+import { formatDobLocalized, localizeDigits } from '../lib/transcriptUtils';
+import { transliterateEnToBn } from '../lib/inputValidation';
 import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
@@ -545,6 +548,88 @@ const PDF_CENTER_COLS = new Set<string>([
   'vaccinated',
 ]);
 
+const BN_VALUE_COLS = new Set<string>([
+  'gender',
+  'religion',
+  'className',
+  'shift',
+  'section',
+  'department',
+  'group',
+  'studentType',
+  'residentialType',
+  'category',
+  'nationality',
+  'maritalStatus',
+  'guardianRelationship',
+  'vaccinated',
+]);
+
+function formatStudentCellForReport(
+  col: ListColumnDef,
+  student: StudentRecord,
+  isBn: boolean,
+  useBnDigits: boolean,
+  selectedKeys: Set<string>
+): string {
+  const raw = col.getValue(student);
+  if (col.isPhoto) return raw;
+
+  // Keep emails & blood groups in standard ASCII format
+  if (col.key === 'email' || col.key === 'fatherEmail' || col.key === 'motherEmail' || col.key === 'bloodGroup') {
+    return raw;
+  }
+
+  // Dates localized with month names & digit toggle
+  if (col.key === 'dateOfBirth' || col.key === 'admissionDate') {
+    return raw ? formatDobLocalized(raw, isBn, useBnDigits) : '';
+  }
+
+  if (isBn) {
+    // Student / Father / Mother names: prefer saved Bangla field, else auto-transliterate
+    // If both EN and BN columns are explicitly selected together, keep the EN column in English
+    if (col.key === 'name') {
+      if (selectedKeys.has('nameBn')) return raw;
+      return (student.nameBn || '').trim() || transliterateEnToBn(raw);
+    }
+    if (col.key === 'fatherName') {
+      if (selectedKeys.has('fatherNameBn')) return raw;
+      return (student.fatherNameBn || '').trim() || transliterateEnToBn(raw);
+    }
+    if (col.key === 'motherName') {
+      if (selectedKeys.has('motherNameBn')) return raw;
+      return (student.motherNameBn || '').trim() || transliterateEnToBn(raw);
+    }
+    if (col.key === 'nameBn') {
+      return (student.nameBn || '').trim() || transliterateEnToBn(student.name || '');
+    }
+    if (col.key === 'fatherNameBn') {
+      return (student.fatherNameBn || '').trim() || transliterateEnToBn(student.fatherName || '');
+    }
+    if (col.key === 'motherNameBn') {
+      return (student.motherNameBn || '').trim() || transliterateEnToBn(student.motherName || '');
+    }
+    if (col.key === 'guardianName') {
+      if (!raw) return '';
+      const fName = (student.fatherName || '').trim().toLowerCase();
+      const mName = (student.motherName || '').trim().toLowerCase();
+      if (fName && raw.toLowerCase() === fName && (student.fatherNameBn || '').trim()) {
+        return (student.fatherNameBn || '').trim();
+      }
+      if (mName && raw.toLowerCase() === mName && (student.motherNameBn || '').trim()) {
+        return (student.motherNameBn || '').trim();
+      }
+      return /[\u0980-\u09FF]/.test(raw) ? raw : transliterateEnToBn(raw);
+    }
+    if (BN_VALUE_COLS.has(col.key)) {
+      const translated = translateReportValueToBn(col.key as Parameters<typeof translateReportValueToBn>[0], raw);
+      return localizeDigits(translated, useBnDigits);
+    }
+  }
+
+  return localizeDigits(raw, useBnDigits);
+}
+
 function getClassSortRank(className: string): number {
   const n = className
     .trim()
@@ -1012,6 +1097,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
   const [keyword, setKeyword] = useState<string>('');
   const [quickChip, setQuickChip] = useState<QuickListChip>('active');
   const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
+  const [bnDigits, setBnDigits] = useState<boolean>(false);
   const [classPageBreak, setClassPageBreak] = useState<boolean>(false);
   const [hideEmptyColumns, setHideEmptyColumns] = useState<boolean>(true);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
@@ -1425,27 +1511,43 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     try {
       const XLSX = await import('xlsx');
       const isBn = reportLang === 'bn';
+      const useBnDigits = bnDigits;
       const exportCols = excelExportCols;
-      const headers = [isBn ? 'ক্র.' : 'SL', ...exportCols.map((c) => c.label)];
+      const selectedKeySet = new Set(exportCols.map((c) => c.key));
+      const getExcelHeader = (col: ListColumnDef): string => {
+        if (!isBn) return col.label;
+        if (col.key === 'name' && selectedKeySet.has('nameBn')) return 'নাম (ইংরেজি)';
+        if (col.key === 'fatherName' && selectedKeySet.has('fatherNameBn')) return 'পিতা (ইংরেজি)';
+        if (col.key === 'motherName' && selectedKeySet.has('motherNameBn')) return 'মাতা (ইংরেজি)';
+        return PDF_SHORT_LABELS_BN[col.key] || col.label;
+      };
+      const headers = [isBn ? 'ক্র.' : 'SL', ...exportCols.map(getExcelHeader)];
       const dataRows = rowsToExport.map((s, idx) => [
-        idx + 1,
-        ...exportCols.map((c) => c.getValue(s) || '—'),
+        useBnDigits ? localizeDigits(idx + 1, true) : idx + 1,
+        ...exportCols.map(
+          (c) => formatStudentCellForReport(c, s, isBn, useBnDigits, selectedKeySet) || '—'
+        ),
       ]);
+
+      const deptLabel =
+        appliedFilter.departments.length > 0
+          ? appliedFilter.departments
+              .map((d) => (isBn ? translateReportValueToBn('department', d) : d))
+              .join(', ')
+          : isBn
+          ? 'সব'
+          : 'All';
 
       const sheetData = [
         [isBn && institute.nameBn ? institute.nameBn : institute.name],
         [isBn ? 'শিক্ষার্থী তালিকা প্রতিবেদন' : 'Student List Report'],
         [
-          `${isBn ? 'শিক্ষাবর্ষ' : 'Academic Year'}: ${appliedFilter.year || (isBn ? 'সব' : 'All')}`,
-          `${isBn ? 'বিভাগ' : 'Departments'}: ${
-            appliedFilter.departments.length > 0
-              ? appliedFilter.departments.join(', ')
-              : isBn
-              ? 'সব'
-              : 'All'
+          `${isBn ? 'শিক্ষাবর্ষ' : 'Academic Year'}: ${
+            appliedFilter.year ? localizeDigits(appliedFilter.year, useBnDigits) : isBn ? 'সব' : 'All'
           }`,
-          `${isBn ? 'মোট শিক্ষার্থী' : 'Total Exported'}: ${rowsToExport.length}`,
-          `${isBn ? 'তারিখ' : 'Date'}: ${formatOfficialPdfDate(new Date())}`,
+          `${isBn ? 'বিভাগ' : 'Departments'}: ${deptLabel}`,
+          `${isBn ? 'মোট শিক্ষার্থী' : 'Total Exported'}: ${localizeDigits(rowsToExport.length, useBnDigits)}`,
+          `${isBn ? 'তারিখ' : 'Date'}: ${formatOfficialReportDate(new Date(), isBn, useBnDigits)}`,
         ],
         [],
         headers,
@@ -1488,6 +1590,8 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     setFeedback(null);
 
     const isBn = reportLang === 'bn';
+    const useBnDigits = bnDigits;
+    const selectedKeySet = new Set(exportCols.map((c) => c.key));
     const hasPhotoCol = exportCols.some((c) => c.isPhoto);
     const rowsPerPdfPage = hasPhotoCol
       ? orientation === 'landscape'
@@ -1515,6 +1619,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         grouped.set(key, list);
       });
       Array.from(grouped.entries()).forEach(([cls, list]) => {
+        const clsLabel = isBn ? translateReportValueToBn('className', cls) : cls;
         for (let i = 0; i < list.length; i += rowsPerPdfPage) {
           const isLastOfClass = i + rowsPerPdfPage >= list.length;
           chunks.push({
@@ -1522,7 +1627,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
             rows: list.slice(i, i + rowsPerPdfPage),
             startSerial: i,
             showSignatures: isLastOfClass,
-            sectionLabel: `${isBn ? 'শ্রেণি' : 'Class'}: ${cls} (${list.length})`,
+            sectionLabel: `${isBn ? 'শ্রেণি' : 'Class'}: ${localizeDigits(clsLabel, useBnDigits)} (${localizeDigits(list.length, useBnDigits)})`,
           });
         }
       });
@@ -1552,30 +1657,51 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     document.body.appendChild(host);
 
     const now = new Date();
-    const dateStr = formatOfficialPdfDate(now);
-    const printedAt = formatOfficialPdfDate(now, true);
+    const dateStr = formatOfficialReportDate(now, isBn, useBnDigits);
+    const printedAt = formatOfficialReportDate(now, isBn, useBnDigits, true);
 
     const contactParts: string[] = [];
-    if (institute.code) contactParts.push(`EIIN/Code: ${institute.code}`);
-    if (institute.phone) contactParts.push(`Phone: ${institute.phone}`);
-    if (institute.email) contactParts.push(`Email: ${institute.email}`);
+    if (institute.code) {
+      contactParts.push(
+        `${isBn ? 'ইআইআইএন/কোড' : 'EIIN/Code'}: ${localizeDigits(institute.code, useBnDigits)}`
+      );
+    }
+    if (institute.phone) {
+      contactParts.push(
+        `${isBn ? 'ফোন' : 'Phone'}: ${localizeDigits(institute.phone, useBnDigits)}`
+      );
+    }
+    if (institute.email) {
+      contactParts.push(`${isBn ? 'ইমেইল' : 'Email'}: ${institute.email}`);
+    }
     const contactLine = contactParts.join('  •  ');
 
     // Derive compact Class/Shift/Section filter summary for subtitle
+    const formatCssPart = (cls?: string, shf?: string, sec?: string) => {
+      const mapped = [
+        cls ? (isBn ? translateReportValueToBn('className', cls) : cls) : '',
+        shf ? (isBn ? translateReportValueToBn('shift', shf) : shf) : '',
+        sec ? (isBn ? translateReportValueToBn('section', sec) : sec) : '',
+      ].filter(Boolean);
+      return localizeDigits(mapped.join('-'), useBnDigits);
+    };
     const filterCssLabel = (() => {
       if (appliedFilter.cssList.length > 0) {
         const formatted = appliedFilter.cssList.slice(0, 3).map((k) => {
           const [cls, shf, sec] = k.split('|||');
-          return [cls, shf, sec].filter(Boolean).join('-');
+          return formatCssPart(cls, shf, sec);
         });
         const extra =
-          appliedFilter.cssList.length > 3 ? ` +${appliedFilter.cssList.length - 3}` : '';
+          appliedFilter.cssList.length > 3
+            ? ` +${localizeDigits(appliedFilter.cssList.length - 3, useBnDigits)}`
+            : '';
         return formatted.join(', ') + extra;
       }
-      const parts = [appliedFilter.className, appliedFilter.shift, appliedFilter.section].filter(
-        Boolean
+      return formatCssPart(
+        appliedFilter.className,
+        appliedFilter.shift,
+        appliedFilter.section
       );
-      return parts.join(' - ');
     })();
 
     // Gender counts for compact summary strip
@@ -1585,7 +1711,12 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     ).length;
 
     const getPdfHeaderLabel = (col: ListColumnDef): string => {
-      if (isBn && PDF_SHORT_LABELS_BN[col.key]) return PDF_SHORT_LABELS_BN[col.key];
+      if (isBn) {
+        if (col.key === 'name' && selectedKeySet.has('nameBn')) return 'নাম (ইংরেজি)';
+        if (col.key === 'fatherName' && selectedKeySet.has('fatherNameBn')) return 'পিতা (ইংরেজি)';
+        if (col.key === 'motherName' && selectedKeySet.has('motherNameBn')) return 'মাতা (ইংরেজি)';
+        if (PDF_SHORT_LABELS_BN[col.key]) return PDF_SHORT_LABELS_BN[col.key];
+      }
       if (!isBn && PDF_SHORT_LABELS_EN[col.key]) return PDF_SHORT_LABELS_EN[col.key];
       return col.label;
     };
@@ -1685,10 +1816,14 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         headerText.appendChild(heading);
 
         const subParts = [
-          `${isBn ? 'শিক্ষাবর্ষ' : 'Year'}: ${appliedFilter.year || (isBn ? 'সব' : 'All')}`,
+          `${isBn ? 'শিক্ষাবর্ষ' : 'Year'}: ${
+            appliedFilter.year ? localizeDigits(appliedFilter.year, useBnDigits) : isBn ? 'সব' : 'All'
+          }`,
           `${isBn ? 'বিভাগ' : 'Dept'}: ${
             appliedFilter.departments.length > 0
-              ? appliedFilter.departments.join(', ')
+              ? appliedFilter.departments
+                  .map((d) => (isBn ? translateReportValueToBn('department', d) : d))
+                  .join(', ')
               : isBn
               ? 'সব'
               : 'All'
@@ -1697,7 +1832,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         if (filterCssLabel) {
           subParts.push(`${isBn ? 'শ্রেণি/শাখা' : 'Class/Sec'}: ${filterCssLabel}`);
         }
-        subParts.push(`${isBn ? 'মোট' : 'Total'}: ${rowsToExport.length}`);
+        subParts.push(`${isBn ? 'মোট' : 'Total'}: ${localizeDigits(rowsToExport.length, useBnDigits)}`);
         subParts.push(`${isBn ? 'তারিখ' : 'Date'}: ${dateStr}`);
         if (chunk.sectionLabel) subParts.push(chunk.sectionLabel);
 
@@ -1755,7 +1890,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           tr.style.background = rIdx % 2 === 1 ? '#eef8f5' : '#ffffff';
 
           const slTd = document.createElement('td');
-          slTd.textContent = String(chunk.startSerial + rIdx + 1);
+          slTd.textContent = localizeDigits(chunk.startSerial + rIdx + 1, useBnDigits);
           slTd.style.border = '1px solid #c5ebe2';
           slTd.style.padding = '5px 7px';
           slTd.style.minWidth = '28px';
@@ -1793,7 +1928,13 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
                 td.style.color = '#64748b';
               }
             } else {
-              const val = col.getValue(student);
+              const val = formatStudentCellForReport(
+                col,
+                student,
+                isBn,
+                useBnDigits,
+                selectedKeySet
+              );
               td.textContent = val || '—';
               if (!val) td.style.color = '#64748b';
               if (
@@ -1833,16 +1974,18 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           strip.style.fontWeight = '600';
           strip.style.color = '#075a54';
 
-          const summaryItems = [`${isBn ? 'মোট শিক্ষার্থী' : 'Total'}: ${rowsToExport.length}`];
+          const summaryItems = [
+            `${isBn ? 'মোট শিক্ষার্থী' : 'Total'}: ${localizeDigits(rowsToExport.length, useBnDigits)}`,
+          ];
           if (boyCount > 0 || girlCount > 0) {
-            summaryItems.push(`${isBn ? 'ছেলে' : 'Boys'}: ${boyCount}`);
-            summaryItems.push(`${isBn ? 'মেয়ে' : 'Girls'}: ${girlCount}`);
+            summaryItems.push(`${isBn ? 'ছেলে' : 'Boys'}: ${localizeDigits(boyCount, useBnDigits)}`);
+            summaryItems.push(`${isBn ? 'মেয়ে' : 'Girls'}: ${localizeDigits(girlCount, useBnDigits)}`);
           }
           if (hideEmptyColumns && hiddenEmptyColCount > 0) {
             summaryItems.push(
               isBn
-                ? `${hiddenEmptyColCount}টি খালি কলাম লুকানো`
-                : `${hiddenEmptyColCount} empty col(s) hidden`
+                ? `${localizeDigits(hiddenEmptyColCount, useBnDigits)}টি খালি কলাম লুকানো`
+                : `${localizeDigits(hiddenEmptyColCount, useBnDigits)} empty col(s) hidden`
             );
           }
           strip.textContent = summaryItems.join('   •   ');
@@ -1896,7 +2039,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         const footLeft = document.createElement('span');
         footLeft.textContent = `${isBn ? 'প্রিন্ট সময়' : 'Printed'}: ${printedAt}`;
         const footRight = document.createElement('span');
-        footRight.textContent = `${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}`;
+        footRight.textContent = `${isBn ? 'পৃষ্ঠা' : 'Page'} ${localizeDigits(pIdx + 1, useBnDigits)} / ${localizeDigits(chunks.length, useBnDigits)}`;
         footRight.style.color = '#0b7369';
         footRight.style.fontWeight = '600';
 
@@ -1908,15 +2051,20 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         host.appendChild(wrapper);
 
         const canvas = await html2canvas(wrapper, {
-          scale: 1.75,
+          scale: 2.25,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
         });
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.84);
         if (pIdx > 0) pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        if (hasPhotoCol) {
+          const imgData = canvas.toDataURL('image/jpeg', 0.92);
+          pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        } else {
+          const imgData = canvas.toDataURL('image/png');
+          pdf.addImage(imgData, 'PNG', 0, 0, pageW, pageH, undefined, 'MEDIUM');
+        }
       }
 
       pdf.save(`student_list_${appliedFilter.year || 'all'}_${orientation}.pdf`);
@@ -2250,6 +2398,16 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
                 </button>
               </div>
             </div>
+
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-semibold text-[#12343a]">
+              <input
+                type="checkbox"
+                checked={bnDigits}
+                onChange={(e) => setBnDigits(e.target.checked)}
+                className="accent-[#075a54] w-3.5 h-3.5"
+              />
+              <span>{tx('Bengali Digits', 'বাংলা সংখ্যা')}</span>
+            </label>
 
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-semibold text-[#12343a]">
               <input

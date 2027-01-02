@@ -1,4 +1,6 @@
 import * as XLSX from 'xlsx';
+import { formatDateLocalized, localizeDigits } from './transcriptUtils';
+import { transliterateEnToBn } from './inputValidation';
 import type { StudentRecord } from '../types/portal';
 
 export type StudentReportScreenId =
@@ -195,6 +197,228 @@ export function formatOfficialPdfDate(date = new Date(), includeTime = false): s
   return `${d} ${m} ${y}, ${hh}:${mm}`;
 }
 
+export function formatOfficialReportDate(
+  date: Date,
+  isBn: boolean,
+  useBnDigits: boolean,
+  includeTime = false
+): string {
+  const base = formatDateLocalized(date, isBn, useBnDigits);
+  if (!includeTime) return base;
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${base}, ${localizeDigits(`${hh}:${mm}`, useBnDigits)}`;
+}
+
+const BN_VALUE_MAP: Record<string, Record<string, string>> = {
+  gender: {
+    male: 'ছেলে',
+    boy: 'ছেলে',
+    boys: 'ছেলে',
+    female: 'মেয়ে',
+    girl: 'মেয়ে',
+    girls: 'মেয়ে',
+    other: 'অন্যান্য',
+  },
+  religion: {
+    islam: 'ইসলাম',
+    muslim: 'ইসলাম',
+    hinduism: 'হিন্দু',
+    hindu: 'হিন্দু',
+    christianity: 'খ্রিস্টান',
+    christian: 'খ্রিস্টান',
+    buddhism: 'বৌদ্ধ',
+    buddhist: 'বৌদ্ধ',
+    other: 'অন্যান্য',
+  },
+  className: {
+    play: 'প্লে',
+    'play group': 'প্লে',
+    nursery: 'নার্সারি',
+    kg: 'কেজি',
+    'kg-1': 'কেজি-১',
+    'kg-2': 'কেজি-২',
+    one: 'প্রথম',
+    'class 1': 'প্রথম',
+    '1': 'প্রথম',
+    two: 'দ্বিতীয়',
+    'class 2': 'দ্বিতীয়',
+    '2': 'দ্বিতীয়',
+    three: 'তৃতীয়',
+    'class 3': 'তৃতীয়',
+    '3': 'তৃতীয়',
+    four: 'চতুর্থ',
+    'class 4': 'চতুর্থ',
+    '4': 'চতুর্থ',
+    five: 'পঞ্চম',
+    'class 5': 'পঞ্চম',
+    '5': 'পঞ্চম',
+    six: 'ষষ্ঠ',
+    'class 6': 'ষষ্ঠ',
+    '6': 'ষষ্ঠ',
+    seven: 'সপ্তম',
+    'class 7': 'সপ্তম',
+    '7': 'সপ্তম',
+    eight: 'অষ্টম',
+    'class 8': 'অষ্টম',
+    '8': 'অষ্টম',
+    nine: 'নবম',
+    'class 9': 'নবম',
+    '9': 'নবম',
+    ten: 'দশম',
+    'class 10': 'দশম',
+    '10': 'দশম',
+    eleven: 'একাদশ',
+    'class 11': 'একাদশ',
+    '11': 'একাদশ',
+    'hsc 1st': 'একাদশ',
+    'hsc 1st year': 'একাদশ',
+    twelve: 'দ্বাদশ',
+    'class 12': 'দ্বাদশ',
+    '12': 'দ্বাদশ',
+    'hsc 2nd': 'দ্বাদশ',
+    'hsc 2nd year': 'দ্বাদশ',
+    unassigned: 'অনির্ধারিত',
+  },
+  shift: {
+    morning: 'প্রভাতী',
+    day: 'দিবা',
+    evening: 'সান্ধ্যকালীন',
+    noon: 'মধ্যাহ্ন',
+    general: 'সাধারণ',
+    night: 'নৈশ',
+  },
+  section: {
+    a: 'ক',
+    b: 'খ',
+    c: 'গ',
+    d: 'ঘ',
+    e: 'ঙ',
+    f: 'চ',
+    g: 'ছ',
+    science: 'বিজ্ঞান',
+    commerce: 'ব্যবসায় শিক্ষা',
+    'business studies': 'ব্যবসায় শিক্ষা',
+    arts: 'মানবিক',
+    humanities: 'মানবিক',
+    general: 'সাধারণ',
+    common: 'সাধারণ',
+  },
+  department: {
+    school: 'স্কুল',
+    college: 'কলেজ',
+    madrasah: 'মাদরাসা',
+    madrasa: 'মাদরাসা',
+    primary: 'প্রাথমিক',
+    kindergarten: 'কিন্ডারগার্টেন',
+    secondary: 'মাধ্যমিক',
+    'higher secondary': 'উচ্চ মাধ্যমিক',
+    'english version': 'ইংরেজি ভার্সন',
+    'bangla version': 'বাংলা ভার্সন',
+    all: 'সব',
+  },
+  group: {
+    science: 'বিজ্ঞান',
+    commerce: 'ব্যবসায় শিক্ষা',
+    'business studies': 'ব্যবসায় শিক্ষা',
+    arts: 'মানবিক',
+    humanities: 'মানবিক',
+    general: 'সাধারণ',
+    vocational: 'ভোকেশনাল',
+    none: 'সাধারণ',
+  },
+  studentType: {
+    regular: 'নিয়মিত',
+    irregular: 'অনিয়মিত',
+    new: 'নতুন',
+    old: 'পুরাতন',
+    transfer: 'বদলি',
+  },
+  residentialType: {
+    resident: 'আবাসিক',
+    residential: 'আবাসিক',
+    'non-resident': 'অনাবাসিক',
+    'non resident': 'অনাবাসিক',
+    'day scholar': 'অনাবাসিক',
+    'day care': 'ডে-কেয়ার',
+  },
+  category: {
+    general: 'সাধারণ',
+    scholarship: 'বৃত্তিপ্রাপ্ত',
+    stipend: 'উপবৃত্তি',
+    orphan: 'এতিম',
+    'freedom fighter': 'মুক্তিযোদ্ধা',
+    disabled: 'প্রতিবন্ধী',
+    minor: 'ক্ষুদ্র নৃ-গোষ্ঠী',
+  },
+  nationality: {
+    bangladeshi: 'বাংলাদেশী',
+    bangladesh: 'বাংলাদেশী',
+  },
+  maritalStatus: {
+    single: 'অবিবাহিত',
+    unmarried: 'অবিবাহিত',
+    married: 'বিবাহিত',
+  },
+  guardianRelationship: {
+    father: 'পিতা',
+    mother: 'মাতা',
+    brother: 'ভাই',
+    sister: 'বোন',
+    uncle: 'চাচা/মামা',
+    aunt: 'চাচী/মামী',
+    grandfather: 'দাদা/নানা',
+    grandmother: 'দাদী/নানী',
+    self: 'নিজ',
+    other: 'অন্যান্য',
+  },
+  vaccinated: {
+    yes: 'হ্যাঁ',
+    no: 'না',
+  },
+};
+
+export function translateReportValueToBn(
+  kind: keyof typeof BN_VALUE_MAP,
+  raw: string
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Already contains Bangla characters
+  if (/[\u0980-\u09FF]/.test(trimmed)) return trimmed;
+  const key = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  const exact = BN_VALUE_MAP[kind]?.[key];
+  if (exact) return exact;
+  // Support combined strings like "Six - Morning" or "Class 6"
+  if (kind === 'className' && /^class\s+/i.test(trimmed)) {
+    const rest = trimmed.replace(/^class\s+/i, '').trim().toLowerCase();
+    if (BN_VALUE_MAP.className[rest]) return BN_VALUE_MAP.className[rest];
+  }
+  return transliterateEnToBn(trimmed) || trimmed;
+}
+
+export function translateSummaryCellToBn(
+  colKey: string,
+  raw: string | number,
+  useBnDigits: boolean
+): string {
+  const str = String(raw ?? '');
+  if (!str) return '';
+  if (
+    colKey === 'className' ||
+    colKey === 'shift' ||
+    colKey === 'section' ||
+    colKey === 'department' ||
+    colKey === 'group' ||
+    colKey === 'category' ||
+    colKey === 'gender' ||
+    colKey === 'religion'
+  ) {
+    return localizeDigits(translateReportValueToBn(colKey, str), useBnDigits);
+  }
+  return localizeDigits(str, useBnDigits);
+}
+
 export async function exportOfficialSummaryPdf(input: {
   filename: string;
   instituteName: string;
@@ -209,6 +433,7 @@ export async function exportOfficialSummaryPdf(input: {
   totalRow?: Array<string | number>;
   orientation?: 'portrait' | 'landscape';
   isBangla?: boolean;
+  bnDigits?: boolean;
 }): Promise<void> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import('html2canvas-pro'),
@@ -216,6 +441,7 @@ export async function exportOfficialSummaryPdf(input: {
   ]);
 
   const isBn = Boolean(input.isBangla);
+  const useBnDigits = Boolean(input.bnDigits);
   const orientation = input.orientation || 'portrait';
   const pageWidthPx = orientation === 'landscape' ? 1122 : 794;
   const pageHeightPx = orientation === 'landscape' ? 794 : 1123;
@@ -228,7 +454,7 @@ export async function exportOfficialSummaryPdf(input: {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  const printedAt = formatOfficialPdfDate(new Date(), true);
+  const printedAt = formatOfficialReportDate(new Date(), isBn, useBnDigits, true);
 
   const chunks: Array<Array<Array<string | number>>> = [];
   if (input.rows.length === 0) {
@@ -343,7 +569,7 @@ export async function exportOfficialSummaryPdf(input: {
             }
             <div style="border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;align-items:center;font-size:9.5px;color:#64748b;">
               <span>${isBn ? 'প্রিন্ট:' : 'Printed:'} ${esc(printedAt)}</span>
-              <span style="font-weight:600;color:#075a54;">${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}</span>
+              <span style="font-weight:600;color:#075a54;">${isBn ? 'পৃষ্ঠা' : 'Page'} ${esc(localizeDigits(pIdx + 1, useBnDigits))} / ${esc(localizeDigits(chunks.length, useBnDigits))}</span>
             </div>
           </div>
         </div>
@@ -351,14 +577,14 @@ export async function exportOfficialSummaryPdf(input: {
 
       const pageEl = container.firstElementChild as HTMLElement;
       const canvas = await html2canvas(pageEl, {
-        scale: 1.75,
+        scale: 2.25,
         backgroundColor: '#ffffff',
         useCORS: true,
         logging: false,
       });
-      const imgData = canvas.toDataURL('image/jpeg', 0.84);
+      const imgData = canvas.toDataURL('image/png');
       if (pIdx > 0) pdf.addPage();
-      pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      pdf.addImage(imgData, 'PNG', 0, 0, pageW, pageH, undefined, 'MEDIUM');
     }
 
     const safeFile = input.filename.toLowerCase().endsWith('.pdf')

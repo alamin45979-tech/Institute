@@ -9,8 +9,11 @@ import {
   loadSharedReportFilter,
   saveReportDrilldown,
   saveSharedReportFilter,
+  translateReportValueToBn,
+  translateSummaryCellToBn,
   type StudentReportScreenId,
 } from '../lib/studentReportShared';
+import { localizeDigits } from '../lib/transcriptUtils';
 import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
@@ -577,6 +580,7 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
   const [selectedDepts, setSelectedDepts] = useState<string[]>(initialDepts);
   const [selectedReportType, setSelectedReportType] = useState<TotalReportType | ''>('Class');
   const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
+  const [bnDigits, setBnDigits] = useState<boolean>(false);
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
@@ -837,13 +841,16 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
     setFeedback(null);
     try {
       const isBn = reportLang === 'bn';
+      const useBnDigits = bnDigits;
       const headers = [
         ...columns.map((c) => (isBn ? getColLabelBn(c.key) : c.label)),
         isBn ? 'শতাংশ (%)' : 'Share (%)',
       ];
       const rows = summaryRows.map((r) => [
-        ...columns.map((c) => r[c.key]),
-        `${getSharePct(r.total)}%`,
+        ...columns.map((c) =>
+          isBn ? translateSummaryCellToBn(c.key, r[c.key], useBnDigits) : localizeDigits(r[c.key], useBnDigits)
+        ),
+        `${localizeDigits(getSharePct(r.total), useBnDigits)}%`,
       ]);
       const numericCols = [
         columns.findIndex((c) => c.key === 'total'),
@@ -851,18 +858,37 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
       ].filter((idx) => idx >= 0);
       const totalRow = [
         ...columns.map((c, idx) =>
-          c.key === 'total' ? grandTotal : idx === 0 ? (isBn ? 'সর্বমোট' : 'Grand Total') : ''
+          c.key === 'total'
+            ? localizeDigits(grandTotal, useBnDigits)
+            : idx === 0
+            ? isBn
+              ? 'সর্বমোট'
+              : 'Grand Total'
+            : ''
         ),
-        '100%',
+        `${localizeDigits(100, useBnDigits)}%`,
       ];
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const deptStr = appliedFilter.departments
+        .map((d) => (isBn ? translateReportValueToBn('department', d) : d))
+        .join(', ');
       const instituteContact = [
-        institute.code ? `EIIN/Code: ${institute.code}` : '',
-        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.code
+          ? `${isBn ? 'ইআইআইএন/কোড' : 'EIIN/Code'}: ${localizeDigits(institute.code, useBnDigits)}`
+          : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${localizeDigits(institute.phone, useBnDigits)}` : '',
         institute.email ? institute.email : '',
       ]
         .filter(Boolean)
         .join('  •  ');
+      const reportTypeBnMap: Record<TotalReportType, string> = {
+        Class: 'শ্রেণি',
+        Shift: 'শিফট',
+        Section: 'শাখা',
+        'Class - Shift - Section': 'শ্রেণি - শিফট - শাখা',
+        Group: 'গ্রুপ',
+        Category: 'ক্যাটাগরি',
+      };
       await exportOfficialSummaryPdf({
         filename: `total_student_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
@@ -871,14 +897,15 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'মোট শিক্ষার্থী সারাংশ' : 'Total Student Summary',
         subtitle: isBn
-          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.departments.join(', ')} • ধরন: ${appliedFilter.reportType} • মোট: ${grandTotal}`
-          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.departments.join(', ')} • Report Type: ${appliedFilter.reportType} • Total: ${grandTotal}`,
+          ? `শিক্ষাবর্ষ: ${localizeDigits(appliedFilter.year, useBnDigits)} • বিভাগ: ${deptStr} • ধরন: ${reportTypeBnMap[appliedFilter.reportType]} • মোট: ${localizeDigits(grandTotal, useBnDigits)}`
+          : `Academic Year: ${localizeDigits(appliedFilter.year, useBnDigits)} • Department: ${deptStr} • Report Type: ${appliedFilter.reportType} • Total: ${localizeDigits(grandTotal, useBnDigits)}`,
         headers,
         rows,
         numericCols,
         totalRow,
         orientation,
         isBangla: isBn,
+        bnDigits: useBnDigits,
       });
       setFeedback({
         type: 'success',
@@ -1273,6 +1300,15 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
               বাংলা
             </button>
           </div>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs font-semibold text-[#12343a]">
+            <input
+              type="checkbox"
+              checked={bnDigits}
+              onChange={(e) => setBnDigits(e.target.checked)}
+              className="accent-[#075a54] w-3.5 h-3.5"
+            />
+            <span>{tx('Bengali Digits', 'বাংলা সংখ্যা')}</span>
+          </label>
           <span className="text-[11px] text-[#4c726d]">
             {tx(
               'Includes logo, Grand Total & signature lines',

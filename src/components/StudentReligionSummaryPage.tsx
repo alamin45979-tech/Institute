@@ -9,8 +9,11 @@ import {
   loadSharedReportFilter,
   saveReportDrilldown,
   saveSharedReportFilter,
+  translateReportValueToBn,
+  translateSummaryCellToBn,
   type StudentReportScreenId,
 } from '../lib/studentReportShared';
+import { localizeDigits } from '../lib/transcriptUtils';
 import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
@@ -405,6 +408,7 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
   const [selectedDept, setSelectedDept] = useState<string>(initialDept);
   const [selectedReportType, setSelectedReportType] = useState<ReligionReportType | ''>('Class');
   const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
+  const [bnDigits, setBnDigits] = useState<boolean>(false);
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
@@ -690,27 +694,54 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
     setFeedback(null);
     try {
       const isBn = reportLang === 'bn';
+      const useBnDigits = bnDigits;
       const headers = columns.map((c) => (isBn ? getReligionColLabelBn(c.key) : c.label));
-      const rows = summaryRows.map((row) => columns.map((c) => row[c.key]));
+      const rows = summaryRows.map((row) =>
+        columns.map((c) =>
+          isBn
+            ? translateSummaryCellToBn(c.key, row[c.key], useBnDigits)
+            : localizeDigits(row[c.key], useBnDigits)
+        )
+      );
       const numericCols = columns
         .map((c, idx) => (c.isNumeric ? idx : -1))
         .filter((idx) => idx >= 0);
       const totalRow = columns.map((col, idx) => {
-        if (col.key === 'islam') return `${totals.islam} (${islamPct}%)`;
-        if (col.key === 'hinduism') return `${totals.hinduism} (${hinduPct}%)`;
-        if (col.key === 'christianity') return `${totals.christianity} (${chrisPct}%)`;
-        if (col.key === 'buddhism') return `${totals.buddhism} (${buddhPct}%)`;
-        if (col.key === 'total') return totals.total;
+        if (col.key === 'islam') {
+          return `${localizeDigits(totals.islam, useBnDigits)} (${localizeDigits(islamPct, useBnDigits)}%)`;
+        }
+        if (col.key === 'hinduism') {
+          return `${localizeDigits(totals.hinduism, useBnDigits)} (${localizeDigits(hinduPct, useBnDigits)}%)`;
+        }
+        if (col.key === 'christianity') {
+          return `${localizeDigits(totals.christianity, useBnDigits)} (${localizeDigits(chrisPct, useBnDigits)}%)`;
+        }
+        if (col.key === 'buddhism') {
+          return `${localizeDigits(totals.buddhism, useBnDigits)} (${localizeDigits(buddhPct, useBnDigits)}%)`;
+        }
+        if (col.key === 'total') return localizeDigits(totals.total, useBnDigits);
         return idx === 0 ? (isBn ? 'সর্বমোট' : 'Grand Total') : '';
       });
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const deptStr = isBn
+        ? translateReportValueToBn('department', appliedFilter.department)
+        : appliedFilter.department;
       const instituteContact = [
-        institute.code ? `EIIN/Code: ${institute.code}` : '',
-        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.code
+          ? `${isBn ? 'ইআইআইএন/কোড' : 'EIIN/Code'}: ${localizeDigits(institute.code, useBnDigits)}`
+          : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${localizeDigits(institute.phone, useBnDigits)}` : '',
         institute.email ? institute.email : '',
       ]
         .filter(Boolean)
         .join('  •  ');
+      const reportTypeBnMap: Record<ReligionReportType, string> = {
+        Class: 'শ্রেণি',
+        Shift: 'শিফট',
+        Section: 'শাখা',
+        Group: 'গ্রুপ',
+        Category: 'ক্যাটাগরি',
+      };
       await exportOfficialSummaryPdf({
         filename: `religion_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
@@ -719,14 +750,15 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'ধর্মভিত্তিক শিক্ষার্থী সারাংশ' : 'Religion-wise Student Summary',
         subtitle: isBn
-          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • ইসলাম: ${totals.islam} • হিন্দু: ${totals.hinduism} • খ্রিস্টান: ${totals.christianity} • বৌদ্ধ: ${totals.buddhism} • মোট: ${totals.total}`
-          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Islam: ${totals.islam} • Hindu: ${totals.hinduism} • Christian: ${totals.christianity} • Buddhist: ${totals.buddhism} • Total: ${totals.total}`,
+          ? `শিক্ষাবর্ষ: ${localizeDigits(appliedFilter.year, useBnDigits)} • বিভাগ: ${deptStr} • ধরন: ${reportTypeBnMap[appliedFilter.reportType]} • ইসলাম: ${localizeDigits(totals.islam, useBnDigits)} • হিন্দু: ${localizeDigits(totals.hinduism, useBnDigits)} • খ্রিস্টান: ${localizeDigits(totals.christianity, useBnDigits)} • বৌদ্ধ: ${localizeDigits(totals.buddhism, useBnDigits)} • মোট: ${localizeDigits(totals.total, useBnDigits)}`
+          : `Academic Year: ${localizeDigits(appliedFilter.year, useBnDigits)} • Department: ${deptStr} • Type: ${appliedFilter.reportType} • Islam: ${localizeDigits(totals.islam, useBnDigits)} • Hindu: ${localizeDigits(totals.hinduism, useBnDigits)} • Christian: ${localizeDigits(totals.christianity, useBnDigits)} • Buddhist: ${localizeDigits(totals.buddhism, useBnDigits)} • Total: ${localizeDigits(totals.total, useBnDigits)}`,
         headers,
         rows,
         numericCols,
         totalRow,
         orientation,
         isBangla: isBn,
+        bnDigits: useBnDigits,
       });
       setFeedback({
         type: 'success',
@@ -1161,6 +1193,15 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
               বাংলা
             </button>
           </div>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs font-semibold text-[#12343a]">
+            <input
+              type="checkbox"
+              checked={bnDigits}
+              onChange={(e) => setBnDigits(e.target.checked)}
+              className="accent-[#075a54] w-3.5 h-3.5"
+            />
+            <span>{tx('Bengali Digits', 'বাংলা সংখ্যা')}</span>
+          </label>
           <span className="text-[11px] text-[#4c726d]">
             {tx(
               'Includes logo, Grand Total % & signature lines',

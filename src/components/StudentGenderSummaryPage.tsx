@@ -9,8 +9,11 @@ import {
   loadSharedReportFilter,
   saveReportDrilldown,
   saveSharedReportFilter,
+  translateReportValueToBn,
+  translateSummaryCellToBn,
   type StudentReportScreenId,
 } from '../lib/studentReportShared';
+import { localizeDigits } from '../lib/transcriptUtils';
 import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
@@ -392,6 +395,7 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
   const [selectedDept, setSelectedDept] = useState<string>(initialDept);
   const [selectedReportType, setSelectedReportType] = useState<GenderReportType | ''>('Section');
   const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
+  const [bnDigits, setBnDigits] = useState<boolean>(false);
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
@@ -676,6 +680,7 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
     setFeedback(null);
     try {
       const isBn = reportLang === 'bn';
+      const useBnDigits = bnDigits;
       const headers = [
         ...columns.map((c) => (isBn ? getGenderColLabelBn(c.key) : c.label)),
         isBn ? 'অনুপাত (ছাত্র/ছাত্রী)' : 'Ratio (M/F %)',
@@ -683,7 +688,14 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
       const rows = summaryRows.map((r) => {
         const mPct = r.total > 0 ? Math.round((r.male / r.total) * 100) : 0;
         const fPct = r.total > 0 ? 100 - mPct : 0;
-        return [...columns.map((c) => r[c.key]), `${mPct}% / ${fPct}%`];
+        return [
+          ...columns.map((c) =>
+            isBn
+              ? translateSummaryCellToBn(c.key, r[c.key], useBnDigits)
+              : localizeDigits(r[c.key], useBnDigits)
+          ),
+          `${localizeDigits(mPct, useBnDigits)}% / ${localizeDigits(fPct, useBnDigits)}%`,
+        ];
       });
       const numericCols = [
         ...columns.map((c, idx) => (c.isNumeric ? idx : -1)).filter((idx) => idx >= 0),
@@ -692,27 +704,41 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
       const totalRow = [
         ...columns.map((c, idx) =>
           c.key === 'male'
-            ? totals.male
+            ? localizeDigits(totals.male, useBnDigits)
             : c.key === 'female'
-            ? totals.female
+            ? localizeDigits(totals.female, useBnDigits)
             : c.key === 'total'
-            ? totals.total
+            ? localizeDigits(totals.total, useBnDigits)
             : idx === 0
             ? isBn
               ? 'সর্বমোট'
               : 'Grand Total'
             : ''
         ),
-        totals.total > 0 ? `${overallMalePct}% / ${overallFemalePct}%` : '—',
+        totals.total > 0
+          ? `${localizeDigits(overallMalePct, useBnDigits)}% / ${localizeDigits(overallFemalePct, useBnDigits)}%`
+          : '—',
       ];
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const deptStr = isBn
+        ? translateReportValueToBn('department', appliedFilter.department)
+        : appliedFilter.department;
       const instituteContact = [
-        institute.code ? `EIIN/Code: ${institute.code}` : '',
-        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.code
+          ? `${isBn ? 'ইআইআইএন/কোড' : 'EIIN/Code'}: ${localizeDigits(institute.code, useBnDigits)}`
+          : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${localizeDigits(institute.phone, useBnDigits)}` : '',
         institute.email ? institute.email : '',
       ]
         .filter(Boolean)
         .join('  •  ');
+      const reportTypeBnMap: Record<GenderReportType, string> = {
+        Class: 'শ্রেণি',
+        Shift: 'শিফট',
+        Section: 'শাখা',
+        Group: 'গ্রুপ',
+        Category: 'ক্যাটাগরি',
+      };
       await exportOfficialSummaryPdf({
         filename: `gender_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
@@ -721,14 +747,15 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'লিঙ্গভিত্তিক শিক্ষার্থী সারাংশ' : 'Gender-wise Student Summary',
         subtitle: isBn
-          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • ছাত্র: ${totals.male} (${overallMalePct}%) • ছাত্রী: ${totals.female} (${overallFemalePct}%) • মোট: ${totals.total}`
-          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Boys: ${totals.male} (${overallMalePct}%) • Girls: ${totals.female} (${overallFemalePct}%) • Total: ${totals.total}`,
+          ? `শিক্ষাবর্ষ: ${localizeDigits(appliedFilter.year, useBnDigits)} • বিভাগ: ${deptStr} • ধরন: ${reportTypeBnMap[appliedFilter.reportType]} • ছাত্র: ${localizeDigits(totals.male, useBnDigits)} (${localizeDigits(overallMalePct, useBnDigits)}%) • ছাত্রী: ${localizeDigits(totals.female, useBnDigits)} (${localizeDigits(overallFemalePct, useBnDigits)}%) • মোট: ${localizeDigits(totals.total, useBnDigits)}`
+          : `Academic Year: ${localizeDigits(appliedFilter.year, useBnDigits)} • Department: ${deptStr} • Type: ${appliedFilter.reportType} • Boys: ${localizeDigits(totals.male, useBnDigits)} (${localizeDigits(overallMalePct, useBnDigits)}%) • Girls: ${localizeDigits(totals.female, useBnDigits)} (${localizeDigits(overallFemalePct, useBnDigits)}%) • Total: ${localizeDigits(totals.total, useBnDigits)}`,
         headers,
         rows,
         numericCols,
         totalRow,
         orientation,
         isBangla: isBn,
+        bnDigits: useBnDigits,
       });
       setFeedback({
         type: 'success',
@@ -1146,6 +1173,15 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
               বাংলা
             </button>
           </div>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs font-semibold text-[#12343a]">
+            <input
+              type="checkbox"
+              checked={bnDigits}
+              onChange={(e) => setBnDigits(e.target.checked)}
+              className="accent-[#075a54] w-3.5 h-3.5"
+            />
+            <span>{tx('Bengali Digits', 'বাংলা সংখ্যা')}</span>
+          </label>
           <span className="text-[11px] text-[#4c726d]">
             {tx(
               'Includes logo, Grand Total & signature lines',
