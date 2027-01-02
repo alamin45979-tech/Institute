@@ -19,7 +19,6 @@ import {
   computeTranscriptVerificationCode,
   formatClassShiftLabel,
   formatDateLocalized,
-  formatDobLocalized,
   getOrdinalLocalized,
   localizeClassName,
   localizeConduct,
@@ -196,11 +195,6 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   useEffect(() => {
     setPhotoFailed(false);
   }, [student?.photoUrl]);
-
-  const formatDob = (raw?: string): string => {
-    if (!raw) return '';
-    return formatDobLocalized(raw, isBn, options.bnDigits || isBn);
-  };
 
   const rawRules = useMemo(
     () =>
@@ -454,6 +448,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
   const issueDate = formatDateLocalized(new Date(), isBn, options.bnDigits || isBn);
   const fatherName = student?.fatherName?.trim() || '';
   const motherName = student?.motherName?.trim() || '';
+  const mobileNumber = student?.guardianPhone?.trim() || '';
   const initials = (row.name || 'S')
     .split(/\s+/)
     .slice(0, 2)
@@ -862,7 +857,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   >
                     <Award className={`w-3.5 h-3.5 shrink-0 ${theme.bannerIcon}`} />
                     <span>
-                      {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')} — {localizedExamTitle}
+                      {tx('Academic Transcript', 'একাডেমিক ট্রান্সক্রিপ্ট')}
                     </span>
                   </div>
                   <span
@@ -917,43 +912,51 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
             </div>
           </div>
 
-          {/* Student Identity Card + Passport Photo (Clean Board-Style Aligned 2-Panel Table) */}
+          {/* Student Identity Card + Passport Photo (Clean Board-Style Aligned 3-Column Table) */}
           <div
             className={`flex ${
               desk ? 'flex-row' : 'flex-col-reverse sm:flex-row print:flex-row'
             } items-stretch gap-2.5`}
           >
             <div
-              className={`flex-1 rounded-[7px] border overflow-hidden ${softBoxClass}`}
+              className={`flex-1 min-w-0 rounded-[7px] border overflow-hidden ${softBoxClass}`}
             >
               <div
                 className={`grid ${
-                  desk ? 'grid-cols-12' : 'grid-cols-1 sm:grid-cols-12 print:grid-cols-12'
+                  desk
+                    ? 'grid-cols-[1.28fr_1.08fr_1.04fr]'
+                    : 'grid-cols-1 sm:grid-cols-[1.28fr_1.08fr_1.04fr] print:grid-cols-[1.28fr_1.08fr_1.04fr]'
                 } h-full`}
               >
-                {/* Left Panel: Student Name, Father, Mother, Class & Group */}
+                {/* Column 1: Student Name, Father's Name, Mother's Name */}
                 <div
                   className={`${
-                    desk ? 'col-span-7 border-r' : 'col-span-1 sm:col-span-7 print:col-span-7 sm:border-r print:border-r border-b sm:border-b-0 print:border-b-0'
-                  } ${bw ? 'border-black/25' : 'border-slate-200/90'} px-3 py-1.5 flex items-center`}
+                    desk
+                      ? 'border-r'
+                      : 'sm:border-r print:border-r border-b sm:border-b-0 print:border-b-0'
+                  } ${bw ? 'border-black/25' : 'border-slate-200/90'} px-2.5 py-2 flex items-center min-w-0`}
                 >
-                  <table className="w-full border-collapse text-[10.5px] leading-[1.35]">
+                  <table className="w-full border-collapse text-[9.5px] leading-[1.35]">
                     <tbody>
                       <tr>
-                        <td className={`py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top ${isBn ? 'w-[96px]' : 'w-[92px]'}`}>
-                          {tx("Student's Name", 'শিক্ষার্থীর নাম')}
+                        <td
+                          className={`py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top ${
+                            isBn ? 'w-[76px]' : 'w-[72px]'
+                          }`}
+                        >
+                          {tx('Student Name', 'শিক্ষার্থীর নাম')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-extrabold text-[11.5px] text-slate-900 align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-extrabold text-[10.5px] text-slate-900 align-top break-words">
                           {isBn && student?.nameBn ? student.nameBn : row.name}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
                           {tx("Father's Name", 'পিতার নাম')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top break-words">
                           {fatherName
                             ? isBn && student?.fatherNameBn
                               ? student.fatherNameBn
@@ -962,11 +965,11 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
                           {tx("Mother's Name", 'মাতার নাম')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top break-words">
                           {motherName
                             ? isBn && student?.motherNameBn
                               ? student.motherNameBn
@@ -974,14 +977,50 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                             : '—'}
                         </td>
                       </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Column 2: Roll No., Student ID, Class-Shift-Section */}
+                <div
+                  className={`${
+                    desk
+                      ? 'border-r'
+                      : 'sm:border-r print:border-r border-b sm:border-b-0 print:border-b-0'
+                  } ${bw ? 'border-black/25' : 'border-slate-200/90'} px-2.5 py-2 flex items-center min-w-0`}
+                >
+                  <table className="w-full border-collapse text-[9.5px] leading-[1.35]">
+                    <tbody>
                       <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
+                        <td
+                          className={`py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top ${
+                            isBn ? 'w-[74px]' : 'w-[72px]'
+                          }`}
+                        >
+                          {tx('Roll No.', 'রোল নং')}
+                        </td>
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className={`py-[2.5px] font-mono-num font-extrabold text-[10.5px] align-top ${accentText}`}>
+                          {num(row.roll)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Student ID', 'শিক্ষার্থী আইডি')}
+                        </td>
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-mono-num font-extrabold text-slate-900 align-top">
+                          {num(row.studentCode)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
                           {hasSpecificGroup
-                            ? tx('Class-Shift-Group', 'শ্রেণি-শিফট-গ্রুপ')
+                            ? tx('Class-Shift-Grp', 'শ্রেণি-শিফট-গ্রুপ')
                             : tx('Class-Shift-Sec', 'শ্রেণি-শিফট-শাখা')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-bold text-slate-900 align-top">
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top break-words">
                           {classShiftLabel}
                         </td>
                       </tr>
@@ -989,44 +1028,39 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </table>
                 </div>
 
-                {/* Right Panel: Roll No., Student ID, Session/Year, Date of Birth */}
-                <div className={`${desk ? 'col-span-5' : 'col-span-1 sm:col-span-5 print:col-span-5'} px-3 py-1.5 flex items-center`}>
-                  <table className="w-full border-collapse text-[10.5px] leading-[1.35]">
+                {/* Column 3: Exam Name, Session / Year, Mobile No. */}
+                <div className="px-2.5 py-2 flex items-center min-w-0">
+                  <table className="w-full border-collapse text-[9.5px] leading-[1.35]">
                     <tbody>
                       <tr>
-                        <td className={`py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top ${isBn ? 'w-[76px]' : 'w-[80px]'}`}>
-                          {tx('Roll No.', 'রোল নং')}
+                        <td
+                          className={`py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top ${
+                            isBn ? 'w-[54px]' : 'w-[48px]'
+                          }`}
+                        >
+                          {tx('Exam', 'পরীক্ষা')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className={`py-[2.5px] font-mono-num font-extrabold text-[11.5px] align-top ${accentText}`}>
-                          {num(row.roll)}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
-                          {tx('Student ID', 'শিক্ষার্থী আইডি')}
-                        </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-mono-num font-extrabold text-slate-900 align-top">
-                          {num(row.studentCode)}
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-bold text-slate-900 align-top break-words">
+                          {localizedExamTitle}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
-                          {tx('Year / Session', 'শিক্ষাবর্ষ')}
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Session', 'শিক্ষাবর্ষ')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
                         <td className="py-[2.5px] font-mono-num font-bold text-slate-900 align-top">
                           {num(student?.session || resultDoc.academicYear)}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-600 whitespace-nowrap align-top">
-                          {tx('Date of Birth', 'জন্মতারিখ')}
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-600 whitespace-nowrap align-top">
+                          {tx('Mobile', 'মোবাইল')}
                         </td>
-                        <td className="py-[2.5px] pr-1.5 font-semibold text-slate-500 w-[8px] align-top">:</td>
-                        <td className="py-[2.5px] font-mono-num font-bold text-slate-900 align-top">
-                          {student?.dateOfBirth ? formatDob(student.dateOfBirth) : '—'}
+                        <td className="py-[2.5px] pr-1 font-semibold text-slate-500 w-[7px] align-top">:</td>
+                        <td className="py-[2.5px] font-mono-num font-bold text-slate-900 align-top whitespace-nowrap">
+                          {mobileNumber ? num(mobileNumber) : '—'}
                         </td>
                       </tr>
                     </tbody>
@@ -1042,7 +1076,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 } flex items-center justify-center`}
               >
                 <div
-                  className={`w-[78px] h-[94px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${theme.photoBorder}`}
+                  className={`w-[68px] h-[80px] rounded-[6px] border-2 bg-white overflow-hidden flex items-center justify-center ${theme.photoBorder}`}
                 >
                   {student?.photoUrl && !photoFailed ? (
                     <img
