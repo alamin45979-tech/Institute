@@ -704,10 +704,18 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
         return idx === 0 ? (isBn ? 'সর্বমোট' : 'Grand Total') : '';
       });
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const instituteContact = [
+        institute.code ? `EIIN/Code: ${institute.code}` : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.email ? institute.email : '',
+      ]
+        .filter(Boolean)
+        .join('  •  ');
       await exportOfficialSummaryPdf({
         filename: `religion_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
         instituteAddress: institute.address,
+        instituteContact,
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'ধর্মভিত্তিক শিক্ষার্থী সারাংশ' : 'Religion-wise Student Summary',
         subtitle: isBn

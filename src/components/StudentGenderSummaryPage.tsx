@@ -706,10 +706,18 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
         totals.total > 0 ? `${overallMalePct}% / ${overallFemalePct}%` : '—',
       ];
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const instituteContact = [
+        institute.code ? `EIIN/Code: ${institute.code}` : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.email ? institute.email : '',
+      ]
+        .filter(Boolean)
+        .join('  •  ');
       await exportOfficialSummaryPdf({
         filename: `gender_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
         instituteAddress: institute.address,
+        instituteContact,
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'লিঙ্গভিত্তিক শিক্ষার্থী সারাংশ' : 'Gender-wise Student Summary',
         subtitle: isBn

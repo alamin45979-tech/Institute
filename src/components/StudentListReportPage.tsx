@@ -5,6 +5,7 @@ import { useLanguage } from '../lib/i18n';
 import {
   STUDENT_LIST_PRESETS,
   consumeReportDrilldown,
+  formatOfficialPdfDate,
   loadSharedReportFilter,
   saveSharedReportFilter,
   type StudentReportScreenId,
@@ -414,6 +415,135 @@ const ALL_COLUMNS: ListColumnDef[] = [
 ];
 
 const DEFAULT_COLUMN_KEYS = ALL_COLUMNS.filter((c) => c.defaultSelected).map((c) => c.key);
+
+const PDF_SHORT_LABELS_EN: Record<string, string> = {
+  photoUrl: 'Photo',
+  studentCode: 'ID',
+  name: 'Student Name',
+  nameBn: 'Name (BN)',
+  roll: 'Roll',
+  className: 'Class',
+  shift: 'Shift',
+  section: 'Section',
+  gender: 'Gender',
+  religion: 'Religion',
+  bloodGroup: 'Blood',
+  dateOfBirth: 'DOB',
+  fatherName: "Father's Name",
+  fatherNameBn: 'Father (BN)',
+  motherName: "Mother's Name",
+  motherNameBn: 'Mother (BN)',
+  guardianPhone: 'Phone',
+  guardianName: 'Guardian',
+  guardianRelationship: 'Relation',
+  studentType: 'Type',
+  residentialType: 'Residential',
+  department: 'Dept',
+  session: 'Session',
+  category: 'Category',
+  group: 'Group',
+  admissionDate: 'Admitted',
+  nationality: 'Nationality',
+  birthRegNo: 'Birth/NID',
+  studentHeight: 'Height',
+  studentWeight: 'Weight',
+  specialDisease: 'Disease',
+  maritalStatus: 'Marital',
+  studentMobile: 'Student Mob.',
+  email: 'Email',
+  fatherNid: 'Father NID',
+  fatherPhone: 'Father Mob.',
+  fatherEmail: 'Father Email',
+  fatherProfession: 'Father Job',
+  fatherIncome: 'Father Inc.',
+  fatherEducation: 'Father Edu.',
+  motherNid: 'Mother NID',
+  motherPhone: 'Mother Mob.',
+  motherEmail: 'Mother Email',
+  motherProfession: 'Mother Job',
+  motherIncome: 'Mother Inc.',
+  motherEducation: 'Mother Edu.',
+  presentDivision: 'Pres. Div.',
+  presentDistrict: 'Pres. Dist.',
+  presentAddress: 'Present Address',
+  permanentDivision: 'Perm. Div.',
+  permanentDistrict: 'Perm. Dist.',
+  permanentAddress: 'Permanent Address',
+  previousSchool: 'Prev. School',
+  quotaName: 'Quota',
+  vaccinated: 'Vaccinated',
+  vaccineName: 'Vaccine',
+};
+
+const PDF_SHORT_LABELS_BN: Record<string, string> = {
+  photoUrl: 'ছবি',
+  studentCode: 'আইডি',
+  name: 'নাম',
+  nameBn: 'নাম (বাংলা)',
+  roll: 'রোল',
+  className: 'শ্রেণি',
+  shift: 'শিফট',
+  section: 'শাখা',
+  gender: 'লিঙ্গ',
+  religion: 'ধর্ম',
+  bloodGroup: 'রক্ত',
+  dateOfBirth: 'জন্ম তারিখ',
+  fatherName: 'পিতার নাম',
+  fatherNameBn: 'পিতা (বাংলা)',
+  motherName: 'মাতার নাম',
+  motherNameBn: 'মাতা (বাংলা)',
+  guardianPhone: 'ফোন',
+  guardianName: 'অভিভাবক',
+  guardianRelationship: 'সম্পর্ক',
+  studentType: 'ধরন',
+  residentialType: 'আবাসন',
+  department: 'বিভাগ',
+  session: 'সেশন',
+  category: 'ক্যাটাগরি',
+  group: 'গ্রুপ',
+  admissionDate: 'ভর্তির তারিখ',
+  nationality: 'জাতীয়তা',
+  birthRegNo: 'জন্ম নি./এনআইডি',
+  studentHeight: 'উচ্চতা',
+  studentWeight: 'ওজন',
+  specialDisease: 'রোগ',
+  maritalStatus: 'বৈবাহিক',
+  studentMobile: 'শিক্ষার্থীর ফোন',
+  email: 'ইমেইল',
+  fatherPhone: 'পিতার ফোন',
+  motherPhone: 'মাতার ফোন',
+  presentAddress: 'বর্তমান ঠিকানা',
+  permanentAddress: 'স্থায়ী ঠিকানা',
+};
+
+const PDF_CENTER_COLS = new Set<string>([
+  'photoUrl',
+  'studentCode',
+  'roll',
+  'className',
+  'shift',
+  'section',
+  'gender',
+  'religion',
+  'bloodGroup',
+  'dateOfBirth',
+  'guardianPhone',
+  'fatherPhone',
+  'motherPhone',
+  'studentMobile',
+  'group',
+  'category',
+  'session',
+  'admissionDate',
+  'studentType',
+  'residentialType',
+  'department',
+  'nationality',
+  'studentHeight',
+  'studentWeight',
+  'maritalStatus',
+  'vaccinated',
+]);
 
 function getClassSortRank(className: string): number {
   const n = className
@@ -883,6 +1013,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
   const [quickChip, setQuickChip] = useState<QuickListChip>('active');
   const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
   const [classPageBreak, setClassPageBreak] = useState<boolean>(false);
+  const [hideEmptyColumns, setHideEmptyColumns] = useState<boolean>(true);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -1257,18 +1388,44 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     [filteredStudents, selectedRowsForExport]
   );
 
+  const hiddenEmptyColCount = useMemo(() => {
+    if (rowsToExport.length === 0) return 0;
+    return activeColumns.filter((col) => rowsToExport.every((s) => !col.getValue(s))).length;
+  }, [activeColumns, rowsToExport]);
+
+  const pdfExportCols = useMemo(() => {
+    if (!hideEmptyColumns || rowsToExport.length === 0) return activeColumns;
+    return activeColumns.filter((col) => rowsToExport.some((s) => Boolean(col.getValue(s))));
+  }, [activeColumns, hideEmptyColumns, rowsToExport]);
+
+  const excelExportCols = useMemo(() => {
+    const nonPhoto = activeColumns.filter((c) => !c.isPhoto);
+    if (!hideEmptyColumns || rowsToExport.length === 0) return nonPhoto;
+    return nonPhoto.filter((col) => rowsToExport.some((s) => Boolean(col.getValue(s))));
+  }, [activeColumns, hideEmptyColumns, rowsToExport]);
+
   const exportDisabled =
     rowsToExport.length === 0 || activeColumns.length === 0 || exportingType !== null;
 
   const handleExportExcel = async () => {
     if (exportDisabled) return;
+    if (excelExportCols.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'All selected columns are empty. Turn off "Hide Empty Columns" to export.',
+          'নির্বাচিত সব কলাম খালি। রপ্তানি করতে "খালি কলাম লুকান" বন্ধ করুন।'
+        ),
+      });
+      return;
+    }
     setExportingType('excel');
     setFeedback(null);
 
     try {
       const XLSX = await import('xlsx');
       const isBn = reportLang === 'bn';
-      const exportCols = activeColumns.filter((c) => !c.isPhoto);
+      const exportCols = excelExportCols;
       const headers = [isBn ? 'ক্র.' : 'SL', ...exportCols.map((c) => c.label)];
       const dataRows = rowsToExport.map((s, idx) => [
         idx + 1,
@@ -1288,6 +1445,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
               : 'All'
           }`,
           `${isBn ? 'মোট শিক্ষার্থী' : 'Total Exported'}: ${rowsToExport.length}`,
+          `${isBn ? 'তারিখ' : 'Date'}: ${formatOfficialPdfDate(new Date())}`,
         ],
         [],
         headers,
@@ -1314,12 +1472,30 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
   const handleExportPdf = async (orientation: 'portrait' | 'landscape') => {
     if (exportDisabled) return;
+    const exportCols = pdfExportCols;
+    if (exportCols.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: tx(
+          'All selected columns are empty. Turn off "Hide Empty Columns" to export.',
+          'নির্বাচিত সব কলাম খালি। পিডিএফ করতে "খালি কলাম লুকান" বন্ধ করুন।'
+        ),
+      });
+      return;
+    }
+
     setExportingType(orientation === 'portrait' ? 'pdf-portrait' : 'pdf-landscape');
     setFeedback(null);
 
     const isBn = reportLang === 'bn';
-    const exportCols = activeColumns.filter((c) => !c.isPhoto);
-    const rowsPerPdfPage = orientation === 'landscape' ? 17 : 24;
+    const hasPhotoCol = exportCols.some((c) => c.isPhoto);
+    const rowsPerPdfPage = hasPhotoCol
+      ? orientation === 'landscape'
+        ? 12
+        : 18
+      : orientation === 'landscape'
+      ? 16
+      : 24;
 
     // Build page chunks; when classPageBreak is enabled, start each class on a fresh page
     interface PdfChunk {
@@ -1364,6 +1540,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     }
 
     const canvasWidth = orientation === 'landscape' ? 1122 : 794;
+    const canvasHeight = orientation === 'landscape' ? 794 : 1123;
     const host = document.createElement('div');
     host.style.position = 'fixed';
     host.style.left = '-10000px';
@@ -1375,9 +1552,43 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     document.body.appendChild(host);
 
     const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')}`;
+    const dateStr = formatOfficialPdfDate(now);
+    const printedAt = formatOfficialPdfDate(now, true);
+
+    const contactParts: string[] = [];
+    if (institute.code) contactParts.push(`EIIN/Code: ${institute.code}`);
+    if (institute.phone) contactParts.push(`Phone: ${institute.phone}`);
+    if (institute.email) contactParts.push(`Email: ${institute.email}`);
+    const contactLine = contactParts.join('  •  ');
+
+    // Derive compact Class/Shift/Section filter summary for subtitle
+    const filterCssLabel = (() => {
+      if (appliedFilter.cssList.length > 0) {
+        const formatted = appliedFilter.cssList.slice(0, 3).map((k) => {
+          const [cls, shf, sec] = k.split('|||');
+          return [cls, shf, sec].filter(Boolean).join('-');
+        });
+        const extra =
+          appliedFilter.cssList.length > 3 ? ` +${appliedFilter.cssList.length - 3}` : '';
+        return formatted.join(', ') + extra;
+      }
+      const parts = [appliedFilter.className, appliedFilter.shift, appliedFilter.section].filter(
+        Boolean
+      );
+      return parts.join(' - ');
+    })();
+
+    // Gender counts for compact summary strip
+    const boyCount = rowsToExport.filter((s) => /^male|boy|ছেলে|পুরুষ$/i.test((s.gender || '').trim())).length;
+    const girlCount = rowsToExport.filter((s) =>
+      /^female|girl|মেয়ে|মহিলা|নারী$/i.test((s.gender || '').trim())
+    ).length;
+
+    const getPdfHeaderLabel = (col: ListColumnDef): string => {
+      if (isBn && PDF_SHORT_LABELS_BN[col.key]) return PDF_SHORT_LABELS_BN[col.key];
+      if (!isBn && PDF_SHORT_LABELS_EN[col.key]) return PDF_SHORT_LABELS_EN[col.key];
+      return col.label;
+    };
 
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -1385,14 +1596,17 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         import('jspdf'),
       ]);
 
-      const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+      const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
 
+      const colCount = exportCols.length;
       const fontSize =
-        exportCols.length > 14 ? '8px' : exportCols.length > 9 ? '9px' : '10.5px';
-      const cellPad = exportCols.length > 12 ? '4px 4px' : '5.5px 6px';
+        colCount > 14 ? '8px' : colCount > 10 ? '8.75px' : colCount > 7 ? '9.5px' : '10.25px';
+      const headerFontSize =
+        colCount > 14 ? '7.75px' : colCount > 10 ? '8.5px' : colCount > 7 ? '9.25px' : '9.75px';
+      const cellPad = colCount > 12 ? '4px 4px' : colCount > 8 ? '5px 5.5px' : '6px 7px';
+      const photoSize = orientation === 'landscape' ? '26px' : colCount > 9 ? '24px' : '28px';
 
       for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
         const chunk = chunks[pIdx];
@@ -1400,29 +1614,36 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
         const wrapper = document.createElement('div');
         wrapper.style.width = `${canvasWidth}px`;
-        wrapper.style.padding = '22px 24px';
+        wrapper.style.minHeight = `${canvasHeight}px`;
+        wrapper.style.padding = '24px 26px 18px';
         wrapper.style.boxSizing = 'border-box';
         wrapper.style.background = '#ffffff';
         wrapper.style.color = '#03312f';
+        wrapper.style.display = 'flex';
+        wrapper.style.flexDirection = 'column';
+        wrapper.style.justifyContent = 'space-between';
 
-        // Official Header with Optional Logo
+        // Top section: Official Header + Table + Summary strip
+        const topSection = document.createElement('div');
+
         const headerRow = document.createElement('div');
         headerRow.style.display = 'flex';
         headerRow.style.alignItems = 'center';
         headerRow.style.justifyContent = 'center';
-        headerRow.style.gap = '12px';
+        headerRow.style.gap = '14px';
         headerRow.style.borderBottom = '2px solid #075a54';
         headerRow.style.paddingBottom = '10px';
-        headerRow.style.marginBottom = '10px';
+        headerRow.style.marginBottom = '12px';
 
         if (institute.logoDataUrl) {
           const logo = document.createElement('img');
           logo.src = institute.logoDataUrl;
           logo.crossOrigin = 'anonymous';
-          logo.style.width = '46px';
-          logo.style.height = '46px';
+          logo.style.width = '54px';
+          logo.style.height = '54px';
           logo.style.objectFit = 'contain';
-          logo.style.borderRadius = '6px';
+          logo.style.borderRadius = '8px';
+          logo.style.flexShrink = '0';
           headerRow.appendChild(logo);
         }
 
@@ -1433,6 +1654,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         title.textContent = isBn && institute.nameBn ? institute.nameBn : institute.name;
         title.style.fontSize = '19px';
         title.style.fontWeight = '700';
+        title.style.lineHeight = '1.2';
         title.style.color = '#03312f';
         headerText.appendChild(title);
 
@@ -1441,7 +1663,17 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           addr.textContent = institute.address;
           addr.style.fontSize = '10.5px';
           addr.style.color = '#0b7369';
+          addr.style.marginTop = '2px';
           headerText.appendChild(addr);
+        }
+
+        if (contactLine) {
+          const contact = document.createElement('div');
+          contact.textContent = contactLine;
+          contact.style.fontSize = '9.5px';
+          contact.style.color = '#475569';
+          contact.style.marginTop = '1px';
+          headerText.appendChild(contact);
         }
 
         const heading = document.createElement('div');
@@ -1449,7 +1681,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         heading.style.fontSize = '13.5px';
         heading.style.fontWeight = '700';
         heading.style.color = '#0f8f7f';
-        heading.style.marginTop = '3px';
+        heading.style.marginTop = '4px';
         headerText.appendChild(heading);
 
         const subParts = [
@@ -1461,20 +1693,23 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
               ? 'সব'
               : 'All'
           }`,
-          `${isBn ? 'মোট' : 'Total'}: ${rowsToExport.length}`,
-          `${isBn ? 'তারিখ' : 'Date'}: ${dateStr}`,
         ];
+        if (filterCssLabel) {
+          subParts.push(`${isBn ? 'শ্রেণি/শাখা' : 'Class/Sec'}: ${filterCssLabel}`);
+        }
+        subParts.push(`${isBn ? 'মোট' : 'Total'}: ${rowsToExport.length}`);
+        subParts.push(`${isBn ? 'তারিখ' : 'Date'}: ${dateStr}`);
         if (chunk.sectionLabel) subParts.push(chunk.sectionLabel);
 
         const sub = document.createElement('div');
         sub.textContent = subParts.join('  •  ');
-        sub.style.fontSize = '10px';
+        sub.style.fontSize = '9.75px';
         sub.style.color = '#12343a';
         sub.style.marginTop = '2px';
         headerText.appendChild(sub);
 
         headerRow.appendChild(headerText);
-        wrapper.appendChild(headerRow);
+        topSection.appendChild(headerRow);
 
         const table = document.createElement('table');
         table.style.width = '100%';
@@ -1490,19 +1725,25 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         const slTh = document.createElement('th');
         slTh.textContent = isBn ? 'ক্র.' : 'SL';
         slTh.style.border = '1px solid #075a54';
-        slTh.style.padding = cellPad;
+        slTh.style.padding = '6px 7px';
+        slTh.style.minWidth = '28px';
         slTh.style.textAlign = 'center';
+        slTh.style.fontSize = headerFontSize;
         slTh.style.fontWeight = '700';
+        slTh.style.whiteSpace = 'nowrap';
+        slTh.style.wordBreak = 'keep-all';
         htr.appendChild(slTh);
 
         exportCols.forEach((col) => {
           const th = document.createElement('th');
-          th.textContent = col.label.toUpperCase();
+          th.textContent = getPdfHeaderLabel(col);
           th.style.border = '1px solid #075a54';
           th.style.padding = cellPad;
-          th.style.textAlign = 'left';
+          th.style.fontSize = headerFontSize;
+          th.style.textAlign = PDF_CENTER_COLS.has(col.key) ? 'center' : 'left';
           th.style.fontWeight = '700';
-          th.style.wordBreak = 'break-word';
+          th.style.whiteSpace = 'nowrap';
+          th.style.wordBreak = 'keep-all';
           htr.appendChild(th);
         });
         thead.appendChild(htr);
@@ -1516,80 +1757,166 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           const slTd = document.createElement('td');
           slTd.textContent = String(chunk.startSerial + rIdx + 1);
           slTd.style.border = '1px solid #c5ebe2';
-          slTd.style.padding = cellPad;
+          slTd.style.padding = '5px 7px';
+          slTd.style.minWidth = '28px';
           slTd.style.textAlign = 'center';
+          slTd.style.verticalAlign = 'middle';
           slTd.style.color = '#12343a';
+          slTd.style.whiteSpace = 'nowrap';
           tr.appendChild(slTd);
 
           exportCols.forEach((col) => {
             const td = document.createElement('td');
-            td.textContent = col.getValue(student) || '—';
+            const isCenter = PDF_CENTER_COLS.has(col.key);
             td.style.border = '1px solid #c5ebe2';
-            td.style.padding = cellPad;
-            td.style.textAlign = 'left';
+            td.style.padding = col.isPhoto ? '3px 5px' : cellPad;
+            td.style.textAlign = isCenter ? 'center' : 'left';
+            td.style.verticalAlign = 'middle';
             td.style.color = '#12343a';
-            td.style.wordBreak = 'break-word';
+
+            if (col.isPhoto) {
+              const url = col.getValue(student);
+              if (url) {
+                const img = document.createElement('img');
+                img.src = url;
+                img.crossOrigin = 'anonymous';
+                img.style.width = photoSize;
+                img.style.height = photoSize;
+                img.style.objectFit = 'cover';
+                img.style.borderRadius = '5px';
+                img.style.border = '1px solid #b9ddd5';
+                img.style.display = 'inline-block';
+                img.style.verticalAlign = 'middle';
+                td.appendChild(img);
+              } else {
+                td.textContent = '—';
+                td.style.color = '#64748b';
+              }
+            } else {
+              const val = col.getValue(student);
+              td.textContent = val || '—';
+              if (!val) td.style.color = '#64748b';
+              if (
+                col.key === 'studentCode' ||
+                col.key === 'roll' ||
+                col.key === 'bloodGroup' ||
+                col.key === 'dateOfBirth' ||
+                col.key === 'guardianPhone' ||
+                col.key === 'fatherPhone' ||
+                col.key === 'motherPhone' ||
+                col.key === 'studentMobile'
+              ) {
+                td.style.whiteSpace = 'nowrap';
+              } else {
+                td.style.wordBreak = 'break-word';
+              }
+            }
             tr.appendChild(td);
           });
           tbody.appendChild(tr);
         });
         table.appendChild(tbody);
-        wrapper.appendChild(table);
+        topSection.appendChild(table);
+
+        // Compact summary strip right under the table on the final page of the list
+        if (pIdx === chunks.length - 1 || chunk.showSignatures) {
+          const strip = document.createElement('div');
+          strip.style.display = 'flex';
+          strip.style.justifyContent = 'flex-end';
+          strip.style.gap = '14px';
+          strip.style.marginTop = '8px';
+          strip.style.padding = '5px 10px';
+          strip.style.background = '#f0fbf8';
+          strip.style.border = '1px solid #c5ebe2';
+          strip.style.borderRadius = '4px';
+          strip.style.fontSize = '9.5px';
+          strip.style.fontWeight = '600';
+          strip.style.color = '#075a54';
+
+          const summaryItems = [`${isBn ? 'মোট শিক্ষার্থী' : 'Total'}: ${rowsToExport.length}`];
+          if (boyCount > 0 || girlCount > 0) {
+            summaryItems.push(`${isBn ? 'ছেলে' : 'Boys'}: ${boyCount}`);
+            summaryItems.push(`${isBn ? 'মেয়ে' : 'Girls'}: ${girlCount}`);
+          }
+          if (hideEmptyColumns && hiddenEmptyColCount > 0) {
+            summaryItems.push(
+              isBn
+                ? `${hiddenEmptyColCount}টি খালি কলাম লুকানো`
+                : `${hiddenEmptyColCount} empty col(s) hidden`
+            );
+          }
+          strip.textContent = summaryItems.join('   •   ');
+          topSection.appendChild(strip);
+        }
+
+        wrapper.appendChild(topSection);
+
+        // Bottom section anchored at the bottom of A4
+        const bottomSection = document.createElement('div');
+        bottomSection.style.marginTop = '24px';
 
         if (chunk.showSignatures) {
           const sigRow = document.createElement('div');
           sigRow.style.display = 'flex';
           sigRow.style.justifyContent = 'space-between';
-          sigRow.style.marginTop = '40px';
-          sigRow.style.padding = '0 16px';
+          sigRow.style.alignItems = 'flex-end';
+          sigRow.style.marginBottom = '16px';
+          sigRow.style.padding = '0 22px';
           sigRow.style.fontSize = '10.5px';
           sigRow.style.color = '#334155';
 
           const leftSig = document.createElement('div');
           leftSig.textContent = isBn ? 'প্রস্তুতকারী / শ্রেণি শিক্ষক' : 'Prepared By / Class Teacher';
           leftSig.style.borderTop = '1px solid #475569';
-          leftSig.style.paddingTop = '4px';
-          leftSig.style.minWidth = '150px';
+          leftSig.style.paddingTop = '5px';
+          leftSig.style.minWidth = '165px';
           leftSig.style.textAlign = 'center';
 
           const rightSig = document.createElement('div');
           rightSig.textContent = isBn ? 'প্রধান শিক্ষক / অধ্যক্ষ' : 'Headmaster / Principal';
           rightSig.style.borderTop = '1px solid #475569';
-          rightSig.style.paddingTop = '4px';
-          rightSig.style.minWidth = '150px';
+          rightSig.style.paddingTop = '5px';
+          rightSig.style.minWidth = '165px';
           rightSig.style.textAlign = 'center';
 
           sigRow.appendChild(leftSig);
           sigRow.appendChild(rightSig);
-          wrapper.appendChild(sigRow);
+          bottomSection.appendChild(sigRow);
         }
 
         const footer = document.createElement('div');
-        footer.textContent = `${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}`;
-        footer.style.marginTop = '10px';
-        footer.style.fontSize = '9.5px';
-        footer.style.textAlign = 'right';
-        footer.style.color = '#0b7369';
-        wrapper.appendChild(footer);
+        footer.style.display = 'flex';
+        footer.style.justifyContent = 'space-between';
+        footer.style.alignItems = 'center';
+        footer.style.borderTop = '1px solid #cbd5e1';
+        footer.style.paddingTop = '6px';
+        footer.style.fontSize = '9.25px';
+        footer.style.color = '#475569';
 
+        const footLeft = document.createElement('span');
+        footLeft.textContent = `${isBn ? 'প্রিন্ট সময়' : 'Printed'}: ${printedAt}`;
+        const footRight = document.createElement('span');
+        footRight.textContent = `${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}`;
+        footRight.style.color = '#0b7369';
+        footRight.style.fontWeight = '600';
+
+        footer.appendChild(footLeft);
+        footer.appendChild(footRight);
+        bottomSection.appendChild(footer);
+
+        wrapper.appendChild(bottomSection);
         host.appendChild(wrapper);
 
         const canvas = await html2canvas(wrapper, {
-          scale: 2,
+          scale: 1.75,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
         });
 
-        const imgData = canvas.toDataURL('image/png');
-        const availW = pageW - margin * 2;
-        const availH = pageH - margin * 2;
-        const ratio = Math.min(availW / canvas.width, availH / canvas.height);
-        const renderW = canvas.width * ratio;
-        const renderH = canvas.height * ratio;
-
+        const imgData = canvas.toDataURL('image/jpeg', 0.84);
         if (pIdx > 0) pdf.addPage();
-        pdf.addImage(imgData, 'PNG', margin, margin, renderW, renderH);
+        pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
       }
 
       pdf.save(`student_list_${appliedFilter.year || 'all'}_${orientation}.pdf`);
@@ -1932,6 +2259,23 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
                 className="accent-[#075a54] w-3.5 h-3.5"
               />
               <span>{tx('Class-wise Page Break', 'শ্রেণি অনুযায়ী নতুন পৃষ্ঠা')}</span>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-semibold text-[#12343a]">
+              <input
+                type="checkbox"
+                checked={hideEmptyColumns}
+                onChange={(e) => setHideEmptyColumns(e.target.checked)}
+                className="accent-[#075a54] w-3.5 h-3.5"
+              />
+              <span>
+                {tx('Hide Empty Columns', 'খালি কলাম লুকান')}
+                {hiddenEmptyColCount > 0 && (
+                  <span className="ml-1 text-[10.5px] font-bold text-[#0f8f7f]">
+                    ({hiddenEmptyColCount})
+                  </span>
+                )}
+              </span>
             </label>
           </div>
         </div>

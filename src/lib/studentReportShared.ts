@@ -184,10 +184,22 @@ export function exportOfficialSummaryExcel(input: {
   XLSX.writeFile(wb, safeFile);
 }
 
+export function formatOfficialPdfDate(date = new Date(), includeTime = false): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const d = String(date.getDate()).padStart(2, '0');
+  const m = months[date.getMonth()] || 'Jan';
+  const y = date.getFullYear();
+  if (!includeTime) return `${d} ${m} ${y}`;
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${d} ${m} ${y}, ${hh}:${mm}`;
+}
+
 export async function exportOfficialSummaryPdf(input: {
   filename: string;
   instituteName: string;
   instituteAddress?: string;
+  instituteContact?: string;
   logoUrl?: string;
   title: string;
   subtitle: string;
@@ -206,6 +218,8 @@ export async function exportOfficialSummaryPdf(input: {
   const isBn = Boolean(input.isBangla);
   const orientation = input.orientation || 'portrait';
   const pageWidthPx = orientation === 'landscape' ? 1122 : 794;
+  const pageHeightPx = orientation === 'landscape' ? 794 : 1123;
+  const rowsPerPage = orientation === 'landscape' ? 16 : 26;
   const numSet = new Set(input.numericCols || []);
   const esc = (v: unknown) =>
     String(v ?? '')
@@ -214,53 +228,28 @@ export async function exportOfficialSummaryPdf(input: {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  const now = new Date();
-  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(
-    now.getMinutes()
-  ).padStart(2, '0')}`;
+  const printedAt = formatOfficialPdfDate(new Date(), true);
+
+  const chunks: Array<Array<Array<string | number>>> = [];
+  if (input.rows.length === 0) {
+    chunks.push([]);
+  } else {
+    for (let i = 0; i < input.rows.length; i += rowsPerPage) {
+      chunks.push(input.rows.slice(i, i + rowsPerPage));
+    }
+  }
 
   const thHtml = input.headers
     .map(
       (h, i) =>
-        `<th style="border:1px solid #0f5f57;padding:7px 8px;font-size:11px;font-weight:700;color:#fff;background:#075a54;text-align:${
+        `<th style="border:1px solid #0f5f57;padding:7px 9px;font-size:10.5px;font-weight:700;color:#fff;background:#075a54;white-space:nowrap;word-break:keep-all;text-align:${
           numSet.has(i) ? 'center' : 'left'
         };">${esc(h)}</th>`
     )
     .join('');
 
-  const bodyHtml = input.rows
-    .map(
-      (r, rIdx) => `
-      <tr style="background:${rIdx % 2 === 1 ? '#eef8f5' : '#ffffff'};">
-        ${r
-          .map(
-            (cell, i) =>
-              `<td style="border:1px solid #b9ddd5;padding:6px 8px;font-size:11px;color:#12343a;text-align:${
-                numSet.has(i) ? 'center' : 'left'
-              };font-weight:${numSet.has(i) ? '600' : '500'};">${esc(cell)}</td>`
-          )
-          .join('')}
-      </tr>`
-    )
-    .join('');
-
-  const totalHtml = input.totalRow
-    ? `<tr style="background:#d8f3ec;">
-        ${input.totalRow
-          .map(
-            (cell, i) =>
-              `<td style="border:1px solid #0f5f57;padding:7px 8px;font-size:11.5px;color:#03312f;font-weight:800;text-align:${
-                numSet.has(i) ? 'center' : 'left'
-              };">${esc(cell)}</td>`
-          )
-          .join('')}
-      </tr>`
-    : '';
-
   const logoBlock = input.logoUrl
-    ? `<img src="${esc(input.logoUrl)}" crossorigin="anonymous" style="width:52px;height:52px;object-fit:contain;border-radius:8px;" />`
+    ? `<img src="${esc(input.logoUrl)}" crossorigin="anonymous" style="width:54px;height:54px;object-fit:contain;border-radius:8px;flex-shrink:0;" />`
     : '';
 
   const container = document.createElement('div');
@@ -268,67 +257,108 @@ export async function exportOfficialSummaryPdf(input: {
   container.style.left = '-99999px';
   container.style.top = '0';
   container.style.width = `${pageWidthPx}px`;
-  container.style.padding = '30px 34px';
   container.style.background = '#ffffff';
   container.style.color = '#12343a';
   container.style.fontFamily = "'Hind Siliguri', 'Noto Sans Bengali', 'Inter', sans-serif";
   container.style.boxSizing = 'border-box';
-
-  container.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:center;gap:14px;border-bottom:2.5px solid #075a54;padding-bottom:12px;margin-bottom:14px;">
-      ${logoBlock}
-      <div style="text-align:center;">
-        <div style="font-size:21px;font-weight:800;color:#03312f;line-height:1.25;">${esc(input.instituteName)}</div>
-        ${
-          input.instituteAddress
-            ? `<div style="font-size:11.5px;color:#4c726d;margin-top:2px;">${esc(input.instituteAddress)}</div>`
-            : ''
-        }
-        <div style="font-size:14px;font-weight:700;color:#0f8f7f;margin-top:4px;">${esc(input.title)}</div>
-        <div style="font-size:11px;color:#475569;margin-top:2px;">${esc(input.subtitle)}</div>
-      </div>
-    </div>
-    <table style="width:100%;border-collapse:collapse;">
-      <thead><tr>${thHtml}</tr></thead>
-      <tbody>${bodyHtml}${totalHtml}</tbody>
-    </table>
-    <div style="display:flex;justify-content:space-between;margin-top:48px;padding:0 18px;font-size:11px;color:#334155;">
-      <div style="text-align:center;border-top:1px solid #475569;padding-top:4px;min-width:155px;">
-        ${isBn ? 'প্রস্তুতকারী / শ্রেণি শিক্ষক' : 'Prepared By / Class Teacher'}
-      </div>
-      <div style="text-align:center;border-top:1px solid #475569;padding-top:4px;min-width:155px;">
-        ${isBn ? 'প্রধান শিক্ষক / অধ্যক্ষ' : 'Headmaster / Principal'}
-      </div>
-    </div>
-    <div style="margin-top:12px;font-size:9.5px;color:#64748b;text-align:right;">
-      ${isBn ? 'তৈরির সময়:' : 'Generated:'} ${esc(dateStr)}
-    </div>
-  `;
-
   document.body.appendChild(container);
+
   try {
-    const canvas = await html2canvas(container, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      useCORS: true,
-    });
-    const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+    const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
-    const imgW = pageW;
-    const imgH = (canvas.height * imgW) / canvas.width;
-    const imgData = canvas.toDataURL('image/png');
 
-    let left = imgH;
-    let pos = 0;
-    pdf.addImage(imgData, 'PNG', 0, pos, imgW, imgH);
-    left -= pageH;
+    for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
+      const chunk = chunks[pIdx];
+      const isLast = pIdx === chunks.length - 1;
 
-    while (left > 2) {
-      pos = left - imgH;
-      pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, pos, imgW, imgH);
-      left -= pageH;
+      const bodyHtml = chunk
+        .map(
+          (r, rIdx) => `
+          <tr style="background:${rIdx % 2 === 1 ? '#eef8f5' : '#ffffff'};">
+            ${r
+              .map(
+                (cell, i) =>
+                  `<td style="border:1px solid #b9ddd5;padding:6px 9px;font-size:11px;color:#12343a;text-align:${
+                    numSet.has(i) ? 'center' : 'left'
+                  };font-weight:${numSet.has(i) ? '600' : '500'};">${esc(cell)}</td>`
+              )
+              .join('')}
+          </tr>`
+        )
+        .join('');
+
+      const totalHtml =
+        isLast && input.totalRow
+          ? `<tr style="background:#d8f3ec;">
+              ${input.totalRow
+                .map(
+                  (cell, i) =>
+                    `<td style="border:1px solid #0f5f57;padding:7px 9px;font-size:11.5px;color:#03312f;font-weight:800;text-align:${
+                      numSet.has(i) ? 'center' : 'left'
+                    };">${esc(cell)}</td>`
+                )
+                .join('')}
+            </tr>`
+          : '';
+
+      container.innerHTML = `
+        <div style="width:${pageWidthPx}px;min-height:${pageHeightPx}px;padding:28px 34px 22px;box-sizing:border-box;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:center;gap:14px;border-bottom:2.5px solid #075a54;padding-bottom:12px;margin-bottom:14px;">
+              ${logoBlock}
+              <div style="text-align:center;">
+                <div style="font-size:21px;font-weight:800;color:#03312f;line-height:1.2;">${esc(input.instituteName)}</div>
+                ${
+                  input.instituteAddress
+                    ? `<div style="font-size:11px;color:#4c726d;margin-top:2px;">${esc(input.instituteAddress)}</div>`
+                    : ''
+                }
+                ${
+                  input.instituteContact
+                    ? `<div style="font-size:10px;color:#0b7369;margin-top:1px;font-weight:600;">${esc(input.instituteContact)}</div>`
+                    : ''
+                }
+                <div style="font-size:14px;font-weight:700;color:#0f8f7f;margin-top:5px;">${esc(input.title)}</div>
+                <div style="font-size:10.5px;color:#475569;margin-top:2px;">${esc(input.subtitle)}</div>
+              </div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;">
+              <thead><tr>${thHtml}</tr></thead>
+              <tbody>${bodyHtml}${totalHtml}</tbody>
+            </table>
+          </div>
+          <div style="margin-top:28px;">
+            ${
+              isLast
+                ? `<div style="display:flex;justify-content:space-between;padding:0 20px;margin-bottom:18px;font-size:11px;color:#1e293b;">
+                    <div style="text-align:center;border-top:1px solid #475569;padding-top:5px;min-width:170px;font-weight:600;">
+                      ${isBn ? 'প্রস্তুতকারী / শ্রেণি শিক্ষক' : 'Prepared By / Class Teacher'}
+                    </div>
+                    <div style="text-align:center;border-top:1px solid #475569;padding-top:5px;min-width:170px;font-weight:600;">
+                      ${isBn ? 'প্রধান শিক্ষক / অধ্যক্ষ' : 'Headmaster / Principal'}
+                    </div>
+                  </div>`
+                : ''
+            }
+            <div style="border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;align-items:center;font-size:9.5px;color:#64748b;">
+              <span>${isBn ? 'প্রিন্ট:' : 'Printed:'} ${esc(printedAt)}</span>
+              <span style="font-weight:600;color:#075a54;">${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const pageEl = container.firstElementChild as HTMLElement;
+      const canvas = await html2canvas(pageEl, {
+        scale: 1.75,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+      });
+      const imgData = canvas.toDataURL('image/jpeg', 0.84);
+      if (pIdx > 0) pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
     }
 
     const safeFile = input.filename.toLowerCase().endsWith('.pdf')

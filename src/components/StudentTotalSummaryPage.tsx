@@ -856,10 +856,18 @@ export const StudentTotalSummaryPage: React.FC<StudentTotalSummaryPageProps> = (
         '100%',
       ];
       const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      const instituteContact = [
+        institute.code ? `EIIN/Code: ${institute.code}` : '',
+        institute.phone ? `${isBn ? 'ফোন' : 'Phone'}: ${institute.phone}` : '',
+        institute.email ? institute.email : '',
+      ]
+        .filter(Boolean)
+        .join('  •  ');
       await exportOfficialSummaryPdf({
         filename: `total_student_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
         instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
         instituteAddress: institute.address,
+        instituteContact,
         logoUrl: institute.logoDataUrl,
         title: isBn ? 'মোট শিক্ষার্থী সারাংশ' : 'Total Student Summary',
         subtitle: isBn
