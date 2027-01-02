@@ -1,9 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileSpreadsheet,
+  FileText,
+  ListOrdered,
+  MessageSquare,
+  RotateCcw,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 import { sanitizeDigitsOnly } from '../lib/inputValidation';
+import {
+  cleanFileSegment,
+  computeRollValidation,
+  exportPromotionNoticeExcel,
+  exportPromotionNoticePdf,
+  loadSharedPromoFilter,
+  saveSharedPromoFilter,
+  type PromotionNoticeRow,
+  type StudentPromoScreenId,
+} from '../lib/studentPromoShared';
 import { getExamResult, makeResultId } from '../services/examService';
-import { promoteStudentsWithHistory } from '../services/studentService';
+import { getStudentIndexMeta, promoteStudentsWithHistory } from '../services/studentService';
+import { dispatchSmsCampaign } from '../services/utilitiesService';
+import { PromotionHistoryModal } from './PromotionHistoryModal';
+import { StudentPromoTabsBar } from './StudentPromoTabsBar';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -11,6 +36,7 @@ import type {
   ExamStudentTabulationRow,
   Institute,
   InstituteStats,
+  StudentPromotionBatch,
   StudentRecord,
 } from '../types/portal';
 
@@ -23,6 +49,7 @@ interface StudentPromoWithMeritPageProps {
   examSetup?: ExamSetupPayload;
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
+  onSwitchTab?: (screen: StudentPromoScreenId) => void;
 }
 
 interface SelectOption {
@@ -422,16 +449,19 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
   examSetup,
   students,
   onStudentsUpdated,
+  onSwitchTab,
 }) => {
+  const { tx, lang } = useLanguage();
   const defaultYear =
     masterConfig.activeYear || masterConfig.academicYears[0] || String(new Date().getFullYear());
+  const savedFilter = useMemo(() => loadSharedPromoFilter(institute.id), [institute.id]);
 
   // Top filter state
-  const [fYear, setFYear] = useState<string>(defaultYear);
-  const [fDept, setFDept] = useState<string>('');
-  const [fComboKey, setFComboKey] = useState<string>('');
+  const [fYear, setFYear] = useState<string>(savedFilter?.year || defaultYear);
+  const [fDept, setFDept] = useState<string>(savedFilter?.dept || '');
+  const [fComboKey, setFComboKey] = useState<string>(savedFilter?.comboKey || '');
   const [fExamId, setFExamId] = useState<string>('');
-  const [fMeritScope, setFMeritScope] = useState<string>('');
+  const [fMeritScope, setFMeritScope] = useState<string>('section');
 
   const [appliedFilters, setAppliedFilters] = useState<{
     year: string;
@@ -444,28 +474,75 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
   } | null>(null);
 
   const [loadingSearch, setLoadingSearch] = useState<boolean>(false);
+  const [resultsLoaded, setResultsLoaded] = useState<boolean>(false);
 
   // Loaded exam tabulation metadata keyed by student.id
   const [meritInputs, setMeritInputs] = useState<
-    Record<string, { newRoll: string; merit?: number; gpa?: string }>
+    Record<
+      string,
+      {
+        newRoll: string;
+        merit?: number;
+        gpa?: string;
+        letterGrade?: string;
+        passed?: boolean;
+        failedSubjects?: number;
+      }
+    >
   >({});
+
+  // Quick status filter chip above table
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'passed' | 'failed' | 'conditional' | 'unselected'
+  >('all');
 
   // Table state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState<number>(1);
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
 
+  // History batches (loaded non-blocking)
+  const [batches, setBatches] = useState<StudentPromotionBatch[]>([]);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [pdfBusy, setPdfBusy] = useState<boolean>(false);
+
   // Promote Destination Modal state
   const [promoteModalOpen, setPromoteModalOpen] = useState<boolean>(false);
+  const [retainMode, setRetainMode] = useState<boolean>(false);
   const [tYear, setTYear] = useState<string>(defaultYear);
   const [tSession, setTSession] = useState<string>(masterConfig.sessions?.[0] || 'N/A');
   const [tDept, setTDept] = useState<string>('');
   const [tComboKey, setTComboKey] = useState<string>('');
   const [tGroup, setTGroup] = useState<string>('');
+  const [studentGroupOverrides, setStudentGroupOverrides] = useState<Record<string, string>>({});
+  const [sendSms, setSendSms] = useState<boolean>(false);
   const [promoting, setPromoting] = useState<boolean>(false);
 
   // Toast feedback
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getStudentIndexMeta(institute.id)
+      .then((meta) => {
+        if (!cancelled) setBatches(meta.promotionBatches || []);
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [institute.id]);
+
+  // Persist shared filter across Promotion tabs
+  useEffect(() => {
+    saveSharedPromoFilter(institute.id, {
+      year: fYear,
+      dept: fDept,
+      comboKey: fComboKey,
+    });
+  }, [institute.id, fYear, fDept, fComboKey]);
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -616,8 +693,19 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
       .sort(sortByRollThenName);
 
     try {
-      const nextMerit: Record<string, { newRoll: string; merit?: number; gpa?: string }> = {};
+      const nextMerit: Record<
+        string,
+        {
+          newRoll: string;
+          merit?: number;
+          gpa?: string;
+          letterGrade?: string;
+          passed?: boolean;
+          failedSubjects?: number;
+        }
+      > = {};
       const nextSelected = new Set<string>();
+      let loadedAnyResult = false;
 
       if (fExamId && targetStudents.length > 0) {
         // Determine scope combos to fetch processed exam results for ranking
@@ -710,14 +798,21 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
           }
 
           let passedCountInView = 0;
+          loadedAnyResult = true;
           for (const s of targetStudents) {
             const row = resultMap.get(s.id);
+            const failedSubjects = row
+              ? Object.values(row.subjects || {}).filter((sb) => !sb.fourthSubject && !sb.passed).length
+              : 0;
             if (row && row.passed) {
               const rank = scopeRankMap.get(s.id) || row.meritPosition || 0;
               nextMerit[s.id] = {
                 newRoll: rank > 0 ? String(rank) : '0',
                 merit: rank > 0 ? rank : undefined,
                 gpa: typeof row.gpa === 'number' ? row.gpa.toFixed(2) : undefined,
+                letterGrade: row.letterGrade || undefined,
+                passed: true,
+                failedSubjects: 0,
               };
               nextSelected.add(s.id);
               passedCountInView += 1;
@@ -725,6 +820,9 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
               nextMerit[s.id] = {
                 newRoll: '0',
                 gpa: row && typeof row.gpa === 'number' ? row.gpa.toFixed(2) : undefined,
+                letterGrade: row?.letterGrade || undefined,
+                passed: row ? false : undefined,
+                failedSubjects: row ? failedSubjects : undefined,
               };
             }
           }
@@ -758,6 +856,8 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
         }
       }
 
+      setResultsLoaded(loadedAnyResult);
+      setStatusFilter('all');
       setMeritInputs(nextMerit);
       setSelectedIds(nextSelected);
       setAppliedFilters({
@@ -796,8 +896,49 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
       .sort(sortByRollThenName);
   }, [students, appliedFilters]);
 
+  // Pass / Fail / Conditional counts
+  const resultCounts = useMemo(() => {
+    let passed = 0;
+    let failed = 0;
+    let conditional = 0;
+    for (const s of scopedStudents) {
+      const m = meritInputs[s.id];
+      if (m?.passed === true) passed += 1;
+      else if (m?.passed === false) {
+        failed += 1;
+        if ((m.failedSubjects || 0) >= 1 && (m.failedSubjects || 0) <= 2) {
+          conditional += 1;
+        }
+      }
+    }
+    return { passed, failed, conditional };
+  }, [scopedStudents, meritInputs]);
+
+  // Filtered students according to quick status chip
+  const displayedStudents = useMemo<StudentRecord[]>(() => {
+    if (statusFilter === 'all') return scopedStudents;
+    return scopedStudents.filter((s) => {
+      const m = meritInputs[s.id];
+      if (statusFilter === 'passed') return m?.passed === true;
+      if (statusFilter === 'failed') return m?.passed === false;
+      if (statusFilter === 'conditional') {
+        return m?.passed === false && (m.failedSubjects || 0) >= 1 && (m.failedSubjects || 0) <= 2;
+      }
+      if (statusFilter === 'unselected') return !selectedIds.has(s.id);
+      return true;
+    });
+  }, [scopedStudents, statusFilter, meritInputs, selectedIds]);
+
+  const selectedFailedCount = useMemo(() => {
+    let count = 0;
+    for (const id of selectedIds) {
+      if (meritInputs[id]?.passed === false) count += 1;
+    }
+    return count;
+  }, [selectedIds, meritInputs]);
+
   // Pagination
-  const totalCount = scopedStudents.length;
+  const totalCount = displayedStudents.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / rowsPerPage));
   const safePage = Math.min(page, totalPages);
 
@@ -807,8 +948,8 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
 
   const pageStudents = useMemo(() => {
     const start = (safePage - 1) * rowsPerPage;
-    return scopedStudents.slice(start, start + rowsPerPage);
-  }, [scopedStudents, safePage, rowsPerPage]);
+    return displayedStudents.slice(start, start + rowsPerPage);
+  }, [displayedStudents, safePage, rowsPerPage]);
 
   const rangeStart = totalCount === 0 ? 0 : (safePage - 1) * rowsPerPage + 1;
   const rangeEnd = totalCount === 0 ? 0 : Math.min(safePage * rowsPerPage, totalCount);
@@ -831,13 +972,21 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
 
   // Selection helpers
   const allSelected =
-    scopedStudents.length > 0 && scopedStudents.every((s) => selectedIds.has(s.id));
+    displayedStudents.length > 0 && displayedStudents.every((s) => selectedIds.has(s.id));
 
   const toggleSelectAll = () => {
     if (allSelected) {
-      setSelectedIds(new Set());
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        displayedStudents.forEach((s) => next.delete(s.id));
+        return next;
+      });
     } else {
-      setSelectedIds(new Set(scopedStudents.map((s) => s.id)));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        displayedStudents.forEach((s) => next.add(s.id));
+        return next;
+      });
     }
   };
 
@@ -859,6 +1008,118 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
         newRoll: cleaned,
       },
     }));
+  };
+
+  // 1-Click Auto Roll Assignment Rules
+  const applyRollRule = (rule: 'merit' | 'sequential' | 'old-roll' | 'alpha') => {
+    if (scopedStudents.length === 0) return;
+    setMeritInputs((prev) => {
+      const next = { ...prev };
+      if (rule === 'old-roll') {
+        for (const s of scopedStudents) {
+          next[s.id] = { ...(next[s.id] || { newRoll: '' }), newRoll: sanitizeDigitsOnly(s.roll || '') };
+        }
+      } else if (rule === 'sequential') {
+        const target = selectedIds.size > 0 ? scopedStudents.filter((s) => selectedIds.has(s.id)) : scopedStudents;
+        target.forEach((s, i) => {
+          next[s.id] = { ...(next[s.id] || { newRoll: '' }), newRoll: String(i + 1) };
+        });
+      } else if (rule === 'alpha') {
+        const target = [
+          ...(selectedIds.size > 0 ? scopedStudents.filter((s) => selectedIds.has(s.id)) : scopedStudents),
+        ].sort((a, b) => a.name.localeCompare(b.name));
+        target.forEach((s, i) => {
+          next[s.id] = { ...(next[s.id] || { newRoll: '' }), newRoll: String(i + 1) };
+        });
+      } else if (rule === 'merit') {
+        const ranked = [...scopedStudents]
+          .filter((s) => (prev[s.id]?.merit || 0) > 0)
+          .sort((a, b) => (prev[a.id]?.merit || 9999) - (prev[b.id]?.merit || 9999));
+        if (ranked.length > 0) {
+          ranked.forEach((s) => {
+            next[s.id] = {
+              ...(next[s.id] || { newRoll: '' }),
+              newRoll: String(prev[s.id]?.merit || ''),
+            };
+          });
+        }
+      }
+      return next;
+    });
+    showToast(
+      'success',
+      rule === 'merit'
+        ? tx('Applied Merit-based rolls.', 'মেধাক্রম অনুযায়ী রোল বসানো হয়েছে।')
+        : rule === 'sequential'
+        ? tx('Applied sequential rolls (1..N).', '১ থেকে ক্রমানুসারে রোল বসানো হয়েছে।')
+        : rule === 'alpha'
+        ? tx('Applied alphabetical (A–Z) rolls.', 'নাম অনুযায়ী (A–Z) রোল বসানো হয়েছে।')
+        : tx('Copied current rolls to New Roll.', 'পুরনো রোল নতুন রোলে কপি করা হয়েছে।')
+    );
+  };
+
+  // Export Notice Copy (Excel & PDF)
+  const buildNoticeRows = (): PromotionNoticeRow[] => {
+    const list = displayedStudents.length > 0 ? displayedStudents : scopedStudents;
+    return list.map((s, idx) => {
+      const m = meritInputs[s.id];
+      const status =
+        m?.passed === true
+          ? 'Passed'
+          : m?.passed === false
+          ? (m.failedSubjects || 0) <= 2
+            ? `Cond. (${m.failedSubjects}F)`
+            : 'Failed'
+          : selectedIds.has(s.id)
+          ? 'Selected'
+          : '-';
+      return {
+        sl: idx + 1,
+        studentCode: s.studentCode || '-',
+        studentName: s.name || '-',
+        oldRoll: s.roll || '-',
+        newRoll: m?.newRoll && m.newRoll !== '0' ? m.newRoll : '-',
+        group: s.group || 'Common',
+        gpa: m?.gpa || '-',
+        letterGrade: m?.letterGrade || '-',
+        merit: m?.merit ? String(m.merit) : '-',
+        status,
+      };
+    });
+  };
+
+  const handleExportExcel = () => {
+    if (!appliedFilters) return;
+    const rows = buildNoticeRows();
+    const title = `Promotion List (With Merit) - ${appliedFilters.className}-${appliedFilters.shift}-${appliedFilters.section}`;
+    const subtitle = `Academic Year: ${appliedFilters.year} · Department: ${appliedFilters.dept} · Merit Scope: ${appliedFilters.meritScope}`;
+    const file = `Promotion_${cleanFileSegment(appliedFilters.className)}_${cleanFileSegment(
+      appliedFilters.section
+    )}_${cleanFileSegment(appliedFilters.year)}.xlsx`;
+    exportPromotionNoticeExcel(file, title, subtitle, rows);
+  };
+
+  const handleExportPdf = async () => {
+    if (!appliedFilters) return;
+    setPdfBusy(true);
+    try {
+      const rows = buildNoticeRows();
+      const isBn = lang === 'bn';
+      const title = isBn
+        ? `শ্রেণি উত্তীর্ণ তালিকা (মেধাক্রমসহ) - ${appliedFilters.className}-${appliedFilters.shift}-${appliedFilters.section}`
+        : `Promotion Notice (With Merit) - ${appliedFilters.className}-${appliedFilters.shift}-${appliedFilters.section}`;
+      const subtitle = `${isBn ? 'শিক্ষাবর্ষ' : 'Academic Year'}: ${appliedFilters.year} · ${appliedFilters.dept}`;
+      const file = `Promotion_${cleanFileSegment(appliedFilters.className)}_${cleanFileSegment(
+        appliedFilters.section
+      )}_${cleanFileSegment(appliedFilters.year)}.pdf`;
+      await exportPromotionNoticePdf(file, institute.name, title, subtitle, rows, {
+        isBangla: isBn,
+      });
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'PDF export failed.');
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   // Destination modal combos & group enforcement
@@ -904,9 +1165,36 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
     return Array.from(set).map((ss) => ({ value: ss, label: ss }));
   }, [masterConfig.sessions, students]);
 
-  const handleOpenPromoteModal = () => {
-    if (!canEdit || selectedIds.size === 0 || !appliedFilters) return;
-    // Smart default next year & next class
+  const handleOpenPromoteModal = (retainFailed = false) => {
+    if (!canEdit || !appliedFilters) return;
+    if (retainFailed) {
+      const failedIds = scopedStudents
+        .filter((s) => meritInputs[s.id]?.passed === false)
+        .map((s) => s.id);
+      if (failedIds.length === 0) {
+        showToast('error', tx('No failed students found.', 'কোনো ফেল করা শিক্ষার্থী পাওয়া যায়নি।'));
+        return;
+      }
+      setSelectedIds(new Set(failedIds));
+      // Keep old roll for retained students if empty/0
+      setMeritInputs((prev) => {
+        const next = { ...prev };
+        for (const s of scopedStudents) {
+          if (failedIds.includes(s.id) && (!next[s.id]?.newRoll || next[s.id]?.newRoll === '0')) {
+            next[s.id] = { ...(next[s.id] || { newRoll: '' }), newRoll: sanitizeDigitsOnly(s.roll || '') };
+          }
+        }
+        return next;
+      });
+    } else if (selectedIds.size === 0) {
+      return;
+    }
+
+    setRetainMode(retainFailed);
+    setSendSms(false);
+    setStudentGroupOverrides({});
+
+    // Smart default next year & next class (or same class when retaining failed students)
     const sortedYears = [...yearOptions.map((y) => y.value)].sort((a, b) => a.localeCompare(b));
     const curYearIdx = sortedYears.indexOf(appliedFilters.year);
     const nextYear =
@@ -923,19 +1211,20 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
       return rankDiff !== 0 ? rankDiff : a.localeCompare(b);
     });
     const curClassIdx = classOrder.indexOf(appliedFilters.className);
-    const nextClassName =
-      curClassIdx >= 0 && curClassIdx + 1 < classOrder.length
-        ? classOrder[curClassIdx + 1]
-        : appliedFilters.className;
+    const targetClassName = retainFailed
+      ? appliedFilters.className
+      : curClassIdx >= 0 && curClassIdx + 1 < classOrder.length
+      ? classOrder[curClassIdx + 1]
+      : appliedFilters.className;
 
     const preferredCombo =
       combosForTarget.find(
         (c) =>
-          c.className === nextClassName &&
+          c.className === targetClassName &&
           c.shift === appliedFilters.shift &&
           c.section === appliedFilters.section
       ) ||
-      combosForTarget.find((c) => c.className === nextClassName) ||
+      combosForTarget.find((c) => c.className === targetClassName) ||
       combosForTarget[0];
 
     setTComboKey(preferredCombo?.key || '');
@@ -949,12 +1238,70 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
 
   const duplicateRollBlocked = (masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no';
 
+  // Live roll validation inside table & modal
+  const tableRollValidation = useMemo(() => {
+    const rollMap: Record<string, string> = {};
+    scopedStudents.forEach((s) => {
+      rollMap[s.id] = meritInputs[s.id]?.newRoll ?? '';
+    });
+    return computeRollValidation(
+      scopedStudents.filter((s) => selectedIds.has(s.id)),
+      rollMap,
+      new Set(),
+      duplicateRollBlocked
+    );
+  }, [scopedStudents, meritInputs, selectedIds, duplicateRollBlocked]);
+
+  const modalExistingTargetRolls = useMemo(() => {
+    if (!selectedTargetCombo) return new Set<string>();
+    return new Set(
+      students
+        .filter(
+          (s) =>
+            s.status === 'active' &&
+            !selectedIds.has(s.id) &&
+            s.academicYear === tYear &&
+            s.department === tDept &&
+            s.className === selectedTargetCombo.className &&
+            s.shift === selectedTargetCombo.shift &&
+            s.section === selectedTargetCombo.section
+        )
+        .map((s) => (s.roll || '').trim())
+        .filter(Boolean)
+    );
+  }, [students, selectedIds, tYear, tDept, selectedTargetCombo]);
+
+  const modalChosenStudents = useMemo(
+    () => scopedStudents.filter((s) => selectedIds.has(s.id)),
+    [scopedStudents, selectedIds]
+  );
+
+  const modalRollValidation = useMemo(() => {
+    const rollMap: Record<string, string> = {};
+    modalChosenStudents.forEach((s) => {
+      rollMap[s.id] = meritInputs[s.id]?.newRoll ?? '';
+    });
+    return computeRollValidation(
+      modalChosenStudents,
+      rollMap,
+      modalExistingTargetRolls,
+      duplicateRollBlocked
+    );
+  }, [modalChosenStudents, meritInputs, modalExistingTargetRolls, duplicateRollBlocked]);
+
+  const modalValidPhoneCount = useMemo(
+    () =>
+      modalChosenStudents.filter((s) => (s.guardianPhone || '').replace(/\D/g, '').length >= 6)
+        .length,
+    [modalChosenStudents]
+  );
+
   const handleConfirmPromote = async () => {
     if (!canEdit || selectedIds.size === 0 || !selectedTargetCombo) return;
 
     const chosen = scopedStudents.filter((s) => selectedIds.has(s.id));
     if (chosen.length === 0) {
-      showToast('error', 'Select at least one student to promote.');
+      showToast('error', tx('Select at least one student to promote.', 'অন্তত একজন শিক্ষার্থী নির্বাচন করুন।'));
       return;
     }
 
@@ -969,73 +1316,111 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
       };
     });
 
-    // Validate non-empty positive numeric rolls
-    for (const it of items) {
-      if (!it.newRoll || Number(it.newRoll) <= 0) {
-        const stu = chosen.find((s) => s.id === it.studentId);
-        showToast(
-          'error',
-          `Enter a valid positive New Roll for ${stu?.name || 'selected student'} before promoting.`
-        );
-        return;
-      }
+    if (modalRollValidation.invalidIds.size > 0) {
+      showToast(
+        'error',
+        tx(
+          `${modalRollValidation.invalidIds.size} selected student(s) need a valid positive New Roll.`,
+          `${modalRollValidation.invalidIds.size} জন শিক্ষার্থীর সঠিক নতুন রোল দিন।`
+        )
+      );
+      return;
     }
 
-    if (duplicateRollBlocked) {
-      const chosenSet = new Set(chosen.map((s) => s.id));
-      const existingTargetRolls = new Set(
-        students
-          .filter(
-            (s) =>
-              s.status === 'active' &&
-              !chosenSet.has(s.id) &&
-              s.academicYear === tYear &&
-              s.department === tDept &&
-              s.className === selectedTargetCombo.className &&
-              s.shift === selectedTargetCombo.shift &&
-              s.section === selectedTargetCombo.section
-          )
-          .map((s) => s.roll.trim())
+    if (
+      duplicateRollBlocked &&
+      (modalRollValidation.duplicateInBatchIds.size > 0 ||
+        modalRollValidation.conflictWithTargetIds.size > 0)
+    ) {
+      showToast(
+        'error',
+        tx(
+          `Duplicate roll conflict detected in ${selectedTargetCombo.label}. Fix highlighted rolls first.`,
+          `${selectedTargetCombo.label} শ্রেণিতে ডুপ্লিকেট রোল পাওয়া গেছে। আগে রোল সংশোধন করুন।`
+        )
       );
-
-      const batchRolls = new Set<string>();
-      for (const it of items) {
-        if (batchRolls.has(it.newRoll) || existingTargetRolls.has(it.newRoll)) {
-          showToast(
-            'error',
-            `Duplicate roll ${it.newRoll} detected in target class ${selectedTargetCombo.label}.`
-          );
-          return;
-        }
-        batchRolls.add(it.newRoll);
-      }
+      return;
     }
 
     setPromoting(true);
     setToast(null);
     try {
-      const { allStudents, nextStats } = await promoteStudentsWithHistory(
-        institute,
-        currentUid,
-        'with-merit',
-        items,
-        {
-          academicYear: tYear,
-          session: tSession,
-          department: tDept,
-          className: selectedTargetCombo.className,
-          shift: selectedTargetCombo.shift,
-          section: selectedTargetCombo.section,
-          group: tGroup || getCommonGroupLabel(masterConfig.groups || []),
-        }
-      );
+      const isSeniorTarget = isSeniorStreamClass(selectedTargetCombo.className);
+      const defaultGroup = tGroup || getCommonGroupLabel(masterConfig.groups || []);
 
-      onStudentsUpdated(allStudents, nextStats);
+      // Group items by assigned stream when promoting to senior classes (Nine/Ten)
+      const buckets = new Map<string, typeof items>();
+      for (const it of items) {
+        const g = isSeniorTarget ? studentGroupOverrides[it.studentId] || defaultGroup : defaultGroup;
+        const arr = buckets.get(g) || [];
+        arr.push(it);
+        buckets.set(g, arr);
+      }
+
+      let latestStudents = students;
+      let latestStats = institute.stats;
+      let latestBatches = batches;
+
+      for (const [grp, grpItems] of buckets.entries()) {
+        const res = await promoteStudentsWithHistory(
+          institute,
+          currentUid,
+          'with-merit',
+          grpItems,
+          {
+            academicYear: tYear,
+            session: tSession,
+            department: tDept,
+            className: selectedTargetCombo.className,
+            shift: selectedTargetCombo.shift,
+            section: selectedTargetCombo.section,
+            group: grp,
+          }
+        );
+        latestStudents = res.allStudents;
+        latestStats = res.nextStats;
+        latestBatches = res.batches;
+      }
+
+      onStudentsUpdated(latestStudents, latestStats);
+      setBatches(latestBatches);
+
+      let smsNote = '';
+      if (sendSms) {
+        const phones = chosen
+          .map((s) => (s.guardianPhone || '').trim())
+          .filter((p) => p.replace(/\D/g, '').length >= 6);
+        if (phones.length > 0) {
+          try {
+            await dispatchSmsCampaign({
+              institute,
+              uid: currentUid,
+              yearId: tYear,
+              channel: institute.smsBalanceNonMasking > 0 ? 'non-masking' : 'masking',
+              audienceLabel: `Promotion · ${selectedTargetCombo.className} (${selectedTargetCombo.section})`,
+              phones,
+              message: retainMode
+                ? `Notice from ${institute.name}: Your ward will continue in ${selectedTargetCombo.className} (${selectedTargetCombo.section}) for session ${tYear}.`
+                : `Congratulations! Promoted to ${selectedTargetCombo.className} (${selectedTargetCombo.section}), Year ${tYear}. - ${institute.name}`,
+            });
+            smsNote = tx(' SMS queued.', ' SMS পাঠানো হয়েছে।');
+          } catch (smsErr) {
+            smsNote = smsErr instanceof Error ? ` (${smsErr.message})` : '';
+          }
+        }
+      }
+
       setSelectedIds(new Set());
       setPromoteModalOpen(false);
+      setRetainMode(false);
       showToast(
         'success',
-        `Promoted ${chosen.length} student(s) to ${tYear} · ${selectedTargetCombo.label}. Saved snapshot for Promotion Pushback.`
+        tx(
+          `${retainMode ? 'Retained' : 'Promoted'} ${chosen.length} student(s) to ${tYear} · ${selectedTargetCombo.label}.${smsNote}`,
+          `${chosen.length} জন শিক্ষার্থীকে ${tYear} · ${selectedTargetCombo.label}-এ ${
+            retainMode ? 'রাখা' : 'উত্তীর্ণ করা'
+          } হয়েছে।${smsNote}`
+        )
       );
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Promotion failed.');
@@ -1045,11 +1430,47 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
   };
 
   const canConfirmPromote = Boolean(
-    canEdit && tYear && tDept && selectedTargetCombo && tGroup && selectedIds.size > 0
+    canEdit &&
+      tYear &&
+      tDept &&
+      selectedTargetCombo &&
+      tGroup &&
+      selectedIds.size > 0 &&
+      modalRollValidation.invalidIds.size === 0 &&
+      (!duplicateRollBlocked ||
+        (modalRollValidation.duplicateInBatchIds.size === 0 &&
+          modalRollValidation.conflictWithTargetIds.size === 0))
   );
+
+  const scopeLabel = appliedFilters
+    ? `${appliedFilters.className} - ${appliedFilters.shift} - ${appliedFilters.section} (${appliedFilters.year})`
+    : fComboKey
+    ? fComboKey.split('|||').join(' - ')
+    : undefined;
 
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
+      <StudentPromoTabsBar
+        activeMode="stu-promo-merit"
+        stats={{
+          scopeLabel,
+          total: scopedStudents.length,
+          selected: selectedIds.size,
+          passed: resultsLoaded ? resultCounts.passed : undefined,
+          failed: resultsLoaded ? resultCounts.failed : undefined,
+          conditional: resultsLoaded ? resultCounts.conditional : undefined,
+          historyCount: batches.length,
+        }}
+        onSwitchTab={onSwitchTab}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onQuickFilter={(key) => {
+          if (key === 'passed' || key === 'failed' || key === 'conditional') {
+            setStatusFilter(key);
+            setPage(1);
+          }
+        }}
+      />
+
       {/* Inline Toast Feedback */}
       <AnimatePresence>
         {toast && (
@@ -1212,50 +1633,179 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
         <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[20px] mt-[16px]">
           <div className="bg-white border border-[#98d9cc]/90 rounded-[16px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
             {/* Top Bar */}
-            <div className="px-5 py-4 border-b border-[#98d9cc]/80 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-[10px]">
-              <div className="text-[13px] font-bold text-[#12343a]">
-                Total records: {totalCount} ({selectedIds.size} selected)
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#98d9cc]/80 bg-white space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-bold text-[#12343a]">
+                    {tx('Records', 'মোট')}: {displayedStudents.length}
+                    {statusFilter !== 'all' ? ` / ${scopedStudents.length}` : ''}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#e1f5f0] text-[#075a54] text-[11.5px] font-semibold font-mono-num">
+                    {selectedIds.size} {tx('selected', 'নির্বাচিত')}
+                  </span>
+                  {selectedFailedCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[11.5px] font-semibold">
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      {tx(
+                        `${selectedFailedCount} failed selected`,
+                        `${selectedFailedCount} জন ফেল নির্বাচিত`
+                      )}
+                    </span>
+                  )}
+                  {tableRollValidation.duplicateInBatchIds.size > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11.5px] font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {tx(
+                        `${tableRollValidation.duplicateInBatchIds.size} duplicate roll`,
+                        `${tableRollValidation.duplicateInBatchIds.size}টি ডুপ্লিকেট রোল`
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={scopedStudents.length === 0}
+                    onClick={handleExportExcel}
+                    className="h-[36px] px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={scopedStudents.length === 0 || pdfBusy}
+                    onClick={() => void handleExportPdf()}
+                    className="h-[36px] px-3 rounded-lg border border-[#b9ddd5] bg-[#eef8f5] text-[#075a54] hover:bg-[#d8f3ec] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{pdfBusy ? '...' : tx('PDF Notice', 'PDF তালিকা')}</span>
+                  </button>
+                  {resultsLoaded && resultCounts.failed > 0 && (
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => handleOpenPromoteModal(true)}
+                      className="h-[36px] px-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{tx('Retain Failed', 'ফেলদের রাখুন')} ({resultCounts.failed})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!canEdit || selectedIds.size === 0}
+                    onClick={() => handleOpenPromoteModal(false)}
+                    className="h-[36px] px-4 rounded-lg flex items-center justify-center gap-1.5 text-[13px] font-semibold text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
+                    style={{
+                      background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
+                    }}
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                    <span>{tx('Promote', 'প্রমোশন')} ({selectedIds.size})</span>
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                disabled={!canEdit || selectedIds.size === 0}
-                onClick={handleOpenPromoteModal}
-                className="w-full sm:w-auto min-h-[43px] px-[14px] py-[7px] rounded-[8px] flex items-center justify-center gap-2 text-[14px] font-semibold text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
-                style={{
-                  background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M21.5 2.5V8H16"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M2.5 21.5V16H8"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M20.49 15A9 9 0 0 1 5.64 18.36L2.5 16M3.51 9A9 9 0 0 1 18.36 5.64L21.5 8"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>Promote</span>
-              </button>
+              {/* Quick Filter Chips & 1-Click Roll Rules */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-2.5 border-t border-[#e1f5f0]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                  {(
+                    [
+                      { id: 'all', en: 'All', bn: 'সব', count: scopedStudents.length },
+                      ...(resultsLoaded
+                        ? [
+                            { id: 'passed', en: 'Passed Only', bn: 'শুধু পাস', count: resultCounts.passed },
+                            { id: 'failed', en: 'Failed', bn: 'ফেল', count: resultCounts.failed },
+                            ...(resultCounts.conditional > 0
+                              ? [
+                                  {
+                                    id: 'conditional',
+                                    en: '1–2 Fail (Cond.)',
+                                    bn: '১–২ বিষয়ে ফেল',
+                                    count: resultCounts.conditional,
+                                  },
+                                ]
+                              : []),
+                          ]
+                        : []),
+                      {
+                        id: 'unselected',
+                        en: 'Unselected',
+                        bn: 'অনির্বাচিত',
+                        count: scopedStudents.length - selectedIds.size,
+                      },
+                    ] as Array<{ id: typeof statusFilter; en: string; bn: string; count: number }>
+                  ).map((chip) => {
+                    const active = statusFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          setStatusFilter(chip.id);
+                          setPage(1);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#075a54] text-white border-[#075a54]'
+                            : 'bg-[#f4fbf9] text-[#12343a] border-[#b9ddd5] hover:bg-[#e1f5f0]'
+                        }`}
+                      >
+                        {tx(chip.en, chip.bn)}{' '}
+                        <span className="opacity-80 font-mono-num">({chip.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-[#4c726d] font-semibold mr-0.5">
+                    <ListOrdered className="w-3.5 h-3.5" />
+                    {tx('Auto Roll:', 'রোল সেট:')}
+                  </span>
+                  {resultsLoaded && (
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => applyRollRule('merit')}
+                      className="px-2 py-1 rounded-md border border-[#b9ddd5] bg-white hover:bg-[#e1f5f0] text-[#075a54] font-semibold cursor-pointer disabled:opacity-40"
+                    >
+                      {tx('By Merit', 'মেধাক্রম')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => applyRollRule('sequential')}
+                    className="px-2 py-1 rounded-md border border-[#b9ddd5] bg-white hover:bg-[#e1f5f0] text-[#075a54] font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {tx('1..N Seq', '১..N ক্রম')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => applyRollRule('old-roll')}
+                    className="px-2 py-1 rounded-md border border-[#b9ddd5] bg-white hover:bg-[#e1f5f0] text-[#075a54] font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {tx('Keep Old', 'পুরনো রোল')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => applyRollRule('alpha')}
+                    className="px-2 py-1 rounded-md border border-[#b9ddd5] bg-white hover:bg-[#e1f5f0] text-[#075a54] font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {tx('A–Z', 'নাম (A–Z)')}
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Horizontally Scrollable Table (Exact 11 Columns) */}
+            {/* Horizontally Scrollable Table */}
             <div className="overflow-x-auto">
-              <div className="min-w-[1362px] w-full flex flex-col">
+              <div className="min-w-[1440px] w-full flex flex-col">
                 {/* Table Header */}
                 <div
                   className="flex flex-row items-stretch min-h-[42px] overflow-hidden"
@@ -1263,7 +1813,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                     background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)',
                   }}
                 >
-                  <div className="flex-[0_0_56px] min-w-[56px] px-2 flex items-center justify-center">
+                  <div className="flex-[0_0_52px] min-w-[52px] px-2 flex items-center justify-center">
                     <CheckBox
                       checked={allSelected}
                       onChange={toggleSelectAll}
@@ -1271,80 +1821,124 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                       ariaLabel="Select all students"
                     />
                   </div>
-                  <div className="flex-[0_0_76px] min-w-[76px] px-2 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    SL
+                  <div className="flex-[0_0_62px] min-w-[62px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('SL', 'ক্রম')}
                   </div>
-                  <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-start text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Student ID
+                  <div className="flex-[115_0_115px] min-w-[115px] px-3 flex items-center justify-start text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Student ID', 'আইডি')}
                   </div>
-                  <div className="flex-[180_0_180px] min-w-[180px] px-3 flex items-center justify-start text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Student Name
+                  <div className="flex-[190_0_190px] min-w-[190px] px-3 flex items-center justify-start text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Student Name', 'শিক্ষার্থীর নাম')}
                   </div>
-                  <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Current Roll
+                  <div className="flex-[90_0_90px] min-w-[90px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Old Roll', 'পুরনো রোল')}
                   </div>
-                  <div className="flex-[170_0_170px] min-w-[170px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    New Roll (editable)
+                  <div className="flex-[130_0_130px] min-w-[130px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Result / GPA', 'ফলাফল / GPA')}
                   </div>
-                  <div className="flex-[110_0_110px] min-w-[110px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Gender
+                  <div className="flex-[140_0_140px] min-w-[140px] px-3 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('New Roll', 'নতুন রোল')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Religion
+                  <div className="flex-[95_0_95px] min-w-[95px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Gender', 'লিঙ্গ')}
                   </div>
-                  <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Session
+                  <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Religion', 'ধর্ম')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Category
+                  <div className="flex-[110_0_110px] min-w-[110px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Session', 'সেশন')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Group
+                  <div className="flex-[115_0_115px] min-w-[115px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Group', 'বিভাগ')}
+                  </div>
+                  <div className="flex-[120_0_120px] min-w-[120px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Phone', 'মোবাইল')}
                   </div>
                 </div>
 
                 {/* Table Body */}
                 {pageStudents.length === 0 ? (
                   <div className="py-12 px-4 text-center text-[13.5px] text-[#6b8b87] bg-white">
-                    No active students found for the selected filter criteria.
+                    {tx(
+                      'No students match the current filter.',
+                      'বর্তমান ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।'
+                    )}
                   </div>
                 ) : (
                   pageStudents.map((s, idx) => {
                     const serial = (safePage - 1) * rowsPerPage + idx + 1;
                     const isSelected = selectedIds.has(s.id);
-                    const rollValue = meritInputs[s.id]?.newRoll ?? '';
+                    const meta = meritInputs[s.id];
+                    const rollValue = meta?.newRoll ?? '';
                     const isAlt = idx % 2 === 1;
+                    const hasDup = isSelected && tableRollValidation.duplicateInBatchIds.has(s.id);
+                    const hasInvalid = isSelected && tableRollValidation.invalidIds.has(s.id);
                     return (
                       <div
                         key={s.id}
                         className={`flex flex-row items-stretch min-h-[54px] border-t border-[#c5ebe2] transition-colors ${
                           isSelected
-                            ? 'bg-[#d8f3ec]'
+                            ? meta?.passed === false
+                              ? 'bg-rose-50/75'
+                              : 'bg-[#d8f3ec]'
                             : isAlt
-                            ? 'bg-[#e1f5f0]/60 hover:bg-[#e5f8f4]/40'
+                            ? 'bg-[#e1f5f0]/50 hover:bg-[#e5f8f4]/40'
                             : 'bg-white hover:bg-[#e5f8f4]/40'
                         }`}
                       >
-                        <div className="flex-[0_0_56px] min-w-[56px] px-2 flex items-center justify-center">
+                        <div className="flex-[0_0_52px] min-w-[52px] px-2 flex items-center justify-center">
                           <CheckBox
                             checked={isSelected}
                             onChange={() => toggleSelectOne(s.id)}
                             ariaLabel={`Select ${s.name}`}
                           />
                         </div>
-                        <div className="flex-[0_0_76px] min-w-[76px] px-2 flex items-center justify-center text-[13.5px] font-medium text-[#12343a]">
+                        <div className="flex-[0_0_62px] min-w-[62px] px-2 flex items-center justify-center text-[13px] font-medium text-[#12343a] font-mono-num">
                           {serial}
                         </div>
-                        <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-start text-[13.5px] font-medium text-[#12343a] truncate">
+                        <div className="flex-[115_0_115px] min-w-[115px] px-3 flex items-center justify-start text-[12.5px] font-medium text-[#12343a] truncate font-mono-num">
                           {s.studentCode || '-'}
                         </div>
-                        <div className="flex-[180_0_180px] min-w-[180px] px-3 flex items-center justify-start text-[13.5px] font-medium text-[#12343a] truncate">
-                          {s.name || '-'}
+                        <div className="flex-[190_0_190px] min-w-[190px] px-3 flex flex-col justify-center">
+                          <span className="text-[13px] font-semibold text-[#12343a] truncate">
+                            {s.name || '-'}
+                          </span>
+                          {s.nameBn && (
+                            <span className="text-[11px] text-[#4c726d] truncate">{s.nameBn}</span>
+                          )}
                         </div>
-                        <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
+                        <div className="flex-[90_0_90px] min-w-[90px] px-2 flex items-center justify-center text-[13px] text-[#12343a] font-mono-num">
                           {s.roll || '-'}
                         </div>
-                        <div className="flex-[170_0_170px] min-w-[170px] px-3 py-2 flex items-center justify-center">
+                        <div className="flex-[130_0_130px] min-w-[130px] px-2 flex items-center justify-center">
+                          {meta?.passed === true ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                              <span>{meta.letterGrade || 'PASS'}</span>
+                              {meta.gpa && <span className="font-mono-num">({meta.gpa})</span>}
+                              {meta.merit ? (
+                                <span className="text-emerald-600 font-mono-num">#{meta.merit}</span>
+                              ) : null}
+                            </span>
+                          ) : meta?.passed === false ? (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                                (meta.failedSubjects || 0) <= 2
+                                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                  : 'bg-rose-50 border-rose-200 text-rose-700'
+                              }`}
+                            >
+                              <span>{meta.letterGrade || 'F'}</span>
+                              <span>
+                                {(meta.failedSubjects || 0) > 0
+                                  ? `${meta.failedSubjects}F`
+                                  : tx('Fail', 'ফেল')}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-[11.5px] text-[#86aaa6]">—</span>
+                          )}
+                        </div>
+                        <div className="flex-[140_0_140px] min-w-[140px] px-3 py-2 flex items-center justify-center">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -1352,23 +1946,27 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                             value={rollValue}
                             disabled={!canEdit}
                             onChange={(e) => handleNewRollChange(s.id, e.target.value)}
-                            className="h-[36px] w-full rounded-lg px-[10.5px] border border-[#b9ddd5] bg-white text-[14px] text-[#12343a] placeholder:text-[#64748b] outline-none focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#5dcbbb]/20 transition-colors disabled:opacity-60"
+                            className={`h-[34px] w-full rounded-lg px-2.5 border bg-white text-[13.5px] text-center font-semibold font-mono-num text-[#12343a] placeholder:text-[#94a3b8] outline-none transition-colors disabled:opacity-60 ${
+                              hasDup || hasInvalid
+                                ? 'border-rose-400 bg-rose-50 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
+                                : 'border-[#b9ddd5] focus:border-[#0f8f7f] focus:ring-2 focus:ring-[#5dcbbb]/20'
+                            }`}
                           />
                         </div>
-                        <div className="flex-[110_0_110px] min-w-[110px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
+                        <div className="flex-[95_0_95px] min-w-[95px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a]">
                           {s.gender || '-'}
                         </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
+                        <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a]">
                           {s.religion || '-'}
                         </div>
-                        <div className="flex-[130_0_130px] min-w-[130px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
+                        <div className="flex-[110_0_110px] min-w-[110px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a]">
                           {s.session || 'N/A'}
                         </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
-                          {s.category || 'General'}
-                        </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-center text-[13.5px] text-[#12343a]">
+                        <div className="flex-[115_0_115px] min-w-[115px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a]">
                           {s.group || 'Common'}
+                        </div>
+                        <div className="flex-[120_0_120px] min-w-[120px] px-2 flex items-center justify-center text-[12px] text-[#12343a] font-mono-num">
+                          {s.guardianPhone || '-'}
                         </div>
                       </div>
                     );
@@ -1480,14 +2078,26 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[540px] bg-white rounded-[14px] border border-[#b9ddd5] shadow-[0_20px_50px_rgba(3,49,47,0.22)] overflow-visible"
+              className="w-full max-w-[620px] max-h-[90vh] overflow-y-auto bg-white rounded-[14px] border border-[#b9ddd5] shadow-[0_20px_50px_rgba(3,49,47,0.22)]"
             >
               <div
-                className="px-5 py-4 rounded-t-[13px] flex items-center justify-between"
-                style={{ background: 'linear-gradient(90deg, #03312f 0%, #0f8f7f 100%)' }}
+                className="px-5 py-4 rounded-t-[13px] flex items-center justify-between sticky top-0 z-10"
+                style={{
+                  background: retainMode
+                    ? 'linear-gradient(90deg, #78350f 0%, #b45309 100%)'
+                    : 'linear-gradient(90deg, #03312f 0%, #0f8f7f 100%)',
+                }}
               >
                 <h3 className="text-[15px] font-semibold text-white">
-                  Promote Selected Students ({selectedIds.size})
+                  {retainMode
+                    ? tx(
+                        `Retain Failed Students (${selectedIds.size})`,
+                        `ফেল করা শিক্ষার্থীদের একই শ্রেণিতে রাখুন (${selectedIds.size})`
+                      )
+                    : tx(
+                        `Promote Selected Students (${selectedIds.size})`,
+                        `নির্বাচিত শিক্ষার্থীদের প্রমোশন (${selectedIds.size})`
+                      )}
                 </h3>
                 <button
                   type="button"
@@ -1501,9 +2111,75 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
               </div>
 
               <div className="p-5 space-y-4">
+                {/* Before -> After Live Comparison Card */}
+                {appliedFilters && (
+                  <div className="rounded-xl border border-[#b9ddd5] bg-[#eef8f5]/80 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#12343a]">
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                          {appliedFilters.className}-{appliedFilters.shift}-{appliedFilters.section} ({appliedFilters.year})
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#0f8f7f]" />
+                        <span className="px-2 py-0.5 rounded bg-[#075a54] text-white">
+                          {selectedTargetCombo ? `${selectedTargetCombo.label} (${tYear})` : tx('Select target', 'গন্তব্য বাছাই করুন')}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5] text-[#075a54] font-bold font-mono-num text-[11.5px]">
+                        {tx('Roll', 'রোল')}: {modalRollValidation.rollRangeLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#4c726d]">
+                      <span>
+                        {tx('Moving', 'যাচ্ছে')}: <strong className="text-[#12343a]">{selectedIds.size}</strong>
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {tx('Existing in target', 'টার্গেটে আছে')}:{' '}
+                        <strong className="text-[#12343a]">{modalExistingTargetRolls.size}</strong>
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {tx('After total', 'মোট হবে')}:{' '}
+                        <strong className="text-[#075a54]">
+                          {modalExistingTargetRolls.size + selectedIds.size}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {selectedFailedCount > 0 && !retainMode && (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11.5px] font-semibold">
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {tx(
+                            `Warning: ${selectedFailedCount} failed student(s) are included in this promotion.`,
+                            `সতর্কতা: এই প্রমোশনে ${selectedFailedCount} জন ফেল করা শিক্ষার্থী নির্বাচিত আছে।`
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {(modalRollValidation.invalidIds.size > 0 ||
+                      modalRollValidation.duplicateInBatchIds.size > 0 ||
+                      modalRollValidation.conflictWithTargetIds.size > 0) && (
+                      <div className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11.5px] font-semibold">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>
+                          {modalRollValidation.invalidIds.size > 0 &&
+                            `${modalRollValidation.invalidIds.size} missing/invalid roll(s). `}
+                          {modalRollValidation.duplicateInBatchIds.size > 0 &&
+                            `${modalRollValidation.duplicateInBatchIds.size} duplicate roll(s) in selection. `}
+                          {modalRollValidation.conflictWithTargetIds.size > 0 &&
+                            `${modalRollValidation.conflictWithTargetIds.size} roll(s) already exist in target class.`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <TealSelect
-                    label="Target Academic Year"
+                    label={tx('Target Academic Year', 'লক্ষ্য শিক্ষাবর্ষ')}
                     required
                     value={tYear}
                     placeholder="Select Academic Year"
@@ -1516,7 +2192,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                   />
 
                   <TealSelect
-                    label="Session"
+                    label={tx('Session', 'সেশন')}
                     required
                     value={tSession}
                     placeholder="Select Session"
@@ -1526,7 +2202,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                   />
 
                   <TealSelect
-                    label="Department"
+                    label={tx('Department', 'বিভাগ/ডিপার্টমেন্ট')}
                     required
                     value={tDept}
                     placeholder="Select Department"
@@ -1539,7 +2215,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                   />
 
                   <TealSelect
-                    label="Class-Shift-Section"
+                    label={tx('Class-Shift-Section', 'শ্রেণি-শিফট-শাখা')}
                     required
                     value={tComboKey}
                     placeholder="Select Class-Shift-Section"
@@ -1552,7 +2228,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
 
                 <div>
                   <TealSelect
-                    label="Group"
+                    label={tx('Default Group', 'ডিফল্ট বিভাগ (Group)')}
                     required
                     value={tGroup}
                     placeholder="Select Group"
@@ -1561,14 +2237,87 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                     clearable={false}
                     onChange={setTGroup}
                   />
-                  {selectedTargetCombo && (
-                    <p className="mt-1.5 text-[11.5px] text-[#4c726d]">
-                      {isSeniorStreamClass(selectedTargetCombo.className)
-                        ? 'Classes Nine–Ten allow only Science, Business Studies, or Humanities.'
-                        : 'Classes Six–Eight use only the Common group.'}
-                    </p>
+                  {selectedTargetCombo && isSeniorStreamClass(selectedTargetCombo.className) && (
+                    <div className="mt-2.5 rounded-xl border border-[#b9ddd5] bg-[#f4fbf9] p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[#075a54]">
+                          {tx(
+                            'Per-student Group Switcher (Nine/Ten)',
+                            'শিক্ষার্থীভিত্তিক বিভাগ নির্বাচন (নবম/দশম)'
+                          )}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {SENIOR_STREAM_GROUPS.map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => {
+                                const next: Record<string, string> = {};
+                                modalChosenStudents.forEach((s) => {
+                                  next[s.id] = g;
+                                });
+                                setTGroup(g);
+                                setStudentGroupOverrides(next);
+                              }}
+                              className="px-2 py-0.5 rounded text-[10.5px] font-semibold border border-[#b9ddd5] bg-white hover:bg-[#e1f5f0] text-[#075a54] cursor-pointer"
+                            >
+                              {tx('All', 'সব')} {g === 'Business Studies' ? 'Bus.' : g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="max-h-[150px] overflow-y-auto divide-y divide-[#d8f3ec] rounded-lg border border-[#b9ddd5] bg-white">
+                        {modalChosenStudents.map((s) => (
+                          <div
+                            key={s.id}
+                            className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[12px]"
+                          >
+                            <span className="truncate font-medium text-[#12343a]">
+                              #{meritInputs[s.id]?.newRoll || '-'} · {s.name}
+                            </span>
+                            <select
+                              value={studentGroupOverrides[s.id] || tGroup || 'Science'}
+                              onChange={(e) =>
+                                setStudentGroupOverrides((prev) => ({
+                                  ...prev,
+                                  [s.id]: e.target.value,
+                                }))
+                              }
+                              className="h-7 rounded border border-[#b9ddd5] bg-[#f4fbf9] px-1.5 text-[11.5px] font-semibold text-[#075a54] outline-none"
+                            >
+                              {SENIOR_STREAM_GROUPS.map((g) => (
+                                <option key={g} value={g}>
+                                  {g}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
+
+                {/* Optional Guardian SMS Toggle */}
+                <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[#b9ddd5] bg-[#f4fbf9] cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MessageSquare className="w-4 h-4 text-[#0f8f7f] shrink-0" />
+                    <div className="text-[12px] min-w-0">
+                      <div className="font-semibold text-[#12343a]">
+                        {tx('Notify guardians via SMS', 'অভিভাবকদের SMS পাঠান (ঐচ্ছিক)')}
+                      </div>
+                      <div className="text-[11px] text-[#4c726d]">
+                        {modalValidPhoneCount} {tx('valid phone(s)', 'টি সঠিক মোবাইল নম্বর')}
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={sendSms}
+                    onChange={(e) => setSendSms(e.target.checked)}
+                    className="w-4 h-4 accent-[#0f8f7f] cursor-pointer shrink-0"
+                  />
+                </label>
 
                 <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#e1f5f0]">
                   <button
@@ -1577,7 +2326,7 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                     onClick={() => setPromoteModalOpen(false)}
                     className="h-[40px] px-4 rounded-[8px] border border-[#b9ddd5] bg-white text-[13.5px] font-semibold text-[#12343a] hover:bg-[#eef8f5] transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    Cancel
+                    {tx('Cancel', 'বাতিল')}
                   </button>
                   <button
                     type="button"
@@ -1585,10 +2334,16 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
                     onClick={() => void handleConfirmPromote()}
                     className="h-[40px] px-5 rounded-[8px] text-[13.5px] font-semibold text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     style={{
-                      background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
+                      background: retainMode
+                        ? 'linear-gradient(135deg, #d97706 0%, #92400e 100%)'
+                        : 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
                     }}
                   >
-                    {promoting ? 'Promoting...' : 'Confirm Promote'}
+                    {promoting
+                      ? tx('Saving...', 'সংরক্ষণ হচ্ছে...')
+                      : retainMode
+                      ? tx('Confirm Retain', 'নিশ্চিত করুন')
+                      : tx('Confirm Promote', 'প্রমোশন নিশ্চিত করুন')}
                   </button>
                 </div>
               </div>
@@ -1596,6 +2351,14 @@ export const StudentPromoWithMeritPage: React.FC<StudentPromoWithMeritPageProps>
           </motion.div>
         )}
       </AnimatePresence>
+
+      <PromotionHistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        instituteName={institute.name}
+        batches={batches}
+        onRevertBatch={onSwitchTab ? () => onSwitchTab('stu-promo-pushback') : undefined}
+      />
     </div>
   );
 };

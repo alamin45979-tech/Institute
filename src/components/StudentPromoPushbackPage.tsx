@@ -1,11 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  History,
+  RotateCcw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
+import {
+  formatPromoDateTime,
+  loadSharedPromoFilter,
+  saveSharedPromoFilter,
+  type StudentPromoScreenId,
+} from '../lib/studentPromoShared';
 import {
   bulkUpdateStudents,
   getStudentIndexMeta,
   revertPromotionBatch,
 } from '../services/studentService';
+import { PromotionHistoryModal } from './PromotionHistoryModal';
+import { StudentPromoTabsBar } from './StudentPromoTabsBar';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -24,6 +41,7 @@ interface StudentPromoPushbackPageProps {
   mappingsConfig?: ClassMappingsPayload;
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
+  onSwitchTab?: (screen: StudentPromoScreenId) => void;
 }
 
 interface SelectOption {
@@ -377,13 +395,16 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
   mappingsConfig,
   students,
   onStudentsUpdated,
+  onSwitchTab,
 }) => {
+  const { tx } = useLanguage();
   const defaultYear =
     masterConfig.activeYear || masterConfig.academicYears[0] || String(new Date().getFullYear());
+  const savedFilter = useMemo(() => loadSharedPromoFilter(institute.id), [institute.id]);
 
-  // Top filter state (Academic Year & Class-Shift-Section per HTML snapshot)
-  const [fYear, setFYear] = useState<string>(defaultYear);
-  const [fComboKey, setFComboKey] = useState<string>('');
+  // Top filter state
+  const [fYear, setFYear] = useState<string>(savedFilter?.year || defaultYear);
+  const [fComboKey, setFComboKey] = useState<string>(savedFilter?.comboKey || '');
   const [appliedFilters, setAppliedFilters] = useState<{
     year: string;
     className: string;
@@ -392,13 +413,18 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
     department: string;
   } | null>(null);
 
-  // Table state (default 15 rows per HTML snapshot: "1-15 of 81")
+  // Quick snapshot filter chip
+  const [snapshotFilter, setSnapshotFilter] = useState<'all' | 'has-snapshot' | 'no-snapshot'>('all');
+
+  // Table state (default 15 rows)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState<number>(1);
   const [rowsPerPage, setRowsPerPage] = useState<number>(15);
 
   // Recorded promotion batches (non-blocking load for exact snapshot push back)
   const [batches, setBatches] = useState<StudentPromotionBatch[]>([]);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [targetBatchForRevert, setTargetBatchForRevert] = useState<StudentPromotionBatch | null>(null);
 
   // Push Back Modal state
   const [modalOpen, setModalOpen] = useState<boolean>(false);
@@ -412,6 +438,15 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
 
   // Inline toast feedback
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Persist shared filter across Promotion tabs
+  useEffect(() => {
+    saveSharedPromoFilter(institute.id, {
+      year: fYear,
+      dept: savedFilter?.dept || '',
+      comboKey: fComboKey,
+    });
+  }, [institute.id, fYear, fComboKey, savedFilter?.dept]);
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -562,8 +597,51 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
       .sort(sortByRollThenName);
   }, [students, appliedFilters]);
 
+  // Latest active snapshot for ALL students (used for table badges & quick filters)
+  const activeBatches = useMemo(
+    () =>
+      batches
+        .filter((b) => !b.reverted)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [batches]
+  );
+
+  const allSnapshotsByStudent = useMemo(() => {
+    const map = new Map<string, MatchedSnapshot>();
+    for (const b of activeBatches) {
+      for (const it of b.items) {
+        if (!map.has(it.studentId)) {
+          map.set(it.studentId, {
+            batchId: b.id,
+            batchCreatedAt: b.createdAt,
+            item: it,
+          });
+        }
+      }
+    }
+    return map;
+  }, [activeBatches]);
+
+  const snapshotCounts = useMemo(() => {
+    let has = 0;
+    let missing = 0;
+    for (const s of scopedStudents) {
+      if (allSnapshotsByStudent.has(s.id)) has += 1;
+      else missing += 1;
+    }
+    return { has, missing };
+  }, [scopedStudents, allSnapshotsByStudent]);
+
+  const displayedStudents = useMemo<StudentRecord[]>(() => {
+    if (snapshotFilter === 'all') return scopedStudents;
+    if (snapshotFilter === 'has-snapshot') {
+      return scopedStudents.filter((s) => allSnapshotsByStudent.has(s.id));
+    }
+    return scopedStudents.filter((s) => !allSnapshotsByStudent.has(s.id));
+  }, [scopedStudents, snapshotFilter, allSnapshotsByStudent]);
+
   // Pagination
-  const totalCount = scopedStudents.length;
+  const totalCount = displayedStudents.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / rowsPerPage));
   const safePage = Math.min(page, totalPages);
 
@@ -573,8 +651,8 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
 
   const pageStudents = useMemo(() => {
     const start = (safePage - 1) * rowsPerPage;
-    return scopedStudents.slice(start, start + rowsPerPage);
-  }, [scopedStudents, safePage, rowsPerPage]);
+    return displayedStudents.slice(start, start + rowsPerPage);
+  }, [displayedStudents, safePage, rowsPerPage]);
 
   const rangeStart = totalCount === 0 ? 0 : (safePage - 1) * rowsPerPage + 1;
   const rangeEnd = totalCount === 0 ? 0 : Math.min(safePage * rowsPerPage, totalCount);
@@ -597,13 +675,21 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
 
   // Selection helpers
   const allSelected =
-    scopedStudents.length > 0 && scopedStudents.every((s) => selectedIds.has(s.id));
+    displayedStudents.length > 0 && displayedStudents.every((s) => selectedIds.has(s.id));
 
   const toggleSelectAll = () => {
     if (allSelected) {
-      setSelectedIds(new Set());
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        displayedStudents.forEach((s) => next.delete(s.id));
+        return next;
+      });
     } else {
-      setSelectedIds(new Set(scopedStudents.map((s) => s.id)));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        displayedStudents.forEach((s) => next.add(s.id));
+        return next;
+      });
     }
   };
 
@@ -616,28 +702,25 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
     });
   };
 
-  // Match selected students to the most recent non-reverted promotion batch snapshot
+  // Match selected students (or targeted batch) to promotion history snapshots
   const matchedSnapshotsByStudent = useMemo(() => {
     const map = new Map<string, MatchedSnapshot>();
-    const activeBatches = batches
-      .filter((b) => !b.reverted)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    for (const sId of selectedIds) {
-      for (const b of activeBatches) {
-        const hit = b.items.find((it) => it.studentId === sId);
-        if (hit) {
-          map.set(sId, {
-            batchId: b.id,
-            batchCreatedAt: b.createdAt,
-            item: hit,
-          });
-          break;
-        }
+    if (targetBatchForRevert) {
+      for (const it of targetBatchForRevert.items) {
+        map.set(it.studentId, {
+          batchId: targetBatchForRevert.id,
+          batchCreatedAt: targetBatchForRevert.createdAt,
+          item: it,
+        });
       }
+      return map;
+    }
+    for (const sId of selectedIds) {
+      const hit = allSnapshotsByStudent.get(sId);
+      if (hit) map.set(sId, hit);
     }
     return map;
-  }, [batches, selectedIds]);
+  }, [targetBatchForRevert, selectedIds, allSnapshotsByStudent]);
 
   const matchedSnapshotList = useMemo(
     () => Array.from(matchedSnapshotsByStudent.values()),
@@ -687,8 +770,16 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
     return Array.from(set).map((ss) => ({ value: ss, label: ss }));
   }, [masterConfig.sessions, students]);
 
+  const handleOpenBatchRevert = (batch: StudentPromotionBatch) => {
+    if (!canEdit || batch.reverted) return;
+    setTargetBatchForRevert(batch);
+    setPushMode('history');
+    setModalOpen(true);
+  };
+
   const handleOpenPushbackModal = () => {
     if (!canEdit || selectedIds.size === 0) return;
+    setTargetBatchForRevert(null);
 
     const chosen = scopedStudents.filter((s) => selectedIds.has(s.id));
     const sample = chosen[0];
@@ -732,14 +823,15 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
     }
 
     // Prefer exact snapshot restore when matches exist
-    setPushMode(matchedSnapshotList.length > 0 ? 'history' : 'manual');
+    const hasMatches = Array.from(selectedIds).some((id) => allSnapshotsByStudent.has(id));
+    setPushMode(hasMatches ? 'history' : 'manual');
     setModalOpen(true);
   };
 
   const duplicateRollBlocked = (masterConfig.generalConfig?.duplicateRollAllow || 'no') === 'no';
 
   const handleConfirmPushback = async () => {
-    if (!canEdit || selectedIds.size === 0) return;
+    if (!canEdit || (!targetBatchForRevert && selectedIds.size === 0)) return;
 
     setSubmitting(true);
     setToast(null);
@@ -774,14 +866,22 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
 
         onStudentsUpdated(latestStudents, latestStats);
         setBatches(latestBatches);
+        const totalExpected = targetBatchForRevert ? targetBatchForRevert.items.length : selectedIds.size;
+        setTargetBatchForRevert(null);
         setSelectedIds(new Set());
         setModalOpen(false);
-        const skipped = selectedIds.size - restoredCount;
+        const skipped = Math.max(0, totalExpected - restoredCount);
         showToast(
           'success',
           skipped > 0
-            ? `Pushed back ${restoredCount} student(s) to their previous class & roll. ${skipped} selected student(s) had no history snapshot.`
-            : `Successfully pushed back ${restoredCount} student(s) to their previous class & roll.`
+            ? tx(
+                `Pushed back ${restoredCount} student(s). ${skipped} had no snapshot.`,
+                `${restoredCount} জনকে আগের শ্রেণি ও রোলে ফিরিয়ে আনা হয়েছে। ${skipped} জনের স্ন্যাপশট নেই।`
+              )
+            : tx(
+                `Successfully pushed back ${restoredCount} student(s) to their previous class & roll.`,
+                `${restoredCount} জন শিক্ষার্থীকে সফলভাবে পূর্ববর্তী শ্রেণি ও রোলে ফিরিয়ে আনা হয়েছে।`
+              )
         );
       } else {
         if (!selectedTargetCombo || !tYear || !tDept || !tGroup) {
@@ -866,8 +966,38 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
       ? canEdit && matchedSnapshotList.length > 0
       : Boolean(canEdit && tYear && tDept && selectedTargetCombo && tGroup && selectedIds.size > 0);
 
+  const scopeLabel = appliedFilters
+    ? `${appliedFilters.className || 'All'} ${
+        appliedFilters.shift ? `- ${appliedFilters.shift}` : ''
+      } ${appliedFilters.section ? `- ${appliedFilters.section}` : ''} (${appliedFilters.year || 'All'})`
+        .replace(/\s+/g, ' ')
+        .trim()
+    : fComboKey
+    ? fComboKey.split('|||').join(' - ')
+    : undefined;
+
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
+      <StudentPromoTabsBar
+        activeMode="stu-promo-pushback"
+        stats={{
+          scopeLabel,
+          total: scopedStudents.length,
+          selected: selectedIds.size,
+          hasSnapshot: appliedFilters ? snapshotCounts.has : undefined,
+          noSnapshot: appliedFilters ? snapshotCounts.missing : undefined,
+          historyCount: batches.length,
+        }}
+        onSwitchTab={onSwitchTab}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onQuickFilter={(key) => {
+          if (key === 'has-snapshot' || key === 'no-snapshot') {
+            setSnapshotFilter(key);
+            setPage(1);
+          }
+        }}
+      />
+
       {/* Inline Toast Feedback */}
       <AnimatePresence>
         {toast && (
@@ -971,6 +1101,53 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
         </div>
       </div>
 
+      {/* Recent Active Promotion Batches Strip (1-Click Full Batch Revert) */}
+      {activeBatches.length > 0 && (
+        <div className="mt-4 bg-white border border-[#b9ddd5] rounded-xl p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#075a54]">
+              <History className="w-4 h-4" />
+              <span>{tx('Recent Active Promotion Batches', 'সাম্প্রতিক সক্রিয় প্রমোশন ব্যাচ')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="text-[11.5px] font-semibold text-[#0f8f7f] hover:underline cursor-pointer"
+            >
+              {tx('View all logs', 'সব লগ দেখুন')} ({batches.length})
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+            {activeBatches.slice(0, 3).map((b) => (
+              <div
+                key={b.id}
+                className="rounded-xl border border-[#b9ddd5] bg-[#f4fbf9] p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold text-[#12343a] truncate flex items-center gap-1">
+                    <span className="truncate">{b.fromSummary}</span>
+                    <ArrowRight className="w-3 h-3 text-[#0f8f7f] shrink-0" />
+                    <span className="truncate text-[#075a54]">{b.toSummary}</span>
+                  </div>
+                  <div className="text-[11px] text-[#4c726d] font-mono-num">
+                    {b.items.length} {tx('students', 'জন')} · {formatPromoDateTime(b.createdAt)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => handleOpenBatchRevert(b)}
+                  className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-semibold cursor-pointer disabled:opacity-45"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{tx('Revert', 'ফিরিয়ে আনুন')}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Empty State before Search */}
       {!appliedFilters ? (
         <div className="p-8 mt-[16px] bg-white border border-[#b9ddd5] rounded-[12px] flex flex-col items-center justify-center text-center">
@@ -986,7 +1163,10 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
             </svg>
           </div>
           <p className="text-[14px] font-medium text-[#12343a]">
-            Please select Academic Year and Class-Shift-Section to search for students
+            {tx(
+              'Select Academic Year and Class-Shift-Section to inspect snapshot coverage & push back students.',
+              'স্ন্যাপশট কভারেজ দেখতে ও পুশব্যাক করতে শিক্ষাবর্ষ এবং শ্রেণি-শিফট-শাখা নির্বাচন করুন।'
+            )}
           </p>
         </div>
       ) : (
@@ -994,50 +1174,76 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
         <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[20px] mt-[16px]">
           <div className="bg-white border border-[#98d9cc]/90 rounded-[16px] overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
             {/* Top Bar */}
-            <div className="px-5 py-4 border-b border-[#98d9cc]/80 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-[10px]">
-              <div className="text-[13px] font-bold text-[#12343a]">
-                Total records: {totalCount} ({selectedIds.size} selected)
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#98d9cc]/80 bg-white space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-bold text-[#12343a]">
+                    {tx('Records', 'মোট')}: {displayedStudents.length}
+                    {snapshotFilter !== 'all' ? ` / ${scopedStudents.length}` : ''}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#e1f5f0] text-[#075a54] text-[11.5px] font-semibold font-mono-num">
+                    {selectedIds.size} {tx('selected', 'নির্বাচিত')}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!canEdit || selectedIds.size === 0}
+                  onClick={handleOpenPushbackModal}
+                  className="w-full sm:w-auto h-[38px] px-4 rounded-lg flex items-center justify-center gap-1.5 text-[13px] font-semibold text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
+                  style={{
+                    background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
+                  }}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{tx('Push Back', 'পুশব্যাক')} ({selectedIds.size})</span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                disabled={!canEdit || selectedIds.size === 0}
-                onClick={handleOpenPushbackModal}
-                className="w-full sm:w-auto min-h-[43px] px-[14px] py-[7px] rounded-[8px] flex items-center justify-center gap-2 text-[14px] font-semibold text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
-                style={{
-                  background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)',
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M21.5 2.5V8H16"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M2.5 21.5V16H8"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M20.49 15A9 9 0 0 1 5.64 18.36L2.5 16M3.51 9A9 9 0 0 1 18.36 5.64L21.5 8"
-                    stroke="white"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>Push Back</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#e1f5f0] text-[11.5px]">
+                {(
+                  [
+                    { id: 'all', en: 'All', bn: 'সব', count: scopedStudents.length },
+                    {
+                      id: 'has-snapshot',
+                      en: 'Snapshot Ready',
+                      bn: 'স্ন্যাপশট আছে',
+                      count: snapshotCounts.has,
+                    },
+                    {
+                      id: 'no-snapshot',
+                      en: 'Manual Only',
+                      bn: 'স্ন্যাপশট নেই',
+                      count: snapshotCounts.missing,
+                    },
+                  ] as Array<{ id: typeof snapshotFilter; en: string; bn: string; count: number }>
+                ).map((chip) => {
+                  const active = snapshotFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => {
+                        setSnapshotFilter(chip.id);
+                        setPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#075a54] text-white border-[#075a54]'
+                          : 'bg-[#f4fbf9] text-[#12343a] border-[#b9ddd5] hover:bg-[#e1f5f0]'
+                      }`}
+                    >
+                      {tx(chip.en, chip.bn)}{' '}
+                      <span className="opacity-80 font-mono-num">({chip.count})</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Horizontally Scrollable Table (Exact 11 Columns, 1312px) */}
+            {/* Horizontally Scrollable Table */}
             <div className="overflow-x-auto">
-              <div className="min-w-[1312px] w-full flex flex-col">
+              <div className="min-w-[1400px] w-full flex flex-col">
                 {/* Table Header */}
                 <div
                   className="flex flex-row items-stretch min-h-[42px] overflow-hidden"
@@ -1045,7 +1251,7 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
                     background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)',
                   }}
                 >
-                  <div className="flex-[0_0_56px] min-w-[56px] px-2 flex items-center justify-center border-r border-white/10">
+                  <div className="flex-[0_0_52px] min-w-[52px] px-2 flex items-center justify-center border-r border-white/10">
                     <CheckBox
                       checked={allSelected}
                       onChange={toggleSelectAll}
@@ -1053,48 +1259,52 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
                       ariaLabel="Select all students"
                     />
                   </div>
-                  <div className="flex-[0_0_76px] min-w-[76px] px-3 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    SL
+                  <div className="flex-[0_0_62px] min-w-[62px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('SL', 'ক্রম')}
                   </div>
-                  <div className="flex-[140_0_140px] min-w-[140px] px-4 flex items-center justify-start text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Student ID
+                  <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-start text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Student ID', 'আইডি')}
                   </div>
-                  <div className="flex-[180_0_180px] min-w-[180px] px-4 flex items-center justify-start text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Student Name
+                  <div className="flex-[180_0_180px] min-w-[180px] px-3 flex items-center justify-start text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Student Name', 'শিক্ষার্থীর নাম')}
                   </div>
-                  <div className="flex-[100_0_100px] min-w-[100px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Roll
+                  <div className="flex-[80_0_80px] min-w-[80px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Roll', 'রোল')}
                   </div>
-                  <div className="flex-[110_0_110px] min-w-[110px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Gender
+                  <div className="flex-[210_0_210px] min-w-[210px] px-3 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Snapshot Status', 'স্ন্যাপশট অবস্থা')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Religion
+                  <div className="flex-[95_0_95px] min-w-[95px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Gender', 'লিঙ্গ')}
                   </div>
-                  <div className="flex-[130_0_130px] min-w-[130px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Session
+                  <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Religion', 'ধর্ম')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Category
+                  <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Session', 'সেশন')}
                   </div>
-                  <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] border-r border-white/10">
-                    Group
+                  <div className="flex-[110_0_110px] min-w-[110px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8] border-r border-white/10">
+                    {tx('Group', 'বিভাগ')}
                   </div>
-                  <div className="flex-[160_0_160px] min-w-[160px] px-4 flex items-center justify-center text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8]">
-                    Guardian Mobile
+                  <div className="flex-[135_0_135px] min-w-[135px] px-2 flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.5px] text-[#f0fbf8]">
+                    {tx('Phone', 'মোবাইল')}
                   </div>
                 </div>
 
                 {/* Table Body */}
                 {pageStudents.length === 0 ? (
                   <div className="py-12 px-4 text-center text-[13.5px] text-[#6b8b87] bg-white">
-                    No active students found for the selected filter criteria.
+                    {tx(
+                      'No students match the selected filter criteria.',
+                      'নির্বাচিত ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।'
+                    )}
                   </div>
                 ) : (
                   pageStudents.map((s, idx) => {
                     const serial = (safePage - 1) * rowsPerPage + idx + 1;
                     const isSelected = selectedIds.has(s.id);
                     const isAlt = idx % 2 === 1;
+                    const snap = allSnapshotsByStudent.get(s.id);
                     return (
                       <div
                         key={s.id}
@@ -1102,45 +1312,65 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
                           isSelected
                             ? 'bg-[#d8f3ec]'
                             : isAlt
-                            ? 'bg-[#e1f5f0]/60 hover:bg-[#e5f8f4]/40'
+                            ? 'bg-[#e1f5f0]/50 hover:bg-[#e5f8f4]/40'
                             : 'bg-white hover:bg-[#e5f8f4]/40'
                         }`}
                       >
-                        <div className="flex-[0_0_56px] min-w-[56px] px-2 flex items-center justify-center border-r border-[#c5ebe2]">
+                        <div className="flex-[0_0_52px] min-w-[52px] px-2 flex items-center justify-center border-r border-[#c5ebe2]">
                           <CheckBox
                             checked={isSelected}
                             onChange={() => toggleSelectOne(s.id)}
                             ariaLabel={`Select ${s.name}`}
                           />
                         </div>
-                        <div className="flex-[0_0_76px] min-w-[76px] px-3 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[0_0_62px] min-w-[62px] px-2 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2] font-mono-num">
                           {serial}
                         </div>
-                        <div className="flex-[140_0_140px] min-w-[140px] px-4 flex items-center justify-start text-[13px] text-[#12343a] truncate border-r border-[#c5ebe2]">
+                        <div className="flex-[120_0_120px] min-w-[120px] px-3 flex items-center justify-start text-[12.5px] text-[#12343a] truncate border-r border-[#c5ebe2] font-mono-num">
                           {s.studentCode || '-'}
                         </div>
-                        <div className="flex-[180_0_180px] min-w-[180px] px-4 flex items-center justify-start text-[13px] text-[#12343a] truncate border-r border-[#c5ebe2]">
-                          {s.name || '-'}
+                        <div className="flex-[180_0_180px] min-w-[180px] px-3 flex flex-col justify-center border-r border-[#c5ebe2]">
+                          <span className="text-[13px] font-semibold text-[#12343a] truncate">
+                            {s.name || '-'}
+                          </span>
+                          {s.nameBn && (
+                            <span className="text-[11px] text-[#4c726d] truncate">{s.nameBn}</span>
+                          )}
                         </div>
-                        <div className="flex-[100_0_100px] min-w-[100px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[80_0_80px] min-w-[80px] px-2 flex items-center justify-center text-[13px] font-semibold text-[#12343a] border-r border-[#c5ebe2] font-mono-num">
                           {s.roll || '-'}
                         </div>
-                        <div className="flex-[110_0_110px] min-w-[110px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[210_0_210px] min-w-[210px] px-2.5 flex flex-col items-center justify-center border-r border-[#c5ebe2]">
+                          {snap ? (
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10.5px] font-bold">
+                                <ShieldCheck className="w-3 h-3" />
+                                {tx('Snapshot Ready', 'স্ন্যাপশট আছে')}
+                              </span>
+                              <span className="text-[10.5px] text-[#4c726d] truncate max-w-full mt-0.5 font-mono-num">
+                                {snap.item.prevClassName}-{snap.item.prevSection} ({tx('Roll', 'রোল')} {snap.item.prevRoll || '-'})
+                              </span>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-semibold">
+                              <AlertTriangle className="w-3 h-3" />
+                              {tx('Manual Only', 'স্ন্যাপশট নেই')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-[95_0_95px] min-w-[95px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a] border-r border-[#c5ebe2]">
                           {s.gender || '-'}
                         </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a] border-r border-[#c5ebe2]">
                           {s.religion || '-'}
                         </div>
-                        <div className="flex-[130_0_130px] min-w-[130px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[105_0_105px] min-w-[105px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a] border-r border-[#c5ebe2]">
                           {s.session || 'N/A'}
                         </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
-                          {s.category || 'General'}
-                        </div>
-                        <div className="flex-[120_0_120px] min-w-[120px] px-4 flex items-center justify-center text-[13px] text-[#12343a] border-r border-[#c5ebe2]">
+                        <div className="flex-[110_0_110px] min-w-[110px] px-2 flex items-center justify-center text-[12.5px] text-[#12343a] border-r border-[#c5ebe2]">
                           {s.group || 'Common'}
                         </div>
-                        <div className="flex-[160_0_160px] min-w-[160px] px-4 flex items-center justify-center text-[13px] text-[#12343a]">
+                        <div className="flex-[135_0_135px] min-w-[135px] px-2 flex items-center justify-center text-[12px] text-[#12343a] font-mono-num">
                           {s.guardianPhone || '-'}
                         </div>
                       </div>
@@ -1260,12 +1490,23 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
                 style={{ background: 'linear-gradient(90deg, #03312f 0%, #0f8f7f 100%)' }}
               >
                 <h3 className="text-[15px] font-semibold text-white">
-                  Push Back Selected Students ({selectedIds.size})
+                  {targetBatchForRevert
+                    ? tx(
+                        `Revert Promotion Batch (${targetBatchForRevert.items.length})`,
+                        `প্রমোশন ব্যাচ ফিরিয়ে আনুন (${targetBatchForRevert.items.length})`
+                      )
+                    : tx(
+                        `Push Back Selected Students (${selectedIds.size})`,
+                        `নির্বাচিত শিক্ষার্থীদের পুশব্যাক (${selectedIds.size})`
+                      )}
                 </h3>
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => setModalOpen(false)}
+                  onClick={() => {
+                    setModalOpen(false);
+                    setTargetBatchForRevert(null);
+                  }}
                   className="text-white/80 hover:text-white p-1 rounded cursor-pointer disabled:opacity-40"
                   aria-label="Close modal"
                 >
@@ -1275,7 +1516,7 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
 
               <div className="p-5 space-y-4">
                 {/* Mode Toggle when promotion history snapshots exist */}
-                {matchedSnapshotList.length > 0 && (
+                {!targetBatchForRevert && matchedSnapshotList.length > 0 && (
                   <div className="grid grid-cols-2 gap-2 p-1 rounded-[10px] bg-[#eef8f5] border border-[#b9ddd5]">
                     <button
                       type="button"
@@ -1306,17 +1547,28 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
                   <div className="space-y-3">
                     <div className="rounded-[10px] border border-[#b9ddd5] bg-[#eef8f5]/70 px-4 py-3 text-[13px] text-[#12343a]">
                       <div className="font-semibold text-[#075a54]">
-                        {matchedSnapshotList.length} of {selectedIds.size} selected student(s) match
-                        a recorded promotion snapshot.
+                        {targetBatchForRevert
+                          ? tx(
+                              `Reverting batch: ${targetBatchForRevert.fromSummary} ← ${targetBatchForRevert.toSummary} (${matchedSnapshotList.length} students)`,
+                              `ব্যাচ ফিরিয়ে আনা হচ্ছে: ${targetBatchForRevert.toSummary} → ${targetBatchForRevert.fromSummary} (${matchedSnapshotList.length} জন)`
+                            )
+                          : tx(
+                              `${matchedSnapshotList.length} of ${selectedIds.size} selected student(s) match a recorded promotion snapshot.`,
+                              `নির্বাচিত ${selectedIds.size} জনের মধ্যে ${matchedSnapshotList.length} জনের স্ন্যাপশট পাওয়া গেছে।`
+                            )}
                       </div>
                       <p className="text-[12px] text-[#4c726d] mt-1">
-                        Each matched student will be restored to their exact previous academic year,
-                        class, shift, section, group, and roll.
+                        {tx(
+                          'Each matched student will be restored to their exact previous academic year, class, shift, section, group, and roll.',
+                          'প্রতিটি শিক্ষার্থীকে পূর্বের শিক্ষাবর্ষ, শ্রেণি, শিফট, শাখা, বিভাগ ও রোলে ফিরিয়ে নেওয়া হবে।'
+                        )}
                       </p>
-                      {matchedSnapshotList.length < selectedIds.size && (
+                      {!targetBatchForRevert && matchedSnapshotList.length < selectedIds.size && (
                         <p className="text-[12px] text-amber-700 mt-1.5 font-medium">
-                          {selectedIds.size - matchedSnapshotList.length} selected student(s) have
-                          no recorded history snapshot and will be skipped.
+                          {tx(
+                            `${selectedIds.size - matchedSnapshotList.length} selected student(s) have no recorded history snapshot and will be skipped.`,
+                            `${selectedIds.size - matchedSnapshotList.length} জন শিক্ষার্থীর স্ন্যাপশট না থাকায় তারা বাদ যাবে।`
+                          )}
                         </p>
                       )}
                     </div>
@@ -1452,6 +1704,13 @@ export const StudentPromoPushbackPage: React.FC<StudentPromoPushbackPageProps> =
           </motion.div>
         )}
       </AnimatePresence>
+      <PromotionHistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        instituteName={institute.name}
+        batches={batches}
+        onRevertBatch={canEdit ? handleOpenBatchRevert : undefined}
+      />
     </div>
   );
 };

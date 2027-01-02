@@ -37,6 +37,7 @@ import { StudentReligionSummaryPage } from './StudentReligionSummaryPage';
 import { StudentStatusPage } from './StudentStatusPage';
 import { StudentTotalSummaryPage } from './StudentTotalSummaryPage';
 import { StudentUpdateTabsBar } from './StudentUpdateTabsBar';
+import type { StudentPromoScreenId } from '../lib/studentPromoShared';
 import type { StudentUpdateScreenId } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
@@ -76,6 +77,7 @@ interface StudentInfoSuiteProps {
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
   onGoEnroll: () => void;
   onNavigateUpdateTab?: (screen: StudentUpdateScreenId) => void;
+  onNavigatePromoTab?: (screen: StudentPromoScreenId) => void;
 }
 
 const GENDERS: StudentGender[] = ['Male', 'Female'];
@@ -118,6 +120,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   onStudentsUpdated,
   onGoEnroll,
   onNavigateUpdateTab,
+  onNavigatePromoTab,
 }) => {
   const { tx } = useLanguage();
   const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
@@ -1053,6 +1056,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         examSetup={examSetup}
         students={students}
         onStudentsUpdated={onStudentsUpdated}
+        onSwitchTab={onNavigatePromoTab}
       />
     );
   }
@@ -1067,6 +1071,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         mappingsConfig={mappingsConfig}
         students={students}
         onStudentsUpdated={onStudentsUpdated}
+        onSwitchTab={onNavigatePromoTab}
       />
     );
   }
@@ -1081,6 +1086,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         mappingsConfig={mappingsConfig}
         students={students}
         onStudentsUpdated={onStudentsUpdated}
+        onSwitchTab={onNavigatePromoTab}
       />
     );
   }
