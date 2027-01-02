@@ -1,6 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, X } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, FileSpreadsheet, FileText, X } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
+import {
+  cleanReportFileName,
+  exportOfficialSummaryExcel,
+  exportOfficialSummaryPdf,
+  loadSharedReportFilter,
+  saveReportDrilldown,
+  saveSharedReportFilter,
+  type StudentReportScreenId,
+} from '../lib/studentReportShared';
+import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -13,6 +24,7 @@ interface StudentReligionSummaryPageProps {
   masterConfig: AcademicMasterPayload;
   mappingsConfig?: ClassMappingsPayload;
   students: StudentRecord[];
+  onSwitchTab?: (screen: StudentReportScreenId) => void;
 }
 
 interface SelectOption {
@@ -302,12 +314,43 @@ const TealSelect: React.FC<TealSelectProps> = ({
   );
 };
 
+function getReligionColLabelBn(key: ColumnDef['key']): string {
+  switch (key) {
+    case 'department':
+      return 'বিভাগ';
+    case 'className':
+      return 'শ্রেণি';
+    case 'shift':
+      return 'শিফট';
+    case 'section':
+      return 'শাখা';
+    case 'group':
+      return 'গ্রুপ';
+    case 'category':
+      return 'ক্যাটাগরি';
+    case 'islam':
+      return 'ইসলাম';
+    case 'hinduism':
+      return 'হিন্দু';
+    case 'christianity':
+      return 'খ্রিস্টান';
+    case 'buddhism':
+      return 'বৌদ্ধ';
+    case 'total':
+      return 'মোট';
+    default:
+      return '';
+  }
+}
+
 export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProps> = ({
   institute,
   masterConfig,
   mappingsConfig,
   students,
+  onSwitchTab,
 }) => {
+  const { tx, lang } = useLanguage();
   const yearOptions = useMemo<SelectOption[]>(() => {
     const years = new Set<string>();
     (masterConfig?.academicYears ?? []).forEach((y) => {
@@ -341,26 +384,56 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
     [masterConfig?.activeYear, yearOptions]
   );
 
-  // Match initial state of HTML snapshot: active Academic Year selected, Department & Report Type unselected
-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
-  const [selectedDept, setSelectedDept] = useState<string>('');
-  const [selectedReportType, setSelectedReportType] = useState<ReligionReportType | ''>('');
+  const defaultDept = useMemo(() => deptOptions[0]?.value || '', [deptOptions]);
+  const savedFilter = useMemo(() => loadSharedReportFilter(institute.id), [institute.id]);
+
+  const initialYear = useMemo(() => {
+    if (savedFilter?.year && yearOptions.some((o) => o.value === savedFilter.year)) {
+      return savedFilter.year;
+    }
+    return defaultYear;
+  }, [defaultYear, savedFilter?.year, yearOptions]);
+
+  const initialDept = useMemo(() => {
+    if (savedFilter?.dept && deptOptions.some((o) => o.value === savedFilter.dept)) {
+      return savedFilter.dept;
+    }
+    return defaultDept;
+  }, [defaultDept, deptOptions, savedFilter?.dept]);
+
+  const [selectedYear, setSelectedYear] = useState<string>(initialYear);
+  const [selectedDept, setSelectedDept] = useState<string>(initialDept);
+  const [selectedReportType, setSelectedReportType] = useState<ReligionReportType | ''>('Class');
+  const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     department: string;
     reportType: ReligionReportType;
-  } | null>(null);
+  } | null>(() =>
+    initialYear && initialDept
+      ? { year: initialYear, department: initialDept, reportType: 'Class' }
+      : null
+  );
 
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [generatingExcel, setGeneratingExcel] = useState<boolean>(false);
-  const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
+  const [generatingPdf, setGeneratingPdf] = useState<'portrait' | 'landscape' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (!selectedYear && defaultYear) setSelectedYear(defaultYear);
   }, [defaultYear, selectedYear]);
+
+  useEffect(() => {
+    if (selectedYear || selectedDept) {
+      saveSharedReportFilter(institute.id, {
+        year: selectedYear,
+        dept: selectedDept,
+      });
+    }
+  }, [institute.id, selectedYear, selectedDept]);
 
   const handleDepartmentChange = (val: string) => {
     setSelectedDept(val);
@@ -380,8 +453,36 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
       department: selectedDept.trim(),
       reportType: selectedReportType,
     });
+    saveSharedReportFilter(institute.id, {
+      year: selectedYear.trim(),
+      dept: selectedDept.trim(),
+    });
     setCurrentPage(1);
     setFeedback(null);
+  };
+
+  const handleDrilldownRow = (row: ReligionSummaryRow) => {
+    if (!appliedFilter || !onSwitchTab) return;
+    saveReportDrilldown(institute.id, {
+      year: appliedFilter.year,
+      dept: row.department,
+      className:
+        appliedFilter.reportType === 'Shift' || appliedFilter.reportType === 'Category'
+          ? undefined
+          : row.className !== '—'
+          ? row.className
+          : undefined,
+      shift:
+        appliedFilter.reportType === 'Shift' || appliedFilter.reportType === 'Section'
+          ? row.shift !== '—'
+            ? row.shift
+            : undefined
+          : undefined,
+      section: appliedFilter.reportType === 'Section' && row.section !== '—' ? row.section : undefined,
+      group: appliedFilter.reportType === 'Group' ? row.group : undefined,
+      category: appliedFilter.reportType === 'Category' ? row.category : undefined,
+    });
+    onSwitchTab('stu-rep-list');
   };
 
   const columns = useMemo<ColumnDef[]>(
@@ -530,248 +631,121 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
     return pages;
   }, [safePage, totalPages]);
 
-  const handleDownloadExcel = async () => {
+  const relPct = (val: number) =>
+    totals.total > 0 ? Number(((val / totals.total) * 100).toFixed(1)) : 0;
+
+  const islamPct = relPct(totals.islam);
+  const hinduPct = relPct(totals.hinduism);
+  const chrisPct = relPct(totals.christianity);
+  const buddhPct = relPct(totals.buddhism);
+
+  const handleDownloadExcel = () => {
     if (!appliedFilter || summaryRows.length === 0 || generatingExcel) return;
     setGeneratingExcel(true);
     setFeedback(null);
-
     try {
-      const XLSX = await import('xlsx');
-      const headers = columns.map((c) => c.label);
-      const dataRows = summaryRows.map((row) => columns.map((c) => row[c.key]));
+      const isBn = reportLang === 'bn';
+      const excelCols = columns.map((c) => ({
+        header: isBn ? getReligionColLabelBn(c.key) : c.label,
+        width: c.isNumeric ? 14 : 18,
+      }));
+      const rows = summaryRows.map((row) => columns.map((c) => row[c.key]));
       const totalRow = columns.map((col, idx) => {
-        if (col.key === 'islam') return totals.islam;
-        if (col.key === 'hinduism') return totals.hinduism;
-        if (col.key === 'christianity') return totals.christianity;
-        if (col.key === 'buddhism') return totals.buddhism;
+        if (col.key === 'islam') return `${totals.islam} (${islamPct}%)`;
+        if (col.key === 'hinduism') return `${totals.hinduism} (${hinduPct}%)`;
+        if (col.key === 'christianity') return `${totals.christianity} (${chrisPct}%)`;
+        if (col.key === 'buddhism') return `${totals.buddhism} (${buddhPct}%)`;
         if (col.key === 'total') return totals.total;
-        return idx === 0 ? 'Grand Total' : '';
+        return idx === 0 ? (isBn ? 'সর্বমোট' : 'Grand Total') : '';
       });
-
-      const sheetData = [
-        [institute.name],
-        ['Religion-wise Student Summary'],
-        [
-          `Academic Year: ${appliedFilter.year}`,
-          `Department: ${appliedFilter.department}`,
-          `Report Type: ${appliedFilter.reportType}`,
-        ],
-        [],
-        headers,
-        ...dataRows,
+      const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      exportOfficialSummaryExcel({
+        filename: `religion_summary_${appliedFilter.year}_${safeType}.xlsx`,
+        instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
+        title: isBn ? 'ধর্মভিত্তিক শিক্ষার্থী সারাংশ' : 'Religion-wise Student Summary',
+        subtitle: isBn
+          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • মোট: ${totals.total}`
+          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Total: ${totals.total}`,
+        columns: excelCols,
+        rows,
         totalRow,
-      ];
-
-      const ws = XLSX.utils.aoa_to_sheet(sheetData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Religion Summary');
-
-      const safeType = appliedFilter.reportType.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase();
-      XLSX.writeFile(wb, `religion_summary_${appliedFilter.year}_${safeType}.xlsx`);
-      setFeedback({ type: 'success', text: 'Excel downloaded successfully.' });
+      });
+      setFeedback({
+        type: 'success',
+        text: tx('Excel downloaded successfully.', 'এক্সেল ফাইল সফলভাবে ডাউনলোড হয়েছে।'),
+      });
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to generate Excel file. Please try again.' });
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate Excel file.', 'এক্সেল ফাইল তৈরি করা যায়নি।'),
+      });
     } finally {
       setGeneratingExcel(false);
     }
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (orientation: 'portrait' | 'landscape' = 'landscape') => {
     if (!appliedFilter || summaryRows.length === 0 || generatingPdf) return;
-    setGeneratingPdf(true);
+    setGeneratingPdf(orientation);
     setFeedback(null);
-
-    const rowsPerPdfPage = 20;
-    const chunks: ReligionSummaryRow[][] = [];
-    for (let i = 0; i < summaryRows.length; i += rowsPerPdfPage) {
-      chunks.push(summaryRows.slice(i, i + rowsPerPdfPage));
-    }
-
-    const host = document.createElement('div');
-    host.style.position = 'fixed';
-    host.style.left = '-10000px';
-    host.style.top = '0';
-    host.style.width = '1122px';
-    host.style.background = '#ffffff';
-    host.style.zIndex = '-1';
-    host.style.fontFamily = "'Anek Bangla', 'Noto Sans Bengali', 'Segoe UI', Arial, sans-serif";
-    document.body.appendChild(host);
-
     try {
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import('html2canvas-pro'),
-        import('jspdf'),
-      ]);
-
-      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-
-      for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
-        const chunk = chunks[pIdx];
-        const isLastPage = pIdx === chunks.length - 1;
-        host.textContent = '';
-
-        const wrapper = document.createElement('div');
-        wrapper.style.width = '1122px';
-        wrapper.style.padding = '28px 32px';
-        wrapper.style.boxSizing = 'border-box';
-        wrapper.style.background = '#ffffff';
-        wrapper.style.color = '#03312f';
-
-        const title = document.createElement('div');
-        title.textContent = institute.name;
-        title.style.fontSize = '22px';
-        title.style.fontWeight = '700';
-        title.style.textAlign = 'center';
-        title.style.color = '#03312f';
-        wrapper.appendChild(title);
-
-        if (institute.address) {
-          const addr = document.createElement('div');
-          addr.textContent = institute.address;
-          addr.style.fontSize = '12px';
-          addr.style.textAlign = 'center';
-          addr.style.color = '#0b7369';
-          addr.style.marginTop = '2px';
-          wrapper.appendChild(addr);
-        }
-
-        const heading = document.createElement('div');
-        heading.textContent = 'Religion-wise Student Summary';
-        heading.style.fontSize = '15px';
-        heading.style.fontWeight = '700';
-        heading.style.textAlign = 'center';
-        heading.style.color = '#075a54';
-        heading.style.marginTop = '10px';
-        wrapper.appendChild(heading);
-
-        const sub = document.createElement('div');
-        sub.textContent = `Academic Year: ${appliedFilter.year}  •  Department: ${appliedFilter.department}  •  Report Type: ${appliedFilter.reportType}  •  Islam: ${totals.islam}  •  Hinduism: ${totals.hinduism}  •  Christianity: ${totals.christianity}  •  Buddhism: ${totals.buddhism}  •  Total: ${totals.total}`;
-        sub.style.fontSize = '11.5px';
-        sub.style.textAlign = 'center';
-        sub.style.color = '#12343a';
-        sub.style.marginTop = '4px';
-        sub.style.marginBottom = '16px';
-        wrapper.appendChild(sub);
-
-        const table = document.createElement('table');
-        table.style.width = '100%';
-        table.style.borderCollapse = 'collapse';
-        table.style.fontSize = '12px';
-
-        const thead = document.createElement('thead');
-        const htr = document.createElement('tr');
-        htr.style.background = '#075a54';
-        htr.style.color = '#f0fbf8';
-
-        columns.forEach((col) => {
-          const th = document.createElement('th');
-          th.textContent = col.label.toUpperCase();
-          th.style.border = '1px solid #075a54';
-          th.style.padding = '9px 8px';
-          th.style.textAlign = 'center';
-          th.style.fontWeight = '700';
-          th.style.fontSize = '11px';
-          th.style.letterSpacing = '0.5px';
-          htr.appendChild(th);
-        });
-        thead.appendChild(htr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement('tbody');
-        chunk.forEach((row, rIdx) => {
-          const tr = document.createElement('tr');
-          tr.style.background = rIdx % 2 === 1 ? '#eef8f5' : '#ffffff';
-          columns.forEach((col) => {
-            const td = document.createElement('td');
-            td.textContent = String(row[col.key]);
-            td.style.border = '1px solid #c5ebe2';
-            td.style.padding = '8px 8px';
-            td.style.textAlign = 'center';
-            td.style.color = '#12343a';
-            tr.appendChild(td);
-          });
-          tbody.appendChild(tr);
-        });
-        table.appendChild(tbody);
-
-        if (isLastPage) {
-          const tfoot = document.createElement('tfoot');
-          const ftr = document.createElement('tr');
-          ftr.style.background = '#c5ebe2';
-          columns.forEach((col, cIdx) => {
-            const td = document.createElement('td');
-            td.style.border = '1px solid #98d9cc';
-            td.style.padding = '9px 8px';
-            td.style.textAlign = 'center';
-            td.style.fontWeight = '800';
-            td.style.color = '#12343a';
-            if (col.key === 'islam') {
-              td.textContent = String(totals.islam);
-            } else if (col.key === 'hinduism') {
-              td.textContent = String(totals.hinduism);
-            } else if (col.key === 'christianity') {
-              td.textContent = String(totals.christianity);
-            } else if (col.key === 'buddhism') {
-              td.textContent = String(totals.buddhism);
-            } else if (col.key === 'total') {
-              td.textContent = String(totals.total);
-            } else if (cIdx === 0) {
-              td.textContent = 'Grand Total';
-            } else {
-              td.textContent = '';
-            }
-            ftr.appendChild(td);
-          });
-          tfoot.appendChild(ftr);
-          table.appendChild(tfoot);
-        }
-
-        wrapper.appendChild(table);
-
-        const footer = document.createElement('div');
-        footer.textContent = `Page ${pIdx + 1} of ${chunks.length}`;
-        footer.style.marginTop = '14px';
-        footer.style.fontSize = '10px';
-        footer.style.textAlign = 'right';
-        footer.style.color = '#0b7369';
-        wrapper.appendChild(footer);
-
-        host.appendChild(wrapper);
-
-        const canvas = await html2canvas(wrapper, {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-
-        const imgData = canvas.toDataURL('image/png');
-        const availW = pageW - margin * 2;
-        const availH = pageH - margin * 2;
-        const ratio = Math.min(availW / canvas.width, availH / canvas.height);
-        const renderW = canvas.width * ratio;
-        const renderH = canvas.height * ratio;
-
-        if (pIdx > 0) pdf.addPage();
-        pdf.addImage(imgData, 'PNG', margin, margin, renderW, renderH);
-      }
-
-      const safeType = appliedFilter.reportType.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase();
-      pdf.save(`religion_summary_${appliedFilter.year}_${safeType}.pdf`);
-      setFeedback({ type: 'success', text: 'PDF downloaded successfully.' });
+      const isBn = reportLang === 'bn';
+      const headers = columns.map((c) => (isBn ? getReligionColLabelBn(c.key) : c.label));
+      const rows = summaryRows.map((row) => columns.map((c) => row[c.key]));
+      const numericCols = columns
+        .map((c, idx) => (c.isNumeric ? idx : -1))
+        .filter((idx) => idx >= 0);
+      const totalRow = columns.map((col, idx) => {
+        if (col.key === 'islam') return `${totals.islam} (${islamPct}%)`;
+        if (col.key === 'hinduism') return `${totals.hinduism} (${hinduPct}%)`;
+        if (col.key === 'christianity') return `${totals.christianity} (${chrisPct}%)`;
+        if (col.key === 'buddhism') return `${totals.buddhism} (${buddhPct}%)`;
+        if (col.key === 'total') return totals.total;
+        return idx === 0 ? (isBn ? 'সর্বমোট' : 'Grand Total') : '';
+      });
+      const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      await exportOfficialSummaryPdf({
+        filename: `religion_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
+        instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
+        instituteAddress: institute.address,
+        logoUrl: institute.logoDataUrl,
+        title: isBn ? 'ধর্মভিত্তিক শিক্ষার্থী সারাংশ' : 'Religion-wise Student Summary',
+        subtitle: isBn
+          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • ইসলাম: ${totals.islam} • হিন্দু: ${totals.hinduism} • খ্রিস্টান: ${totals.christianity} • বৌদ্ধ: ${totals.buddhism} • মোট: ${totals.total}`
+          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Islam: ${totals.islam} • Hindu: ${totals.hinduism} • Christian: ${totals.christianity} • Buddhist: ${totals.buddhism} • Total: ${totals.total}`,
+        headers,
+        rows,
+        numericCols,
+        totalRow,
+        orientation,
+        isBangla: isBn,
+      });
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Official PDF (${orientation}) downloaded.`,
+          `অফিশিয়াল পিডিএফ (${orientation === 'landscape' ? 'ল্যান্ডস্কেপ' : 'পোর্ট্রেট'}) ডাউনলোড হয়েছে।`
+        ),
+      });
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to generate PDF. Please try again.' });
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate PDF. Please try again.', 'পিডিএফ তৈরি করা যায়নি। আবার চেষ্টা করুন।'),
+      });
     } finally {
-      document.body.removeChild(host);
-      setGeneratingPdf(false);
+      setGeneratingPdf(null);
     }
   };
 
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
+      <StudentReportTabsBar
+        activeMode="stu-rep-religion"
+        students={students}
+        yearFilter={selectedYear}
+        onSwitchTab={onSwitchTab}
+      />
+
       {feedback && (
         <div
           className={`mb-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
@@ -870,9 +844,57 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
         <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[20px] mt-[20px]">
           <div className="relative mt-[19.5px]">
             <div className="border border-[#b9ddd5] rounded-[8px] bg-white pt-[24px] px-[16px] pb-[10px]">
-              <div className="text-[14px] font-bold text-[#12343a] text-right mb-[12px]">
-                Total records: {summaryRows.length}
-              </div>
+              {/* Visual Religion Distribution Stacked Bar */}
+              {totals.total > 0 && (
+                <div className="mb-3 p-3 rounded-xl bg-[#f4fbf9] border border-[#b9ddd5]/80 space-y-2">
+                  <div className="h-2.5 w-full rounded-full overflow-hidden bg-slate-200 flex">
+                    {islamPct > 0 && (
+                      <div className="h-full bg-[#0f8f7f]" style={{ width: `${islamPct}%` }} />
+                    )}
+                    {hinduPct > 0 && (
+                      <div className="h-full bg-amber-500" style={{ width: `${hinduPct}%` }} />
+                    )}
+                    {chrisPct > 0 && (
+                      <div className="h-full bg-sky-500" style={{ width: `${chrisPct}%` }} />
+                    )}
+                    {buddhPct > 0 && (
+                      <div className="h-full bg-violet-500" style={{ width: `${buddhPct}%` }} />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1 text-[#075a54]">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#0f8f7f]" />
+                        {tx('Islam', 'ইসলাম')}: {totals.islam} ({islamPct}%)
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-amber-800">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                        {tx('Hindu', 'হিন্দু')}: {totals.hinduism} ({hinduPct}%)
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-sky-800">
+                        <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+                        {tx('Christian', 'খ্রিস্টান')}: {totals.christianity} ({chrisPct}%)
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-violet-800">
+                        <span className="w-2.5 h-2.5 rounded-full bg-violet-500" />
+                        {tx('Buddhist', 'বৌদ্ধ')}: {totals.buddhism} ({buddhPct}%)
+                      </span>
+                    </div>
+                    <div className="text-[13px] font-bold text-[#12343a]">
+                      {tx('Total records', 'মোট রেকর্ড')}: {summaryRows.length} ·{' '}
+                      <span className="text-[#0f8f7f]">
+                        {tx('Grand Total', 'সর্বমোট')}: {totals.total}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {totals.total === 0 && (
+                <div className="text-[14px] font-bold text-[#12343a] text-right mb-[12px]">
+                  {tx('Total records', 'মোট রেকর্ড')}: {summaryRows.length}
+                </div>
+              )}
 
               <div
                 className="bg-white border border-[#98d9cc]/90 rounded-[16px] overflow-hidden"
@@ -904,23 +926,41 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
                             colSpan={columns.length}
                             className="px-[16px] py-[28px] text-[13px] text-[#86aaa6] text-center"
                           >
-                            No active students found for the selected criteria.
+                            {tx(
+                              'No active students found for the selected criteria.',
+                              'নির্বাচিত ফিল্টারে কোনো সক্রিয় শিক্ষার্থী পাওয়া যায়নি।'
+                            )}
                           </td>
                         </tr>
                       ) : (
                         paginatedRows.map((row, idx) => (
                           <tr
                             key={row.key}
-                            className={`border-b border-[#c5ebe2] hover:bg-[#e5f8f4]/40 transition-colors ${
-                              idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'
-                            }`}
+                            onClick={() => handleDrilldownRow(row)}
+                            title={
+                              onSwitchTab
+                                ? tx('Click to view students', 'শিক্ষার্থীদের তালিকা দেখতে ক্লিক করুন')
+                                : undefined
+                            }
+                            className={`group border-b border-[#c5ebe2] hover:bg-[#d8f3ec]/70 transition-colors ${
+                              onSwitchTab ? 'cursor-pointer' : ''
+                            } ${idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'}`}
                           >
                             {columns.map((col) => (
                               <td
                                 key={col.key}
-                                className="px-[16px] py-[12px] border-r border-[#c5ebe2] last:border-r-0 text-[13px] text-[#12343a] text-center tabular-nums"
+                                className={`px-[16px] py-[12px] border-r border-[#c5ebe2] last:border-r-0 text-[13px] text-center tabular-nums ${
+                                  col.key === 'total'
+                                    ? 'font-bold text-[#075a54]'
+                                    : 'text-[#12343a]'
+                                }`}
                               >
-                                {row[col.key]}
+                                <span className="inline-flex items-center gap-1 justify-center">
+                                  <span>{row[col.key]}</span>
+                                  {col.key === 'total' && onSwitchTab && (
+                                    <ArrowUpRight className="w-3.5 h-3.5 text-[#0f8f7f] opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  )}
+                                </span>
                               </td>
                             ))}
                           </tr>
@@ -929,23 +969,47 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
                     </tbody>
                     {summaryRows.length > 0 && (
                       <tfoot>
-                        <tr className="bg-[#c5ebe2] border-t border-[#98d9cc]">
-                          {columns.map((col) => (
+                        <tr className="bg-[#c5ebe2] border-t-2 border-[#0f8f7f]/50">
+                          {columns.map((col, idx) => (
                             <td
                               key={col.key}
-                              className="px-[16px] py-[12px] text-[13px] font-extrabold text-[#12343a] text-center tabular-nums"
+                              className="px-[16px] py-[12px] border-r border-[#98d9cc]/70 last:border-r-0 text-[12.5px] font-extrabold text-[#03312f] text-center tabular-nums"
                             >
-                              {col.key === 'islam'
-                                ? totals.islam
-                                : col.key === 'hinduism'
-                                ? totals.hinduism
-                                : col.key === 'christianity'
-                                ? totals.christianity
-                                : col.key === 'buddhism'
-                                ? totals.buddhism
-                                : col.key === 'total'
-                                ? totals.total
-                                : ''}
+                              {col.key === 'islam' ? (
+                                <span>
+                                  {totals.islam}{' '}
+                                  <span className="text-[11px] font-semibold text-[#075a54]">
+                                    ({islamPct}%)
+                                  </span>
+                                </span>
+                              ) : col.key === 'hinduism' ? (
+                                <span>
+                                  {totals.hinduism}{' '}
+                                  <span className="text-[11px] font-semibold text-amber-800">
+                                    ({hinduPct}%)
+                                  </span>
+                                </span>
+                              ) : col.key === 'christianity' ? (
+                                <span>
+                                  {totals.christianity}{' '}
+                                  <span className="text-[11px] font-semibold text-sky-800">
+                                    ({chrisPct}%)
+                                  </span>
+                                </span>
+                              ) : col.key === 'buddhism' ? (
+                                <span>
+                                  {totals.buddhism}{' '}
+                                  <span className="text-[11px] font-semibold text-violet-800">
+                                    ({buddhPct}%)
+                                  </span>
+                                </span>
+                              ) : col.key === 'total' ? (
+                                totals.total
+                              ) : idx === 0 ? (
+                                tx('Grand Total', 'সর্বমোট')
+                              ) : (
+                                ''
+                              )}
                             </td>
                           ))}
                         </tr>
@@ -1059,37 +1123,86 @@ export const StudentReligionSummaryPage: React.FC<StudentReligionSummaryPageProp
         </div>
       )}
 
-      {/* ================= CARD 3: EXPORT BUTTONS CARD ================= */}
-      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] mt-[8px] flex flex-col gap-[8px]">
-        <button
-          type="button"
-          disabled={!appliedFilter || summaryRows.length === 0 || generatingExcel}
-          onClick={() => void handleDownloadExcel()}
-          className="w-full min-h-[43px] rounded-[8px] px-[14px] py-[7px] flex items-center justify-center gap-2 text-white text-[14px] font-semibold transition-opacity disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path d="M14 2H6C4.89543 2 4 2.89543 4 4V20C4 21.1046 4.89543 22 6 22H18C19.1046 22 20 21.1046 20 20V8L14 2Z" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M14 2V8H20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M8 13H16M8 17H16M12 10V20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span>{generatingExcel ? 'Generating Excel...' : 'Download Excel'}</span>
-        </button>
+      {/* ================= CARD 3: OFFICIAL EXPORT SUITE ================= */}
+      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[12px] sm:p-[16px] mt-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#075a54]">
+            {tx('Report Language:', 'রিপোর্টের ভাষা:')}
+          </span>
+          <div className="inline-flex rounded-lg border border-[#b9ddd5] bg-[#f4fbf9] p-0.5">
+            <button
+              type="button"
+              onClick={() => setReportLang('en')}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                reportLang === 'en'
+                  ? 'bg-[#075a54] text-white'
+                  : 'text-[#12343a] hover:bg-[#e5f8f4]'
+              }`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportLang('bn')}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                reportLang === 'bn'
+                  ? 'bg-[#075a54] text-white'
+                  : 'text-[#12343a] hover:bg-[#e5f8f4]'
+              }`}
+            >
+              বাংলা
+            </button>
+          </div>
+          <span className="text-[11px] text-[#4c726d]">
+            {tx(
+              'Includes logo, Grand Total % & signature lines',
+              'লোগো, সর্বমোট % ও স্বাক্ষর লাইনসহ'
+            )}
+          </span>
+        </div>
 
-        <button
-          type="button"
-          disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf}
-          onClick={() => void handleDownloadPdf()}
-          className="w-full min-h-[43px] rounded-[8px] px-[14px] py-[7px] flex items-center justify-center gap-2 text-white text-[14px] font-semibold transition-opacity disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path d="M14 2H6C4.89543 2 4 2.89543 4 4V20C4 21.1046 4.89543 22 6 22H18C19.1046 22 20 21.1046 20 20V8L14 2Z" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M14 2V8H20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M8 14H16M8 18H13" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span>{generatingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingExcel}
+            onClick={handleDownloadExcel}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>{generatingExcel ? tx('Exporting...', 'তৈরি হচ্ছে...') : tx('Excel (.xlsx)', 'এক্সেল (.xlsx)')}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf !== null}
+            onClick={() => void handleDownloadPdf('portrait')}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              {generatingPdf === 'portrait'
+                ? tx('Generating...', 'তৈরি হচ্ছে...')
+                : tx('PDF (Portrait)', 'পিডিএফ (পোর্ট্রেট)')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf !== null}
+            onClick={() => void handleDownloadPdf('landscape')}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              {generatingPdf === 'landscape'
+                ? tx('Generating...', 'তৈরি হচ্ছে...')
+                : tx('PDF (Landscape)', 'পিডিএফ (ল্যান্ডস্কেপ)')}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

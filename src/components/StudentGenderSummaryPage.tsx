@@ -1,6 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, X } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, FileSpreadsheet, FileText, X } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
+import {
+  cleanReportFileName,
+  exportOfficialSummaryExcel,
+  exportOfficialSummaryPdf,
+  loadSharedReportFilter,
+  saveReportDrilldown,
+  saveSharedReportFilter,
+  type StudentReportScreenId,
+} from '../lib/studentReportShared';
+import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -13,6 +24,7 @@ interface StudentGenderSummaryPageProps {
   masterConfig: AcademicMasterPayload;
   mappingsConfig?: ClassMappingsPayload;
   students: StudentRecord[];
+  onSwitchTab?: (screen: StudentReportScreenId) => void;
 }
 
 interface SelectOption {
@@ -293,12 +305,39 @@ const TealSelect: React.FC<TealSelectProps> = ({
   );
 };
 
+function getGenderColLabelBn(key: ColumnDef['key']): string {
+  switch (key) {
+    case 'department':
+      return 'বিভাগ';
+    case 'className':
+      return 'শ্রেণি';
+    case 'shift':
+      return 'শিফট';
+    case 'section':
+      return 'শাখা';
+    case 'group':
+      return 'গ্রুপ';
+    case 'category':
+      return 'ক্যাটাগরি';
+    case 'male':
+      return 'ছাত্র';
+    case 'female':
+      return 'ছাত্রী';
+    case 'total':
+      return 'মোট';
+    default:
+      return '';
+  }
+}
+
 export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> = ({
   institute,
   masterConfig,
   mappingsConfig,
   students,
+  onSwitchTab,
 }) => {
+  const { tx, lang } = useLanguage();
   const yearOptions = useMemo<SelectOption[]>(() => {
     const years = new Set<string>();
     (masterConfig?.academicYears ?? []).forEach((y) => {
@@ -333,28 +372,55 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
   );
   const defaultDept = useMemo(() => deptOptions[0]?.value || '', [deptOptions]);
 
-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
-  const [selectedDept, setSelectedDept] = useState<string>(defaultDept);
+  const savedFilter = useMemo(() => loadSharedReportFilter(institute.id), [institute.id]);
+
+  const initialYear = useMemo(() => {
+    if (savedFilter?.year && yearOptions.some((o) => o.value === savedFilter.year)) {
+      return savedFilter.year;
+    }
+    return defaultYear;
+  }, [defaultYear, savedFilter?.year, yearOptions]);
+
+  const initialDept = useMemo(() => {
+    if (savedFilter?.dept && deptOptions.some((o) => o.value === savedFilter.dept)) {
+      return savedFilter.dept;
+    }
+    return defaultDept;
+  }, [defaultDept, deptOptions, savedFilter?.dept]);
+
+  const [selectedYear, setSelectedYear] = useState<string>(initialYear);
+  const [selectedDept, setSelectedDept] = useState<string>(initialDept);
   const [selectedReportType, setSelectedReportType] = useState<GenderReportType | ''>('Section');
+  const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     department: string;
     reportType: GenderReportType;
   } | null>(() =>
-    defaultYear && defaultDept
-      ? { year: defaultYear, department: defaultDept, reportType: 'Section' }
+    initialYear && initialDept
+      ? { year: initialYear, department: initialDept, reportType: 'Section' }
       : null
   );
 
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
+  const [generatingPdf, setGeneratingPdf] = useState<'portrait' | 'landscape' | null>(null);
+  const [generatingExcel, setGeneratingExcel] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (!selectedYear && defaultYear) setSelectedYear(defaultYear);
   }, [defaultYear, selectedYear]);
+
+  useEffect(() => {
+    if (selectedYear || selectedDept) {
+      saveSharedReportFilter(institute.id, {
+        year: selectedYear,
+        dept: selectedDept,
+      });
+    }
+  }, [institute.id, selectedYear, selectedDept]);
 
   const handleDepartmentChange = (val: string) => {
     setSelectedDept(val);
@@ -374,8 +440,36 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
       department: selectedDept.trim(),
       reportType: selectedReportType,
     });
+    saveSharedReportFilter(institute.id, {
+      year: selectedYear.trim(),
+      dept: selectedDept.trim(),
+    });
     setCurrentPage(1);
     setFeedback(null);
+  };
+
+  const handleDrilldownRow = (row: GenderSummaryRow) => {
+    if (!appliedFilter || !onSwitchTab) return;
+    saveReportDrilldown(institute.id, {
+      year: appliedFilter.year,
+      dept: row.department,
+      className:
+        appliedFilter.reportType === 'Shift' || appliedFilter.reportType === 'Category'
+          ? undefined
+          : row.className !== '—'
+          ? row.className
+          : undefined,
+      shift:
+        appliedFilter.reportType === 'Shift' || appliedFilter.reportType === 'Section'
+          ? row.shift !== '—'
+            ? row.shift
+            : undefined
+          : undefined,
+      section: appliedFilter.reportType === 'Section' && row.section !== '—' ? row.section : undefined,
+      group: appliedFilter.reportType === 'Group' ? row.group : undefined,
+      category: appliedFilter.reportType === 'Category' ? row.category : undefined,
+    });
+    onSwitchTab('stu-rep-list');
   };
 
   const columns = useMemo<ColumnDef[]>(
@@ -513,198 +607,147 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
     return pages;
   }, [safePage, totalPages]);
 
-  const handleDownloadPdf = async () => {
-    if (!appliedFilter || summaryRows.length === 0 || generatingPdf) return;
-    setGeneratingPdf(true);
+  const overallMalePct = totals.total > 0 ? Math.round((totals.male / totals.total) * 100) : 0;
+  const overallFemalePct = totals.total > 0 ? 100 - overallMalePct : 0;
+
+  const handleDownloadExcel = () => {
+    if (!appliedFilter || summaryRows.length === 0 || generatingExcel) return;
+    setGeneratingExcel(true);
     setFeedback(null);
-
-    const rowsPerPdfPage = 28;
-    const chunks: GenderSummaryRow[][] = [];
-    for (let i = 0; i < summaryRows.length; i += rowsPerPdfPage) {
-      chunks.push(summaryRows.slice(i, i + rowsPerPdfPage));
-    }
-
-    const host = document.createElement('div');
-    host.style.position = 'fixed';
-    host.style.left = '-10000px';
-    host.style.top = '0';
-    host.style.width = '794px';
-    host.style.background = '#ffffff';
-    host.style.zIndex = '-1';
-    host.style.fontFamily = "'Anek Bangla', 'Noto Sans Bengali', 'Segoe UI', Arial, sans-serif";
-    document.body.appendChild(host);
-
     try {
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import('html2canvas-pro'),
-        import('jspdf'),
-      ]);
-
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-
-      for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
-        const chunk = chunks[pIdx];
-        const isLastPage = pIdx === chunks.length - 1;
-        host.textContent = '';
-
-        const wrapper = document.createElement('div');
-        wrapper.style.width = '794px';
-        wrapper.style.padding = '28px 32px';
-        wrapper.style.boxSizing = 'border-box';
-        wrapper.style.background = '#ffffff';
-        wrapper.style.color = '#03312f';
-
-        const title = document.createElement('div');
-        title.textContent = institute.name;
-        title.style.fontSize = '20px';
-        title.style.fontWeight = '700';
-        title.style.textAlign = 'center';
-        title.style.color = '#03312f';
-        wrapper.appendChild(title);
-
-        if (institute.address) {
-          const addr = document.createElement('div');
-          addr.textContent = institute.address;
-          addr.style.fontSize = '11px';
-          addr.style.textAlign = 'center';
-          addr.style.color = '#0b7369';
-          addr.style.marginTop = '2px';
-          wrapper.appendChild(addr);
-        }
-
-        const heading = document.createElement('div');
-        heading.textContent = 'Gender-wise Student Summary';
-        heading.style.fontSize = '14px';
-        heading.style.fontWeight = '700';
-        heading.style.textAlign = 'center';
-        heading.style.color = '#075a54';
-        heading.style.marginTop = '10px';
-        wrapper.appendChild(heading);
-
-        const sub = document.createElement('div');
-        sub.textContent = `Academic Year: ${appliedFilter.year}  •  Department: ${appliedFilter.department}  •  Report Type: ${appliedFilter.reportType}  •  Male: ${totals.male}  •  Female: ${totals.female}  •  Total: ${totals.total}`;
-        sub.style.fontSize = '11px';
-        sub.style.textAlign = 'center';
-        sub.style.color = '#12343a';
-        sub.style.marginTop = '4px';
-        sub.style.marginBottom = '16px';
-        wrapper.appendChild(sub);
-
-        const table = document.createElement('table');
-        table.style.width = '100%';
-        table.style.borderCollapse = 'collapse';
-        table.style.fontSize = '12px';
-
-        const thead = document.createElement('thead');
-        const htr = document.createElement('tr');
-        htr.style.background = '#075a54';
-        htr.style.color = '#f0fbf8';
-
-        columns.forEach((col) => {
-          const th = document.createElement('th');
-          th.textContent = col.label.toUpperCase();
-          th.style.border = '1px solid #075a54';
-          th.style.padding = '9px 8px';
-          th.style.textAlign = 'center';
-          th.style.fontWeight = '700';
-          th.style.fontSize = '11px';
-          th.style.letterSpacing = '0.5px';
-          htr.appendChild(th);
-        });
-        thead.appendChild(htr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement('tbody');
-        chunk.forEach((row, rIdx) => {
-          const tr = document.createElement('tr');
-          tr.style.background = rIdx % 2 === 1 ? '#eef8f5' : '#ffffff';
-          columns.forEach((col) => {
-            const td = document.createElement('td');
-            td.textContent = String(row[col.key]);
-            td.style.border = '1px solid #c5ebe2';
-            td.style.padding = '8px 8px';
-            td.style.textAlign = 'center';
-            td.style.color = '#12343a';
-            tr.appendChild(td);
-          });
-          tbody.appendChild(tr);
-        });
-        table.appendChild(tbody);
-
-        if (isLastPage) {
-          const tfoot = document.createElement('tfoot');
-          const ftr = document.createElement('tr');
-          ftr.style.background = '#c5ebe2';
-          columns.forEach((col, cIdx) => {
-            const td = document.createElement('td');
-            td.style.border = '1px solid #98d9cc';
-            td.style.padding = '9px 8px';
-            td.style.textAlign = 'center';
-            td.style.fontWeight = '800';
-            td.style.color = '#12343a';
-            if (col.key === 'male') {
-              td.textContent = String(totals.male);
-            } else if (col.key === 'female') {
-              td.textContent = String(totals.female);
-            } else if (col.key === 'total') {
-              td.textContent = String(totals.total);
-            } else if (cIdx === 0) {
-              td.textContent = 'Grand Total';
-            } else {
-              td.textContent = '';
-            }
-            ftr.appendChild(td);
-          });
-          tfoot.appendChild(ftr);
-          table.appendChild(tfoot);
-        }
-
-        wrapper.appendChild(table);
-
-        const footer = document.createElement('div');
-        footer.textContent = `Page ${pIdx + 1} of ${chunks.length}`;
-        footer.style.marginTop = '14px';
-        footer.style.fontSize = '10px';
-        footer.style.textAlign = 'right';
-        footer.style.color = '#0b7369';
-        wrapper.appendChild(footer);
-
-        host.appendChild(wrapper);
-
-        const canvas = await html2canvas(wrapper, {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-
-        const imgData = canvas.toDataURL('image/png');
-        const availW = pageW - margin * 2;
-        const availH = pageH - margin * 2;
-        const ratio = Math.min(availW / canvas.width, availH / canvas.height);
-        const renderW = canvas.width * ratio;
-        const renderH = canvas.height * ratio;
-
-        if (pIdx > 0) pdf.addPage();
-        pdf.addImage(imgData, 'PNG', margin, margin, renderW, renderH);
-      }
-
-      const safeType = appliedFilter.reportType.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase();
-      pdf.save(`gender_summary_${appliedFilter.year}_${safeType}.pdf`);
-      setFeedback({ type: 'success', text: 'PDF downloaded successfully.' });
+      const isBn = reportLang === 'bn';
+      const excelCols = [
+        ...columns.map((c) => ({
+          header: isBn ? getGenderColLabelBn(c.key) : c.label,
+          width: c.isNumeric ? 13 : 18,
+        })),
+        { header: isBn ? 'ছাত্র / ছাত্রী (%)' : 'Ratio (M/F %)', width: 18 },
+      ];
+      const rows = summaryRows.map((r) => {
+        const mPct = r.total > 0 ? Math.round((r.male / r.total) * 100) : 0;
+        const fPct = r.total > 0 ? 100 - mPct : 0;
+        return [...columns.map((c) => r[c.key]), `${mPct}% / ${fPct}%`];
+      });
+      const totalRow = [
+        ...columns.map((c, idx) =>
+          c.key === 'male'
+            ? totals.male
+            : c.key === 'female'
+            ? totals.female
+            : c.key === 'total'
+            ? totals.total
+            : idx === 0
+            ? isBn
+              ? 'সর্বমোট'
+              : 'Grand Total'
+            : ''
+        ),
+        totals.total > 0 ? `${overallMalePct}% / ${overallFemalePct}%` : '—',
+      ];
+      const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      exportOfficialSummaryExcel({
+        filename: `gender_summary_${appliedFilter.year}_${safeType}.xlsx`,
+        instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
+        title: isBn ? 'লিঙ্গভিত্তিক শিক্ষার্থী সারাংশ' : 'Gender-wise Student Summary',
+        subtitle: isBn
+          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • ছাত্র: ${totals.male} (${overallMalePct}%) • ছাত্রী: ${totals.female} (${overallFemalePct}%)`
+          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Boys: ${totals.male} (${overallMalePct}%) • Girls: ${totals.female} (${overallFemalePct}%)`,
+        columns: excelCols,
+        rows,
+        totalRow,
+      });
+      setFeedback({
+        type: 'success',
+        text: tx('Excel downloaded successfully.', 'এক্সেল ফাইল সফলভাবে ডাউনলোড হয়েছে।'),
+      });
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to generate PDF. Please try again.' });
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate Excel file.', 'এক্সেল ফাইল তৈরি করা যায়নি।'),
+      });
     } finally {
-      document.body.removeChild(host);
-      setGeneratingPdf(false);
+      setGeneratingExcel(false);
+    }
+  };
+
+  const handleDownloadPdf = async (orientation: 'portrait' | 'landscape' = 'portrait') => {
+    if (!appliedFilter || summaryRows.length === 0 || generatingPdf) return;
+    setGeneratingPdf(orientation);
+    setFeedback(null);
+    try {
+      const isBn = reportLang === 'bn';
+      const headers = [
+        ...columns.map((c) => (isBn ? getGenderColLabelBn(c.key) : c.label)),
+        isBn ? 'অনুপাত (ছাত্র/ছাত্রী)' : 'Ratio (M/F %)',
+      ];
+      const rows = summaryRows.map((r) => {
+        const mPct = r.total > 0 ? Math.round((r.male / r.total) * 100) : 0;
+        const fPct = r.total > 0 ? 100 - mPct : 0;
+        return [...columns.map((c) => r[c.key]), `${mPct}% / ${fPct}%`];
+      });
+      const numericCols = [
+        ...columns.map((c, idx) => (c.isNumeric ? idx : -1)).filter((idx) => idx >= 0),
+        columns.length,
+      ];
+      const totalRow = [
+        ...columns.map((c, idx) =>
+          c.key === 'male'
+            ? totals.male
+            : c.key === 'female'
+            ? totals.female
+            : c.key === 'total'
+            ? totals.total
+            : idx === 0
+            ? isBn
+              ? 'সর্বমোট'
+              : 'Grand Total'
+            : ''
+        ),
+        totals.total > 0 ? `${overallMalePct}% / ${overallFemalePct}%` : '—',
+      ];
+      const safeType = cleanReportFileName(appliedFilter.reportType).toLowerCase();
+      await exportOfficialSummaryPdf({
+        filename: `gender_summary_${appliedFilter.year}_${safeType}_${orientation}.pdf`,
+        instituteName: isBn && institute.nameBn ? institute.nameBn : institute.name,
+        instituteAddress: institute.address,
+        logoUrl: institute.logoDataUrl,
+        title: isBn ? 'লিঙ্গভিত্তিক শিক্ষার্থী সারাংশ' : 'Gender-wise Student Summary',
+        subtitle: isBn
+          ? `শিক্ষাবর্ষ: ${appliedFilter.year} • বিভাগ: ${appliedFilter.department} • ধরন: ${appliedFilter.reportType} • ছাত্র: ${totals.male} (${overallMalePct}%) • ছাত্রী: ${totals.female} (${overallFemalePct}%) • মোট: ${totals.total}`
+          : `Academic Year: ${appliedFilter.year} • Department: ${appliedFilter.department} • Type: ${appliedFilter.reportType} • Boys: ${totals.male} (${overallMalePct}%) • Girls: ${totals.female} (${overallFemalePct}%) • Total: ${totals.total}`,
+        headers,
+        rows,
+        numericCols,
+        totalRow,
+        orientation,
+        isBangla: isBn,
+      });
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Official PDF (${orientation}) downloaded.`,
+          `অফিশিয়াল পিডিএফ (${orientation === 'landscape' ? 'ল্যান্ডস্কেপ' : 'পোর্ট্রেট'}) ডাউনলোড হয়েছে।`
+        ),
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate PDF. Please try again.', 'পিডিএফ তৈরি করা যায়নি। আবার চেষ্টা করুন।'),
+      });
+    } finally {
+      setGeneratingPdf(null);
     }
   };
 
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
+      <StudentReportTabsBar
+        activeMode="stu-rep-gender"
+        students={students}
+        yearFilter={selectedYear}
+        onSwitchTab={onSwitchTab}
+      />
+
       {feedback && (
         <div
           className={`mb-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
@@ -803,8 +846,28 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
         <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[20px] mt-[20px]">
           <div className="relative mt-[19.5px]">
             <div className="border border-[#b9ddd5] rounded-[8px] bg-white pt-[24px] px-[16px] pb-[10px]">
-              <div className="text-[14px] font-bold text-[#12343a] text-right mb-[12px]">
-                Total records: {summaryRows.length}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-[12px]">
+                <div className="flex flex-wrap items-center gap-3 text-[12px]">
+                  <span className="inline-flex items-center gap-1.5 text-sky-700 font-semibold">
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+                    {tx('Boys', 'ছাত্র')}: {overallMalePct}%
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-pink-700 font-semibold">
+                    <span className="w-2.5 h-2.5 rounded-full bg-pink-500" />
+                    {tx('Girls', 'ছাত্রী')}: {overallFemalePct}%
+                  </span>
+                  {onSwitchTab && (
+                    <span className="text-[#0b7369]">
+                      · {tx('Click any row to view list', 'সারিতে ক্লিক করে তালিকা দেখুন')}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[14px] font-bold text-[#12343a] text-right">
+                  {tx('Total records', 'মোট রেকর্ড')}: {summaryRows.length} ·{' '}
+                  <span className="text-[#0f8f7f]">
+                    {tx('Grand Total', 'সর্বমোট')}: {totals.total}
+                  </span>
+                </div>
               </div>
 
               <div
@@ -823,50 +886,101 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
                           <th
                             key={col.key}
                             style={{ minWidth: col.widthStyle }}
-                            className="px-[16px] py-[12px] border-r border-white/10 last:border-r-0 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-center whitespace-nowrap"
+                            className="px-[16px] py-[12px] border-r border-white/10 text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-center whitespace-nowrap"
                           >
                             {col.label}
                           </th>
                         ))}
+                        <th className="min-w-[190px] px-[16px] py-[12px] text-[11.5px] font-bold uppercase tracking-[0.6px] text-[#f0fbf8] text-center whitespace-nowrap">
+                          {tx('Boys / Girls Ratio', 'ছাত্র / ছাত্রী অনুপাত')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {paginatedRows.length === 0 ? (
                         <tr className="bg-white border-b border-[#c5ebe2]">
                           <td
-                            colSpan={columns.length}
+                            colSpan={columns.length + 1}
                             className="px-[16px] py-[28px] text-[13px] text-[#86aaa6] text-center"
                           >
-                            No active students found for the selected criteria.
+                            {tx(
+                              'No active students found for the selected criteria.',
+                              'নির্বাচিত ফিল্টারে কোনো সক্রিয় শিক্ষার্থী পাওয়া যায়নি।'
+                            )}
                           </td>
                         </tr>
                       ) : (
-                        paginatedRows.map((row, idx) => (
-                          <tr
-                            key={row.key}
-                            className={`border-b border-[#c5ebe2] hover:bg-[#e5f8f4]/40 transition-colors ${
-                              idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'
-                            }`}
-                          >
-                            {columns.map((col) => (
-                              <td
-                                key={col.key}
-                                className="px-[16px] py-[12px] border-r border-[#c5ebe2] last:border-r-0 text-[13px] text-[#12343a] text-center tabular-nums"
-                              >
-                                {row[col.key]}
+                        paginatedRows.map((row, idx) => {
+                          const mPct = row.total > 0 ? Math.round((row.male / row.total) * 100) : 0;
+                          const fPct = row.total > 0 ? 100 - mPct : 0;
+                          return (
+                            <tr
+                              key={row.key}
+                              onClick={() => handleDrilldownRow(row)}
+                              title={
+                                onSwitchTab
+                                  ? tx('Click to view students', 'শিক্ষার্থীদের তালিকা দেখতে ক্লিক করুন')
+                                  : undefined
+                              }
+                              className={`group border-b border-[#c5ebe2] hover:bg-[#d8f3ec]/70 transition-colors ${
+                                onSwitchTab ? 'cursor-pointer' : ''
+                              } ${idx % 2 === 1 ? 'bg-[#e1f5f0]/60' : 'bg-white'}`}
+                            >
+                              {columns.map((col) => (
+                                <td
+                                  key={col.key}
+                                  className={`px-[16px] py-[12px] border-r border-[#c5ebe2] text-[13px] text-center tabular-nums ${
+                                    col.key === 'male'
+                                      ? 'font-semibold text-sky-700'
+                                      : col.key === 'female'
+                                      ? 'font-semibold text-pink-700'
+                                      : col.key === 'total'
+                                      ? 'font-bold text-[#075a54]'
+                                      : 'text-[#12343a]'
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1 justify-center">
+                                    <span>{row[col.key]}</span>
+                                    {col.key === 'total' && onSwitchTab && (
+                                      <ArrowUpRight className="w-3.5 h-3.5 text-[#0f8f7f] opacity-0 group-hover:opacity-100 transition-opacity" />
+                                    )}
+                                  </span>
+                                </td>
+                              ))}
+                              <td className="px-[14px] py-[10px]">
+                                <div className="flex flex-col items-center gap-1">
+                                  <div className="w-32 h-2.5 rounded-full overflow-hidden bg-slate-100 flex border border-[#b9ddd5]/70">
+                                    {mPct > 0 && (
+                                      <div
+                                        className="h-full bg-sky-500 transition-all"
+                                        style={{ width: `${mPct}%` }}
+                                      />
+                                    )}
+                                    {fPct > 0 && (
+                                      <div
+                                        className="h-full bg-pink-500 transition-all"
+                                        style={{ width: `${fPct}%` }}
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="flex items-center justify-between w-32 text-[10.5px] font-semibold tabular-nums">
+                                    <span className="text-sky-700">{mPct}%</span>
+                                    <span className="text-pink-700">{fPct}%</span>
+                                  </div>
+                                </div>
                               </td>
-                            ))}
-                          </tr>
-                        ))
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                     {summaryRows.length > 0 && (
                       <tfoot>
-                        <tr className="bg-[#c5ebe2] border-t border-[#98d9cc]">
-                          {columns.map((col) => (
+                        <tr className="bg-[#c5ebe2] border-t-2 border-[#0f8f7f]/50">
+                          {columns.map((col, idx) => (
                             <td
                               key={col.key}
-                              className="px-[16px] py-[12px] text-[13px] font-extrabold text-[#12343a] text-center tabular-nums"
+                              className="px-[16px] py-[12px] border-r border-[#98d9cc]/70 text-[13px] font-extrabold text-[#03312f] text-center tabular-nums"
                             >
                               {col.key === 'male'
                                 ? totals.male
@@ -874,9 +988,15 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
                                 ? totals.female
                                 : col.key === 'total'
                                 ? totals.total
+                                : idx === 0
+                                ? tx('Grand Total', 'সর্বমোট')
                                 : ''}
                             </td>
                           ))}
+                          <td className="px-[14px] py-[10px] text-[12px] font-extrabold text-[#03312f] text-center tabular-nums">
+                            <span className="text-sky-800">{overallMalePct}%</span> /{' '}
+                            <span className="text-pink-800">{overallFemalePct}%</span>
+                          </td>
                         </tr>
                       </tfoot>
                     )}
@@ -988,22 +1108,86 @@ export const StudentGenderSummaryPage: React.FC<StudentGenderSummaryPageProps> =
         </div>
       )}
 
-      {/* ================= CARD 3: DOWNLOAD PDF CARD ================= */}
-      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[10px] sm:p-[12px] mt-[8px]">
-        <button
-          type="button"
-          disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf}
-          onClick={() => void handleDownloadPdf()}
-          className="w-full min-h-[43px] rounded-[8px] px-[14px] py-[7px] flex items-center justify-center gap-2 text-white text-[14px] font-semibold transition-opacity disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path d="M14 2H6C4.89543 2 4 2.89543 4 4V20C4 21.1046 4.89543 22 6 22H18C19.1046 22 20 21.1046 20 20V8L14 2Z" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M14 2V8H20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M8 14H16M8 18H13" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span>{generatingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
-        </button>
+      {/* ================= CARD 3: OFFICIAL EXPORT SUITE ================= */}
+      <div className="bg-white border border-[#b9ddd5] rounded-[12px] p-[12px] sm:p-[16px] mt-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#075a54]">
+            {tx('Report Language:', 'রিপোর্টের ভাষা:')}
+          </span>
+          <div className="inline-flex rounded-lg border border-[#b9ddd5] bg-[#f4fbf9] p-0.5">
+            <button
+              type="button"
+              onClick={() => setReportLang('en')}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                reportLang === 'en'
+                  ? 'bg-[#075a54] text-white'
+                  : 'text-[#12343a] hover:bg-[#e5f8f4]'
+              }`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportLang('bn')}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                reportLang === 'bn'
+                  ? 'bg-[#075a54] text-white'
+                  : 'text-[#12343a] hover:bg-[#e5f8f4]'
+              }`}
+            >
+              বাংলা
+            </button>
+          </div>
+          <span className="text-[11px] text-[#4c726d]">
+            {tx(
+              'Includes logo, Grand Total & signature lines',
+              'লোগো, সর্বমোট ও স্বাক্ষর লাইনসহ'
+            )}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingExcel}
+            onClick={handleDownloadExcel}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>{generatingExcel ? tx('Exporting...', 'তৈরি হচ্ছে...') : tx('Excel (.xlsx)', 'এক্সেল (.xlsx)')}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf !== null}
+            onClick={() => void handleDownloadPdf('portrait')}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #0f8f7f 0%, #075a54 100%)' }}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              {generatingPdf === 'portrait'
+                ? tx('Generating...', 'তৈরি হচ্ছে...')
+                : tx('PDF (Portrait)', 'পিডিএফ (পোর্ট্রেট)')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!appliedFilter || summaryRows.length === 0 || generatingPdf !== null}
+            onClick={() => void handleDownloadPdf('landscape')}
+            className="flex-1 sm:flex-none min-h-[40px] rounded-[8px] px-4 py-2 flex items-center justify-center gap-2 text-white text-[13px] font-semibold transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              {generatingPdf === 'landscape'
+                ? tx('Generating...', 'তৈরি হচ্ছে...')
+                : tx('PDF (Landscape)', 'পিডিএফ (ল্যান্ডস্কেপ)')}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

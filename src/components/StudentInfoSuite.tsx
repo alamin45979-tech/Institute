@@ -38,6 +38,7 @@ import { StudentStatusPage } from './StudentStatusPage';
 import { StudentTotalSummaryPage } from './StudentTotalSummaryPage';
 import { StudentUpdateTabsBar } from './StudentUpdateTabsBar';
 import type { StudentPromoScreenId } from '../lib/studentPromoShared';
+import type { StudentReportScreenId } from '../lib/studentReportShared';
 import type { StudentUpdateScreenId } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
@@ -78,6 +79,7 @@ interface StudentInfoSuiteProps {
   onGoEnroll: () => void;
   onNavigateUpdateTab?: (screen: StudentUpdateScreenId) => void;
   onNavigatePromoTab?: (screen: StudentPromoScreenId) => void;
+  onNavigateReportTab?: (screen: StudentReportScreenId) => void;
 }
 
 const GENDERS: StudentGender[] = ['Male', 'Female'];
@@ -121,6 +123,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   onGoEnroll,
   onNavigateUpdateTab,
   onNavigatePromoTab,
+  onNavigateReportTab,
 }) => {
   const { tx } = useLanguage();
   const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
@@ -1098,6 +1101,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         masterConfig={masterConfig}
         mappingsConfig={mappingsConfig}
         students={students}
+        onSwitchTab={onNavigateReportTab}
       />
     );
   }
@@ -1109,6 +1113,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         masterConfig={masterConfig}
         mappingsConfig={mappingsConfig}
         students={students}
+        onSwitchTab={onNavigateReportTab}
       />
     );
   }
@@ -1120,6 +1125,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         masterConfig={masterConfig}
         mappingsConfig={mappingsConfig}
         students={students}
+        onSwitchTab={onNavigateReportTab}
       />
     );
   }
@@ -1131,6 +1137,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
         masterConfig={masterConfig}
         mappingsConfig={mappingsConfig}
         students={students}
+        onSwitchTab={onNavigateReportTab}
       />
     );
   }

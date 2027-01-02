@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckCircle2, X } from 'lucide-react';
+import { Check, CheckCircle2, Layers, Sparkles, X } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
+import {
+  STUDENT_LIST_PRESETS,
+  consumeReportDrilldown,
+  loadSharedReportFilter,
+  saveSharedReportFilter,
+  type StudentReportScreenId,
+} from '../lib/studentReportShared';
+import { StudentReportTabsBar } from './StudentReportTabsBar';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -13,7 +22,10 @@ interface StudentListReportPageProps {
   masterConfig: AcademicMasterPayload;
   mappingsConfig?: ClassMappingsPayload;
   students: StudentRecord[];
+  onSwitchTab?: (screen: StudentReportScreenId) => void;
 }
+
+type QuickListChip = 'all' | 'active' | 'inactive' | 'no-photo' | 'no-phone';
 
 interface SelectOption {
   value: string;
@@ -790,7 +802,9 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
   masterConfig,
   mappingsConfig,
   students,
+  onSwitchTab,
 }) => {
+  const { tx, lang } = useLanguage();
   const yearOptions = useMemo<SelectOption[]>(() => {
     const years = new Set<string>();
     (masterConfig?.academicYears ?? []).forEach((y) => {
@@ -824,27 +838,96 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     [masterConfig?.activeYear, yearOptions]
   );
 
-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
-  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
+  const savedFilter = useMemo(() => loadSharedReportFilter(institute.id), [institute.id]);
+  const initialYear = useMemo(() => {
+    if (savedFilter?.year && yearOptions.some((o) => o.value === savedFilter.year)) {
+      return savedFilter.year;
+    }
+    return defaultYear;
+  }, [defaultYear, savedFilter?.year, yearOptions]);
+
+  const initialDepts = useMemo(() => {
+    if (savedFilter?.dept && deptOptions.some((o) => o.value === savedFilter.dept)) {
+      return [savedFilter.dept];
+    }
+    return [];
+  }, [deptOptions, savedFilter?.dept]);
+
+  const [selectedYear, setSelectedYear] = useState<string>(initialYear);
+  const [selectedDepts, setSelectedDepts] = useState<string[]>(initialDepts);
   const [selectedCssList, setSelectedCssList] = useState<string[]>([]);
+  const [drillClass, setDrillClass] = useState<string>('');
+  const [drillShift, setDrillShift] = useState<string>('');
+  const [drillSection, setDrillSection] = useState<string>('');
+  const [drillGroup, setDrillGroup] = useState<string>('');
+  const [drillCategory, setDrillCategory] = useState<string>('');
 
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     departments: string[];
     cssList: string[];
+    className?: string;
+    shift?: string;
+    section?: string;
+    group?: string;
+    category?: string;
   }>({
-    year: defaultYear,
-    departments: [],
+    year: initialYear,
+    departments: initialDepts,
     cssList: [],
   });
 
   const [selectedColKeys, setSelectedColKeys] = useState<string[]>(DEFAULT_COLUMN_KEYS);
+  const [activePresetId, setActivePresetId] = useState<string>('');
   const [keyword, setKeyword] = useState<string>('');
+  const [quickChip, setQuickChip] = useState<QuickListChip>('active');
+  const [reportLang, setReportLang] = useState<'en' | 'bn'>(lang === 'bn' ? 'bn' : 'en');
+  const [classPageBreak, setClassPageBreak] = useState<boolean>(false);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [exportingType, setExportingType] = useState<'excel' | 'pdf-portrait' | 'pdf-landscape' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Consume drill-down handoff payload coming from Total / Gender / Religion summary rows
+  useEffect(() => {
+    const drill = consumeReportDrilldown(institute.id);
+    if (!drill) return;
+    const nextYear = drill.year || initialYear;
+    const nextDepts = drill.dept ? [drill.dept] : [];
+    const nextCss =
+      drill.className && drill.shift && drill.section
+        ? [makeCssKey(drill.className, drill.shift, drill.section)]
+        : [];
+    setSelectedYear(nextYear);
+    setSelectedDepts(nextDepts);
+    setSelectedCssList(nextCss);
+    setDrillClass(nextCss.length > 0 ? '' : drill.className || '');
+    setDrillShift(nextCss.length > 0 ? '' : drill.shift || '');
+    setDrillSection(nextCss.length > 0 ? '' : drill.section || '');
+    setDrillGroup(drill.group || '');
+    setDrillCategory(drill.category || '');
+    setQuickChip('active');
+    setAppliedFilter({
+      year: nextYear,
+      departments: nextDepts,
+      cssList: nextCss,
+      className: nextCss.length > 0 ? undefined : drill.className,
+      shift: nextCss.length > 0 ? undefined : drill.shift,
+      section: nextCss.length > 0 ? undefined : drill.section,
+      group: drill.group,
+      category: drill.category,
+    });
+    setCurrentPage(1);
+    setFeedback({
+      type: 'success',
+      text: tx(
+        'Summary filter applied automatically.',
+        'সারাংশ থেকে নির্বাচিত ফিল্টার স্বয়ংক্রিয়ভাবে প্রয়োগ হয়েছে।'
+      ),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institute.id]);
 
   useEffect(() => {
     if (!selectedYear && defaultYear) {
@@ -852,6 +935,15 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
       setAppliedFilter((prev) => (prev.year ? prev : { ...prev, year: defaultYear }));
     }
   }, [defaultYear, selectedYear]);
+
+  useEffect(() => {
+    if (selectedYear || selectedDepts.length > 0) {
+      saveSharedReportFilter(institute.id, {
+        year: selectedYear,
+        dept: selectedDepts[0] || '',
+      });
+    }
+  }, [institute.id, selectedYear, selectedDepts]);
 
   const cssOptions = useMemo<SelectOption[]>(() => {
     const deptFilterSet = new Set(selectedDepts.map((d) => d.trim().toLowerCase()));
@@ -879,7 +971,6 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     });
 
     students.forEach((s) => {
-      if (s.status !== 'active') return;
       if (selectedYear && (s.academicYear || '').trim() !== selectedYear) return;
       addCombo(s.department || 'School', s.className || '', s.shift || '', s.section || '');
     });
@@ -908,26 +999,67 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
   }, [cssOptions, selectedCssList]);
 
   const handleSearch = () => {
+    setDrillClass('');
+    setDrillShift('');
+    setDrillSection('');
+    setDrillGroup('');
+    setDrillCategory('');
     setAppliedFilter({
       year: selectedYear.trim(),
       departments: [...selectedDepts],
       cssList: [...selectedCssList],
+    });
+    saveSharedReportFilter(institute.id, {
+      year: selectedYear.trim(),
+      dept: selectedDepts[0] || '',
     });
     setCurrentPage(1);
     setSelectedRowIds(new Set());
     setFeedback(null);
   };
 
+  const clearDrillTags = () => {
+    setDrillClass('');
+    setDrillShift('');
+    setDrillSection('');
+    setDrillGroup('');
+    setDrillCategory('');
+    setAppliedFilter((prev) => ({
+      year: prev.year,
+      departments: prev.departments,
+      cssList: prev.cssList,
+    }));
+    setCurrentPage(1);
+  };
+
   const handleClearAll = () => {
     setSelectedYear(defaultYear);
     setSelectedDepts([]);
     setSelectedCssList([]);
+    setDrillClass('');
+    setDrillShift('');
+    setDrillSection('');
+    setDrillGroup('');
+    setDrillCategory('');
     setAppliedFilter({ year: defaultYear, departments: [], cssList: [] });
     setKeyword('');
+    setQuickChip('active');
     setSelectedRowIds(new Set());
     setCurrentPage(1);
     setFeedback(null);
   };
+
+  const applyPreset = (presetId: string) => {
+    const preset = STUDENT_LIST_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    const validKeys = preset.columns.filter((k) => ALL_COLUMNS.some((c) => c.key === k));
+    setSelectedColKeys(validKeys);
+    setActivePresetId(presetId);
+  };
+
+  const hasDrillTags = Boolean(
+    drillClass || drillShift || drillSection || drillGroup || drillCategory
+  );
 
   const activeColumns = useMemo<ListColumnDef[]>(() => {
     const keySet = new Set(selectedColKeys);
@@ -935,27 +1067,91 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
   }, [selectedColKeys]);
 
   const toggleColumn = (key: string) => {
+    setActivePresetId('');
     setSelectedColKeys((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
     );
   };
 
-  const filteredStudents = useMemo<StudentRecord[]>(() => {
+  // Scope matched by Year/Dept/CSS/Drilldown BEFORE quick status/missing-data chips & keyword
+  const scopedStudents = useMemo<StudentRecord[]>(() => {
     const deptSet = new Set(appliedFilter.departments.map((d) => d.trim().toLowerCase()));
     const cssSet = new Set(appliedFilter.cssList);
+
+    return students.filter((s) => {
+      if (appliedFilter.year && (s.academicYear || '').trim() !== appliedFilter.year) return false;
+      if (deptSet.size > 0) {
+        const dept = (s.department || 'School').trim().toLowerCase();
+        if (!deptSet.has(dept)) return false;
+      }
+      if (cssSet.size > 0) {
+        const key = makeCssKey(s.className || '', s.shift || '', s.section || '');
+        if (!cssSet.has(key)) return false;
+      }
+      if (
+        appliedFilter.className &&
+        (s.className || '').trim().toLowerCase() !== appliedFilter.className.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        appliedFilter.shift &&
+        (s.shift || '').trim().toLowerCase() !== appliedFilter.shift.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        appliedFilter.section &&
+        (s.section || '').trim().toLowerCase() !== appliedFilter.section.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        appliedFilter.group &&
+        ((s.group || 'Common').trim().toLowerCase() !== appliedFilter.group.trim().toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        appliedFilter.category &&
+        ((s.category || 'General').trim().toLowerCase() !==
+          appliedFilter.category.trim().toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [appliedFilter, students]);
+
+  const chipCounts = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    let noPhoto = 0;
+    let noPhone = 0;
+    for (const s of scopedStudents) {
+      if (s.status === 'active') active += 1;
+      else inactive += 1;
+      if (!(s.photoUrl || '').trim()) noPhoto += 1;
+      if (!(s.guardianPhone || s.fatherPhone || s.motherPhone || s.studentMobile || '').trim()) {
+        noPhone += 1;
+      }
+    }
+    return { all: scopedStudents.length, active, inactive, noPhoto, noPhone };
+  }, [scopedStudents]);
+
+  const filteredStudents = useMemo<StudentRecord[]>(() => {
     const q = keyword.trim().toLowerCase();
 
-    return students
+    return scopedStudents
       .filter((s) => {
-        if (s.status !== 'active') return false;
-        if (appliedFilter.year && (s.academicYear || '').trim() !== appliedFilter.year) return false;
-        if (deptSet.size > 0) {
-          const dept = (s.department || 'School').trim().toLowerCase();
-          if (!deptSet.has(dept)) return false;
-        }
-        if (cssSet.size > 0) {
-          const key = makeCssKey(s.className || '', s.shift || '', s.section || '');
-          if (!cssSet.has(key)) return false;
+        if (quickChip === 'active' && s.status !== 'active') return false;
+        if (quickChip === 'inactive' && s.status === 'active') return false;
+        if (quickChip === 'no-photo' && (s.photoUrl || '').trim()) return false;
+        if (
+          quickChip === 'no-phone' &&
+          (s.guardianPhone || s.fatherPhone || s.motherPhone || s.studentMobile || '').trim()
+        ) {
+          return false;
         }
         if (q) {
           const haystack = [
@@ -997,7 +1193,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         }
         return (a.studentCode || '').localeCompare(b.studentCode || '');
       });
-  }, [appliedFilter, keyword, students]);
+  }, [keyword, quickChip, scopedStudents]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / rowsPerPage));
   const safePage = Math.min(currentPage, totalPages);
@@ -1055,8 +1251,14 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     [filteredStudents, selectedRowIds]
   );
 
+  // If specific rows are checked, export those; otherwise export all filtered rows seamlessly
+  const rowsToExport = useMemo(
+    () => (selectedRowsForExport.length > 0 ? selectedRowsForExport : filteredStudents),
+    [filteredStudents, selectedRowsForExport]
+  );
+
   const exportDisabled =
-    selectedRowsForExport.length === 0 || activeColumns.length === 0 || exportingType !== null;
+    rowsToExport.length === 0 || activeColumns.length === 0 || exportingType !== null;
 
   const handleExportExcel = async () => {
     if (exportDisabled) return;
@@ -1065,20 +1267,27 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
     try {
       const XLSX = await import('xlsx');
+      const isBn = reportLang === 'bn';
       const exportCols = activeColumns.filter((c) => !c.isPhoto);
-      const headers = ['SL', ...exportCols.map((c) => c.label)];
-      const dataRows = selectedRowsForExport.map((s, idx) => [
+      const headers = [isBn ? 'ক্র.' : 'SL', ...exportCols.map((c) => c.label)];
+      const dataRows = rowsToExport.map((s, idx) => [
         idx + 1,
         ...exportCols.map((c) => c.getValue(s) || '—'),
       ]);
 
       const sheetData = [
-        [institute.name],
-        ['Active Students: List Report'],
+        [isBn && institute.nameBn ? institute.nameBn : institute.name],
+        [isBn ? 'শিক্ষার্থী তালিকা প্রতিবেদন' : 'Student List Report'],
         [
-          `Academic Year: ${appliedFilter.year || 'All'}`,
-          `Departments: ${appliedFilter.departments.length > 0 ? appliedFilter.departments.join(', ') : 'All'}`,
-          `Total Exported: ${selectedRowsForExport.length}`,
+          `${isBn ? 'শিক্ষাবর্ষ' : 'Academic Year'}: ${appliedFilter.year || (isBn ? 'সব' : 'All')}`,
+          `${isBn ? 'বিভাগ' : 'Departments'}: ${
+            appliedFilter.departments.length > 0
+              ? appliedFilter.departments.join(', ')
+              : isBn
+              ? 'সব'
+              : 'All'
+          }`,
+          `${isBn ? 'মোট শিক্ষার্থী' : 'Total Exported'}: ${rowsToExport.length}`,
         ],
         [],
         headers,
@@ -1089,9 +1298,15 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Student List');
       XLSX.writeFile(wb, `student_list_${appliedFilter.year || 'all'}.xlsx`);
-      setFeedback({ type: 'success', text: 'Excel downloaded successfully.' });
+      setFeedback({
+        type: 'success',
+        text: tx('Excel downloaded successfully.', 'এক্সেল ফাইল সফলভাবে ডাউনলোড হয়েছে।'),
+      });
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to generate Excel file. Please try again.' });
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate Excel file.', 'এক্সেল ফাইল তৈরি করা যায়নি।'),
+      });
     } finally {
       setExportingType(null);
     }
@@ -1102,11 +1317,50 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     setExportingType(orientation === 'portrait' ? 'pdf-portrait' : 'pdf-landscape');
     setFeedback(null);
 
+    const isBn = reportLang === 'bn';
     const exportCols = activeColumns.filter((c) => !c.isPhoto);
-    const rowsPerPdfPage = orientation === 'landscape' ? 18 : 26;
-    const chunks: StudentRecord[][] = [];
-    for (let i = 0; i < selectedRowsForExport.length; i += rowsPerPdfPage) {
-      chunks.push(selectedRowsForExport.slice(i, i + rowsPerPdfPage));
+    const rowsPerPdfPage = orientation === 'landscape' ? 17 : 24;
+
+    // Build page chunks; when classPageBreak is enabled, start each class on a fresh page
+    interface PdfChunk {
+      classTitle: string;
+      rows: StudentRecord[];
+      startSerial: number;
+      showSignatures: boolean;
+      sectionLabel: string;
+    }
+    const chunks: PdfChunk[] = [];
+    if (classPageBreak) {
+      const grouped = new Map<string, StudentRecord[]>();
+      rowsToExport.forEach((s) => {
+        const key = (s.className || 'Unassigned').trim() || 'Unassigned';
+        const list = grouped.get(key) || [];
+        list.push(s);
+        grouped.set(key, list);
+      });
+      Array.from(grouped.entries()).forEach(([cls, list]) => {
+        for (let i = 0; i < list.length; i += rowsPerPdfPage) {
+          const isLastOfClass = i + rowsPerPdfPage >= list.length;
+          chunks.push({
+            classTitle: cls,
+            rows: list.slice(i, i + rowsPerPdfPage),
+            startSerial: i,
+            showSignatures: isLastOfClass,
+            sectionLabel: `${isBn ? 'শ্রেণি' : 'Class'}: ${cls} (${list.length})`,
+          });
+        }
+      });
+    } else {
+      for (let i = 0; i < rowsToExport.length; i += rowsPerPdfPage) {
+        const isLast = i + rowsPerPdfPage >= rowsToExport.length;
+        chunks.push({
+          classTitle: '',
+          rows: rowsToExport.slice(i, i + rowsPerPdfPage),
+          startSerial: i,
+          showSignatures: isLast,
+          sectionLabel: '',
+        });
+      }
     }
 
     const canvasWidth = orientation === 'landscape' ? 1122 : 794;
@@ -1117,8 +1371,13 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     host.style.width = `${canvasWidth}px`;
     host.style.background = '#ffffff';
     host.style.zIndex = '-1';
-    host.style.fontFamily = "'Anek Bangla', 'Noto Sans Bengali', 'Segoe UI', Arial, sans-serif";
+    host.style.fontFamily = "'Hind Siliguri', 'Noto Sans Bengali', 'Inter', Arial, sans-serif";
     document.body.appendChild(host);
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
 
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -1133,7 +1392,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
       const fontSize =
         exportCols.length > 14 ? '8px' : exportCols.length > 9 ? '9px' : '10.5px';
-      const cellPad = exportCols.length > 12 ? '4px 4px' : '6px 6px';
+      const cellPad = exportCols.length > 12 ? '4px 4px' : '5.5px 6px';
 
       for (let pIdx = 0; pIdx < chunks.length; pIdx += 1) {
         const chunk = chunks[pIdx];
@@ -1146,43 +1405,76 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         wrapper.style.background = '#ffffff';
         wrapper.style.color = '#03312f';
 
+        // Official Header with Optional Logo
+        const headerRow = document.createElement('div');
+        headerRow.style.display = 'flex';
+        headerRow.style.alignItems = 'center';
+        headerRow.style.justifyContent = 'center';
+        headerRow.style.gap = '12px';
+        headerRow.style.borderBottom = '2px solid #075a54';
+        headerRow.style.paddingBottom = '10px';
+        headerRow.style.marginBottom = '10px';
+
+        if (institute.logoDataUrl) {
+          const logo = document.createElement('img');
+          logo.src = institute.logoDataUrl;
+          logo.crossOrigin = 'anonymous';
+          logo.style.width = '46px';
+          logo.style.height = '46px';
+          logo.style.objectFit = 'contain';
+          logo.style.borderRadius = '6px';
+          headerRow.appendChild(logo);
+        }
+
+        const headerText = document.createElement('div');
+        headerText.style.textAlign = 'center';
+
         const title = document.createElement('div');
-        title.textContent = institute.name;
-        title.style.fontSize = '20px';
+        title.textContent = isBn && institute.nameBn ? institute.nameBn : institute.name;
+        title.style.fontSize = '19px';
         title.style.fontWeight = '700';
-        title.style.textAlign = 'center';
         title.style.color = '#03312f';
-        wrapper.appendChild(title);
+        headerText.appendChild(title);
 
         if (institute.address) {
           const addr = document.createElement('div');
           addr.textContent = institute.address;
-          addr.style.fontSize = '11px';
-          addr.style.textAlign = 'center';
+          addr.style.fontSize = '10.5px';
           addr.style.color = '#0b7369';
-          addr.style.marginTop = '2px';
-          wrapper.appendChild(addr);
+          headerText.appendChild(addr);
         }
 
         const heading = document.createElement('div');
-        heading.textContent = 'Active Students: List Report';
-        heading.style.fontSize = '14px';
+        heading.textContent = isBn ? 'শিক্ষার্থী তালিকা প্রতিবেদন' : 'Student List Report';
+        heading.style.fontSize = '13.5px';
         heading.style.fontWeight = '700';
-        heading.style.textAlign = 'center';
-        heading.style.color = '#075a54';
-        heading.style.marginTop = '8px';
-        wrapper.appendChild(heading);
+        heading.style.color = '#0f8f7f';
+        heading.style.marginTop = '3px';
+        headerText.appendChild(heading);
+
+        const subParts = [
+          `${isBn ? 'শিক্ষাবর্ষ' : 'Year'}: ${appliedFilter.year || (isBn ? 'সব' : 'All')}`,
+          `${isBn ? 'বিভাগ' : 'Dept'}: ${
+            appliedFilter.departments.length > 0
+              ? appliedFilter.departments.join(', ')
+              : isBn
+              ? 'সব'
+              : 'All'
+          }`,
+          `${isBn ? 'মোট' : 'Total'}: ${rowsToExport.length}`,
+          `${isBn ? 'তারিখ' : 'Date'}: ${dateStr}`,
+        ];
+        if (chunk.sectionLabel) subParts.push(chunk.sectionLabel);
 
         const sub = document.createElement('div');
-        sub.textContent = `Academic Year: ${appliedFilter.year || 'All'}  •  Departments: ${
-          appliedFilter.departments.length > 0 ? appliedFilter.departments.join(', ') : 'All'
-        }  •  Total Students: ${selectedRowsForExport.length}`;
-        sub.style.fontSize = '10.5px';
-        sub.style.textAlign = 'center';
+        sub.textContent = subParts.join('  •  ');
+        sub.style.fontSize = '10px';
         sub.style.color = '#12343a';
-        sub.style.marginTop = '3px';
-        sub.style.marginBottom = '12px';
-        wrapper.appendChild(sub);
+        sub.style.marginTop = '2px';
+        headerText.appendChild(sub);
+
+        headerRow.appendChild(headerText);
+        wrapper.appendChild(headerRow);
 
         const table = document.createElement('table');
         table.style.width = '100%';
@@ -1196,7 +1488,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         htr.style.color = '#f0fbf8';
 
         const slTh = document.createElement('th');
-        slTh.textContent = 'SL';
+        slTh.textContent = isBn ? 'ক্র.' : 'SL';
         slTh.style.border = '1px solid #075a54';
         slTh.style.padding = cellPad;
         slTh.style.textAlign = 'center';
@@ -1217,12 +1509,12 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         table.appendChild(thead);
 
         const tbody = document.createElement('tbody');
-        chunk.forEach((student, rIdx) => {
+        chunk.rows.forEach((student, rIdx) => {
           const tr = document.createElement('tr');
           tr.style.background = rIdx % 2 === 1 ? '#eef8f5' : '#ffffff';
 
           const slTd = document.createElement('td');
-          slTd.textContent = String(pIdx * rowsPerPdfPage + rIdx + 1);
+          slTd.textContent = String(chunk.startSerial + rIdx + 1);
           slTd.style.border = '1px solid #c5ebe2';
           slTd.style.padding = cellPad;
           slTd.style.textAlign = 'center';
@@ -1244,8 +1536,36 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         table.appendChild(tbody);
         wrapper.appendChild(table);
 
+        if (chunk.showSignatures) {
+          const sigRow = document.createElement('div');
+          sigRow.style.display = 'flex';
+          sigRow.style.justifyContent = 'space-between';
+          sigRow.style.marginTop = '40px';
+          sigRow.style.padding = '0 16px';
+          sigRow.style.fontSize = '10.5px';
+          sigRow.style.color = '#334155';
+
+          const leftSig = document.createElement('div');
+          leftSig.textContent = isBn ? 'প্রস্তুতকারী / শ্রেণি শিক্ষক' : 'Prepared By / Class Teacher';
+          leftSig.style.borderTop = '1px solid #475569';
+          leftSig.style.paddingTop = '4px';
+          leftSig.style.minWidth = '150px';
+          leftSig.style.textAlign = 'center';
+
+          const rightSig = document.createElement('div');
+          rightSig.textContent = isBn ? 'প্রধান শিক্ষক / অধ্যক্ষ' : 'Headmaster / Principal';
+          rightSig.style.borderTop = '1px solid #475569';
+          rightSig.style.paddingTop = '4px';
+          rightSig.style.minWidth = '150px';
+          rightSig.style.textAlign = 'center';
+
+          sigRow.appendChild(leftSig);
+          sigRow.appendChild(rightSig);
+          wrapper.appendChild(sigRow);
+        }
+
         const footer = document.createElement('div');
-        footer.textContent = `Page ${pIdx + 1} of ${chunks.length}`;
+        footer.textContent = `${isBn ? 'পৃষ্ঠা' : 'Page'} ${pIdx + 1} / ${chunks.length}`;
         footer.style.marginTop = '10px';
         footer.style.fontSize = '9.5px';
         footer.style.textAlign = 'right';
@@ -1273,9 +1593,18 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
       }
 
       pdf.save(`student_list_${appliedFilter.year || 'all'}_${orientation}.pdf`);
-      setFeedback({ type: 'success', text: `PDF (${orientation}) downloaded successfully.` });
+      setFeedback({
+        type: 'success',
+        text: tx(
+          `Official PDF (${orientation}) downloaded.`,
+          `অফিশিয়াল পিডিএফ (${orientation === 'landscape' ? 'ল্যান্ডস্কেপ' : 'পোর্ট্রেট'}) ডাউনলোড হয়েছে।`
+        ),
+      });
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to generate PDF. Please try again.' });
+      setFeedback({
+        type: 'error',
+        text: tx('Failed to generate PDF. Please try again.', 'পিডিএফ তৈরি করা যায়নি। আবার চেষ্টা করুন।'),
+      });
     } finally {
       document.body.removeChild(host);
       setExportingType(null);
@@ -1284,6 +1613,13 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
   return (
     <div className="min-h-full bg-[#eef8f5] -m-3 sm:-m-5 p-[10px] sm:p-[16px]">
+      <StudentReportTabsBar
+        activeMode="stu-rep-list"
+        students={students}
+        yearFilter={selectedYear}
+        onSwitchTab={onSwitchTab}
+      />
+
       {feedback && (
         <div
           className={`mb-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
@@ -1378,15 +1714,85 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         <div className="mb-[14px]">
           <div className="relative mt-[19.5px]">
             <div className="border border-[#b9ddd5] rounded-[8px] bg-white pt-[26px] px-[14px] sm:px-[16px] pb-[14px]">
+              {hasDrillTags && (
+                <div className="mb-3 px-3 py-2 rounded-lg bg-[#eef8f5] border border-[#0f8f7f]/40 flex flex-wrap items-center justify-between gap-2 text-xs text-[#075a54]">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                    <Sparkles className="w-3.5 h-3.5 text-[#0f8f7f]" />
+                    <span>{tx('Drill-down:', 'ড্রিল-ডাউন:')}</span>
+                    {drillClass && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                        {tx('Class', 'শ্রেণি')}: {drillClass}
+                      </span>
+                    )}
+                    {drillShift && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                        {tx('Shift', 'শিফট')}: {drillShift}
+                      </span>
+                    )}
+                    {drillSection && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                        {tx('Section', 'শাখা')}: {drillSection}
+                      </span>
+                    )}
+                    {drillGroup && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                        {tx('Group', 'গ্রুপ')}: {drillGroup}
+                      </span>
+                    )}
+                    {drillCategory && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#b9ddd5]">
+                        {tx('Category', 'ক্যাটাগরি')}: {drillCategory}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearDrillTags}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-semibold cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    {tx('Clear filter', 'ফিল্টার সরান')}
+                  </button>
+                </div>
+              )}
+
+              {/* 1-Click Report Presets Bar */}
+              <div className="mb-3 pb-3 border-b border-[#b9ddd5]/70 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#075a54] mr-1">
+                  <Layers className="w-3.5 h-3.5" />
+                  {tx('Quick Presets:', 'দ্রুত প্রিসেট:')}
+                </span>
+                {STUDENT_LIST_PRESETS.map((preset) => {
+                  const active = activePresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset.id)}
+                      className={`px-3 py-1.5 rounded-lg text-[11.5px] font-semibold border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#075a54] text-white border-[#075a54] shadow-2xs'
+                          : 'bg-[#f4fbf9] text-[#12343a] border-[#b9ddd5] hover:bg-[#e5f8f4] hover:border-[#0f8f7f]/50'
+                      }`}
+                    >
+                      {tx(preset.en, preset.bn)}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
                 <div className="flex items-start gap-2.5 sm:gap-3 flex-1 min-w-0">
                   <div className="w-1.5 h-8 sm:h-9 rounded-full bg-[#0f8f7f] mt-0.5 shrink-0" />
                   <div className="min-w-0">
                     <div className="font-black text-[#03312f] text-sm sm:text-base leading-tight">
-                      Select Columns to Display
+                      {tx('Select Columns to Display', 'দেখানোর জন্য কলাম নির্বাচন করুন')}
                     </div>
                     <div className="text-[#044642] text-[10px] sm:text-[11px] mt-0.5 leading-tight">
-                      Pick the fields you want to see in the table
+                      {tx(
+                        'Pick a preset above or customize individual fields below',
+                        'উপরের প্রিসেট বেছে নিন অথবা নিচে নিজের মতো কলাম সাজান'
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1458,13 +1864,89 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           </div>
         </div>
 
-        {/* Section 2B: Toolbar Row */}
+        {/* Section 2B: Quick Status & Missing-Data Chips + PDF Options */}
+        <div className="mb-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-[#f4fbf9] border border-[#b9ddd5]/80 rounded-xl p-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', en: 'All', bn: 'সব', count: chipCounts.all, cls: 'slate' },
+                { id: 'active', en: 'Active', bn: 'সক্রিয়', count: chipCounts.active, cls: 'emerald' },
+                { id: 'inactive', en: 'Inactive', bn: 'নিষ্ক্রিয়', count: chipCounts.inactive, cls: 'rose' },
+                { id: 'no-photo', en: 'No Photo', bn: 'ছবি নেই', count: chipCounts.noPhoto, cls: 'amber' },
+                { id: 'no-phone', en: 'No Phone', bn: 'ফোন নেই', count: chipCounts.noPhone, cls: 'orange' },
+              ] as const
+            ).map((chip) => {
+              const active = quickChip === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => {
+                    setQuickChip(chip.id);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                    active
+                      ? 'bg-[#075a54] text-white border-[#075a54]'
+                      : 'bg-white text-[#12343a] border-[#b9ddd5] hover:bg-[#e5f8f4]'
+                  }`}
+                >
+                  {tx(chip.en, chip.bn)} ({chip.count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11.5px]">
+            <div className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-[#075a54]">
+                {tx('PDF Header:', 'পিডিএফ ভাষা:')}
+              </span>
+              <div className="inline-flex rounded-md border border-[#b9ddd5] bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setReportLang('en')}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer ${
+                    reportLang === 'en' ? 'bg-[#075a54] text-white' : 'text-[#12343a]'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportLang('bn')}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer ${
+                    reportLang === 'bn' ? 'bg-[#075a54] text-white' : 'text-[#12343a]'
+                  }`}
+                >
+                  BN
+                </button>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-semibold text-[#12343a]">
+              <input
+                type="checkbox"
+                checked={classPageBreak}
+                onChange={(e) => setClassPageBreak(e.target.checked)}
+                className="accent-[#075a54] w-3.5 h-3.5"
+              />
+              <span>{tx('Class-wise Page Break', 'শ্রেণি অনুযায়ী নতুন পৃষ্ঠা')}</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Section 2B-ii: Toolbar Row */}
         <div className="mb-4 flex flex-col lg:flex-row gap-y-3 lg:gap-x-4 lg:items-center justify-between">
           <div className="text-[14px] font-bold text-[#12343a] shrink-0">
-            Total records: {filteredStudents.length}
-            {selectedRowsForExport.length > 0 && (
+            {tx('Total records', 'মোট রেকর্ড')}: {filteredStudents.length}
+            {selectedRowsForExport.length > 0 ? (
               <span className="ml-2 text-[12px] font-semibold text-[#0f8f7f]">
-                ({selectedRowsForExport.length} selected)
+                ({selectedRowsForExport.length} {tx('selected', 'নির্বাচিত')})
+              </span>
+            ) : (
+              <span className="ml-2 text-[11px] font-medium text-[#4c726d]">
+                ({tx('Exports all filtered', 'সব ফিল্টারকৃত রপ্তানি হবে')})
               </span>
             )}
           </div>
@@ -1482,7 +1964,11 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
                 <path d="M14 2V8H20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M8 13H16M8 17H16M12 10V20" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <span>{exportingType === 'excel' ? 'Exporting...' : 'Excel'}</span>
+              <span>
+                {exportingType === 'excel'
+                  ? tx('Exporting...', 'তৈরি হচ্ছে...')
+                  : `${tx('Excel', 'এক্সেল')} (${rowsToExport.length})`}
+              </span>
             </button>
 
             <button
@@ -1490,12 +1976,16 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
               disabled={exportDisabled}
               onClick={() => void handleExportPdf('portrait')}
               className="flex-1 basis-[46%] lg:flex-none lg:min-w-[130px] lg:px-3.5 min-h-[43px] rounded-[8px] px-[6px] py-[7px] flex items-center justify-center gap-1.5 text-white text-[12.5px] font-semibold transition-opacity disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-              style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+              style={{ background: 'linear-gradient(135deg, #075a54 0%, #03312f 100%)' }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                 <path d="M12 3.5V15M12 15L7 10M12 15L17 10M4 14.5V17C4 18.6569 5.34315 20 7 20H17C18.6569 20 20 18.6569 20 17V14.5" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <span>{exportingType === 'pdf-portrait' ? 'Generating...' : 'PDF (Portrait)'}</span>
+              <span>
+                {exportingType === 'pdf-portrait'
+                  ? tx('Generating...', 'তৈরি হচ্ছে...')
+                  : tx('PDF (Portrait)', 'পিডিএফ (পোর্ট্রেট)')}
+              </span>
             </button>
 
             <button
@@ -1503,24 +1993,28 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
               disabled={exportDisabled}
               onClick={() => void handleExportPdf('landscape')}
               className="flex-1 basis-[46%] lg:flex-none lg:min-w-[140px] lg:px-3.5 min-h-[43px] rounded-[8px] px-[6px] py-[7px] flex items-center justify-center gap-1.5 text-white text-[12.5px] font-semibold transition-opacity disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-              style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
+              style={{ background: 'linear-gradient(135deg, #1889a7 0%, #0e687f 100%)' }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                 <path d="M12 3.5V15M12 15L7 10M12 15L17 10M4 14.5V17C4 18.6569 5.34315 20 7 20H17C18.6569 20 20 18.6569 20 17V14.5" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <span>{exportingType === 'pdf-landscape' ? 'Generating...' : 'PDF (Landscape)'}</span>
+              <span>
+                {exportingType === 'pdf-landscape'
+                  ? tx('Generating...', 'তৈরি হচ্ছে...')
+                  : tx('PDF (Landscape)', 'পিডিএফ (ল্যান্ডস্কেপ)')}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={handleClearAll}
-              className="flex-1 basis-[46%] lg:flex-none lg:min-w-[100px] lg:px-3.5 min-h-[43px] rounded-[8px] px-[6px] py-[7px] flex items-center justify-center gap-1.5 text-white text-[12.5px] font-semibold transition-opacity hover:opacity-95 cursor-pointer"
+              className="flex-1 basis-[46%] lg:flex-none lg:min-w-[90px] lg:px-3.5 min-h-[43px] rounded-[8px] px-[6px] py-[7px] flex items-center justify-center gap-1.5 text-white text-[12.5px] font-semibold transition-opacity hover:opacity-95 cursor-pointer"
               style={{ background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                 <path d="M18 6L6 18M6 6L18 18" stroke="white" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <span>Clear</span>
+              <span>{tx('Clear', 'মুছুন')}</span>
             </button>
 
             <input
@@ -1530,7 +2024,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
                 setKeyword(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search by keyword"
+              placeholder={tx('Search name, roll, ID, phone...', 'নাম, রোল, আইডি, ফোন খুঁজুন...')}
               className="w-full lg:w-[240px] h-[43px] rounded-[8px] border border-[#b9ddd5] bg-white px-[10.5px] text-sm text-[#12343a] placeholder:text-[#64748b] outline-none focus:border-[#5dcbbb] focus:ring-2 focus:ring-[#5dcbbb]/20 transition-colors"
               style={{ boxShadow: '0px 1px 2px rgba(18, 18, 23, 0.05)' }}
             />

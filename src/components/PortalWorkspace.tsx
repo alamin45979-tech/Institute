@@ -2328,6 +2328,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               onGoEnroll={() => navigateToScreen('stu-enrollment')}
               onNavigateUpdateTab={(screen) => navigateToScreen(screen)}
               onNavigatePromoTab={(screen) => navigateToScreen(screen)}
+              onNavigateReportTab={(screen) => navigateToScreen(screen)}
             />
           ) : (activeScreen === 'att-take' ||
               activeScreen === 'att-take-exam' ||
