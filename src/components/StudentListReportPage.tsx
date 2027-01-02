@@ -1688,7 +1688,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
     const filterCssLabel = (() => {
       if (appliedFilter.cssList.length > 0) {
         const formatted = appliedFilter.cssList.slice(0, 3).map((k) => {
-          const [cls, shf, sec] = k.split('|||');
+          const [cls, shf, sec] = k.includes('|||') ? k.split('|||') : k.split(' - ');
           return formatCssPart(cls, shf, sec);
         });
         const extra =
@@ -1830,7 +1830,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
           }`,
         ];
         if (filterCssLabel) {
-          subParts.push(`${isBn ? 'শ্রেণি/শাখা' : 'Class/Sec'}: ${filterCssLabel}`);
+          subParts.push(`${isBn ? 'শ্রেণি-শিফট-শাখা' : 'Class-Shift-Sec'}: ${filterCssLabel}`);
         }
         subParts.push(`${isBn ? 'মোট' : 'Total'}: ${localizeDigits(rowsToExport.length, useBnDigits)}`);
         subParts.push(`${isBn ? 'তারিখ' : 'Date'}: ${dateStr}`);
@@ -2051,7 +2051,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
         host.appendChild(wrapper);
 
         const canvas = await html2canvas(wrapper, {
-          scale: 2.25,
+          scale: 3,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
@@ -2059,7 +2059,7 @@ export const StudentListReportPage: React.FC<StudentListReportPageProps> = ({
 
         if (pIdx > 0) pdf.addPage();
         if (hasPhotoCol) {
-          const imgData = canvas.toDataURL('image/jpeg', 0.92);
+          const imgData = canvas.toDataURL('image/jpeg', 0.94);
           pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
         } else {
           const imgData = canvas.toDataURL('image/png');
