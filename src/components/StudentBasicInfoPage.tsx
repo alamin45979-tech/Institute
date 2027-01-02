@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, GripVertical, RotateCcw, X } from 'lucide-react';
+import { CheckCircle2, GripVertical, Languages, RotateCcw, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
   bulkUpdateStudents,
@@ -14,6 +14,7 @@ import {
   sanitizePhoneInput,
   transliterateEnToBn,
 } from '../lib/inputValidation';
+import { loadSharedUpdateFilter, saveSharedUpdateFilter } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -550,13 +551,15 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
   students,
   onStudentsUpdated,
 }) => {
-  const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
-  const defaultDept = masterConfig.departments[0] || '';
+  const savedShared = useMemo(() => loadSharedUpdateFilter(institute.id), [institute.id]);
+  const defaultYear = savedShared?.year || masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
+  const defaultDept = savedShared?.dept || masterConfig.departments[0] || '';
+  const defaultCombo = savedShared?.comboKey || '';
 
   // Filter Card State (draft selection + committed search filter)
   const [fYear, setFYear] = useState<string>(defaultYear);
   const [fDept, setFDept] = useState<string>(defaultDept);
-  const [fComboKey, setFComboKey] = useState<string>('');
+  const [fComboKey, setFComboKey] = useState<string>(defaultCombo);
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     dept: string;
@@ -564,11 +567,12 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
   }>({
     year: defaultYear,
     dept: defaultDept,
-    comboKey: '',
+    comboKey: defaultCombo,
   });
 
   // Table UI State
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [missingFilter, setMissingFilter] = useState<'all' | 'no-photo' | 'no-bn' | 'no-phone' | 'no-dob'>('all');
   const [columnOrder, setColumnOrder] = useState<ColumnKey[]>(loadSavedColumnOrder);
   const [visibleKeys, setVisibleKeys] = useState<ColumnKey[]>(DEFAULT_VISIBLE_KEYS);
   const [dragColKey, setDragColKey] = useState<ColumnKey | null>(null);
@@ -673,10 +677,9 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
     return Boolean(cls && sec);
   }, [appliedFilter.comboKey]);
 
-  // Filtered students based on committed Search filter + inline search box
-  const filteredStudents = useMemo(() => {
+  // Class-scoped base students (before missing-data filter chips)
+  const classBaseStudents = useMemo(() => {
     if (!hasValidFilter) return [];
-    const q = searchQuery.trim().toLowerCase();
     const [cls, sh, sec] = appliedFilter.comboKey.split('|||');
     return students
       .filter((s) => {
@@ -685,35 +688,62 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
         if (cls && s.className !== cls) return false;
         if (sh && s.shift !== sh) return false;
         if (sec && s.section !== sec) return false;
-        if (q) {
-          const hay = [
-            s.studentCode,
-            s.stipendId || '',
-            s.registrationNo || '',
-            s.name,
-            s.nameBn || '',
-            s.roll,
-            s.gender,
-            s.religion,
-            s.bloodGroup || '',
-            s.dateOfBirth || '',
-            s.fatherName || '',
-            s.fatherNameBn || '',
-            s.motherName || '',
-            s.motherNameBn || '',
-            s.guardianPhone,
-            s.session,
-            s.studentType || '',
-            s.residentialType || '',
-          ]
-            .join(' ')
-            .toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
         return true;
       })
       .sort(sortByRollThenName);
-  }, [students, appliedFilter, searchQuery, hasValidFilter]);
+  }, [students, appliedFilter, hasValidFilter]);
+
+  const missingCounts = useMemo(() => {
+    let noPhoto = 0;
+    let noBn = 0;
+    let noPhone = 0;
+    let noDob = 0;
+    for (const s of classBaseStudents) {
+      if (!s.photoUrl || !s.photoUrl.trim()) noPhoto += 1;
+      if (!s.nameBn || !s.nameBn.trim()) noBn += 1;
+      if (!s.guardianPhone || !/^\d{11}$/.test(s.guardianPhone.replace(/\D/g, ''))) noPhone += 1;
+      if (!s.dateOfBirth || !s.dateOfBirth.trim()) noDob += 1;
+    }
+    return { all: classBaseStudents.length, noPhoto, noBn, noPhone, noDob };
+  }, [classBaseStudents]);
+
+  // Filtered students based on committed Search filter + missing-data chip + inline search box
+  const filteredStudents = useMemo(() => {
+    if (!hasValidFilter) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return classBaseStudents.filter((s) => {
+      if (missingFilter === 'no-photo' && s.photoUrl?.trim()) return false;
+      if (missingFilter === 'no-bn' && s.nameBn?.trim()) return false;
+      if (missingFilter === 'no-phone' && /^\d{11}$/.test((s.guardianPhone || '').replace(/\D/g, ''))) return false;
+      if (missingFilter === 'no-dob' && s.dateOfBirth?.trim()) return false;
+      if (q) {
+        const hay = [
+          s.studentCode,
+          s.stipendId || '',
+          s.registrationNo || '',
+          s.name,
+          s.nameBn || '',
+          s.roll,
+          s.gender,
+          s.religion,
+          s.bloodGroup || '',
+          s.dateOfBirth || '',
+          s.fatherName || '',
+          s.fatherNameBn || '',
+          s.motherName || '',
+          s.motherNameBn || '',
+          s.guardianPhone,
+          s.session,
+          s.studentType || '',
+          s.residentialType || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [classBaseStudents, searchQuery, missingFilter, hasValidFilter]);
 
   // Pagination calculations
   const totalCount = filteredStudents.length;
@@ -856,9 +886,68 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
     }
     setFeedback(null);
     setAppliedFilter({ year: fYear, dept: fDept, comboKey: fComboKey });
+    saveSharedUpdateFilter(institute.id, { year: fYear, dept: fDept, comboKey: fComboKey });
     setSelectedIds(new Set());
     setDrafts({});
+    setMissingFilter('all');
     setPage(1);
+  };
+
+  const handleAutoFillBanglaNames = () => {
+    if (!canEdit || classBaseStudents.length === 0) return;
+    let filledCount = 0;
+    const nextDrafts = { ...drafts };
+    const nextSelected = new Set(selectedIds);
+
+    for (const s of classBaseStudents) {
+      const existingPatch: Partial<StudentRecord> = { ...(nextDrafts[s.id] || {}) };
+      let changed = false;
+      const enName = (existingPatch.name ?? s.name ?? '').trim();
+      const bnName = (existingPatch.nameBn ?? s.nameBn ?? '').trim();
+      if (!bnName && enName) {
+        existingPatch.nameBn = transliterateEnToBn(enName);
+        changed = true;
+      }
+      const enFather = (existingPatch.fatherName ?? s.fatherName ?? '').trim();
+      const bnFather = (existingPatch.fatherNameBn ?? s.fatherNameBn ?? '').trim();
+      if (!bnFather && enFather) {
+        existingPatch.fatherNameBn = transliterateEnToBn(enFather);
+        changed = true;
+      }
+      const enMother = (existingPatch.motherName ?? s.motherName ?? '').trim();
+      const bnMother = (existingPatch.motherNameBn ?? s.motherNameBn ?? '').trim();
+      if (!bnMother && enMother) {
+        existingPatch.motherNameBn = transliterateEnToBn(enMother);
+        changed = true;
+      }
+      if (changed) {
+        nextDrafts[s.id] = existingPatch;
+        nextSelected.add(s.id);
+        filledCount += 1;
+      }
+    }
+
+    if (filledCount === 0) {
+      setFeedback({
+        type: 'success',
+        text: 'এই শ্রেণির সকল শিক্ষার্থীর বাংলা নাম ইতিমধ্যে পূরণ করা আছে।',
+      });
+      return;
+    }
+
+    setDrafts(nextDrafts);
+    setSelectedIds(nextSelected);
+    setVisibleKeys((prev) => {
+      const next = [...prev];
+      (['nameBn', 'fatherNameBn', 'motherNameBn'] as ColumnKey[]).forEach((k) => {
+        if (!next.includes(k)) next.push(k);
+      });
+      return next;
+    });
+    setFeedback({
+      type: 'success',
+      text: `${filledCount} জন শিক্ষার্থীর ফাঁকা বাংলা নাম অটো তৈরি করা হয়েছে। যাচাই করে "Update Selected" ক্লিক করুন।`,
+    });
   };
 
   const getFieldValue = (student: StudentRecord, key: ColumnKey): string => {
@@ -2062,6 +2151,64 @@ export const StudentBasicInfoPage: React.FC<StudentBasicInfoPageProps> = ({
               </span>
             </motion.button>
           </div>
+
+          {/* Missing-Data Quick Filter Chips & 1-Click Auto-Fill Bangla Names */}
+          {hasValidFilter && (
+            <div className="px-4 py-2 border-b border-[#c5ebe2] bg-[#f4fbf9]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `সব (${missingCounts.all})` },
+                    { id: 'no-photo', label: `ছবি নেই (${missingCounts.noPhoto})` },
+                    { id: 'no-bn', label: `বাংলা নাম নেই (${missingCounts.noBn})` },
+                    { id: 'no-phone', label: `মোবাইল নেই (${missingCounts.noPhone})` },
+                    { id: 'no-dob', label: `জন্মতারিখ নেই (${missingCounts.noDob})` },
+                  ] as const
+                ).map((chip) => {
+                  const active = missingFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => {
+                        setMissingFilter(chip.id);
+                        setPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-full font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#075a54] text-white border-[#075a54]'
+                          : 'bg-white text-[#12343a] border-[#b9ddd5] hover:bg-[#eef8f5]'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {Object.keys(drafts).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDrafts({})}
+                    className="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    পরিবর্তিত: {Object.keys(drafts).length} (বাতিল)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleAutoFillBanglaNames}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef8f5] border border-[#0f8f7f]/40 text-[#075a54] font-semibold hover:bg-[#ddf0eb] cursor-pointer"
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    <span>সব বাংলা নাম তৈরি</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Scrollable Data Table */}
           <div className="overflow-x-auto">

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, Trash2, X } from 'lucide-react';
 import { bulkUpdateStudents, deleteStudentsBatch } from '../services/studentService';
+import { loadSharedUpdateFilter, saveSharedUpdateFilter } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -297,20 +298,37 @@ export const StudentStatusPage: React.FC<StudentStatusPageProps> = ({
   students,
   onStudentsUpdated,
 }) => {
+  const savedShared = useMemo(() => loadSharedUpdateFilter(institute.id), [institute.id]);
   const defaultYear =
-    masterConfig.activeYear || masterConfig.academicYears[0] || String(new Date().getFullYear());
+    savedShared?.year ||
+    masterConfig.activeYear ||
+    masterConfig.academicYears[0] ||
+    String(new Date().getFullYear());
+  const defaultDept = savedShared?.dept || '';
+  const defaultCombo = savedShared?.comboKey || '';
+  const [initCls, initSh, initSec] = defaultCombo ? defaultCombo.split('|||') : ['', '', ''];
 
   // Top filter state
   const [fYear, setFYear] = useState<string>(defaultYear);
-  const [fDept, setFDept] = useState<string>('');
-  const [fComboKey, setFComboKey] = useState<string>('');
+  const [fDept, setFDept] = useState<string>(defaultDept);
+  const [fComboKey, setFComboKey] = useState<string>(defaultCombo);
   const [appliedFilters, setAppliedFilters] = useState<{
     year: string;
     dept: string;
     className: string;
     shift: string;
     section: string;
-  } | null>(null);
+  } | null>(
+    defaultYear && defaultDept && initCls && initSec
+      ? {
+          year: defaultYear,
+          dept: defaultDept,
+          className: initCls,
+          shift: initSh || '',
+          section: initSec,
+        }
+      : null
+  );
 
   // Table state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -438,6 +456,7 @@ export const StudentStatusPage: React.FC<StudentStatusPageProps> = ({
       shift: combo.shift,
       section: combo.section,
     });
+    saveSharedUpdateFilter(institute.id, { year: fYear, dept: fDept, comboKey: fComboKey });
     setSelectedIds(new Set());
     setKeyword('');
     setPage(1);

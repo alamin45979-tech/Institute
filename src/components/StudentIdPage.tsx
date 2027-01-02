@@ -4,6 +4,7 @@ import { CheckCircle2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { sanitizeDigitsOnly, transliterateEnToBn } from '../lib/inputValidation';
 import { bulkUpdateStudents, isValidSixDigitStudentCode } from '../services/studentService';
+import { loadSharedUpdateFilter, saveSharedUpdateFilter } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -399,18 +400,24 @@ export const StudentIdPage: React.FC<StudentIdPageProps> = ({
   students,
   onStudentsUpdated,
 }) => {
-  const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '';
-  const defaultDept = masterConfig.departments[0] || '';
+  const savedShared = useMemo(() => loadSharedUpdateFilter(institute.id), [institute.id]);
+  const defaultYear = savedShared?.year || masterConfig.activeYear || masterConfig.academicYears[0] || '';
+  const defaultDept = savedShared?.dept || masterConfig.departments[0] || '';
+  const defaultCombo = savedShared?.comboKey || '';
 
   // Filter Card state
   const [fYear, setFYear] = useState<string>(defaultYear);
   const [fDept, setFDept] = useState<string>(defaultDept);
-  const [fComboKey, setFComboKey] = useState<string>('');
+  const [fComboKey, setFComboKey] = useState<string>(defaultCombo);
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     dept: string;
     comboKey: string;
-  } | null>(null);
+  } | null>(
+    defaultYear && defaultDept && defaultCombo
+      ? { year: defaultYear, dept: defaultDept, comboKey: defaultCombo }
+      : null
+  );
 
   // Visible columns (exact 8 defaults from HTML)
   const [visibleKeys, setVisibleKeys] = useState<ColumnKey[]>(DEFAULT_VISIBLE_KEYS);
@@ -534,6 +541,7 @@ export const StudentIdPage: React.FC<StudentIdPageProps> = ({
   const handleSearch = () => {
     if (!canSearch) return;
     setAppliedFilter({ year: fYear, dept: fDept, comboKey: fComboKey });
+    saveSharedUpdateFilter(institute.id, { year: fYear, dept: fDept, comboKey: fComboKey });
     setSelectedIds(new Set());
     setDraftCodes({});
     setStagedExcel(null);

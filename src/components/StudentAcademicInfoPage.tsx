@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, X } from 'lucide-react';
 import { bulkUpdateStudents } from '../services/studentService';
+import { loadSharedUpdateFilter, saveSharedUpdateFilter } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -360,18 +361,24 @@ export const StudentAcademicInfoPage: React.FC<StudentAcademicInfoPageProps> = (
   students,
   onStudentsUpdated,
 }) => {
-  const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '';
-  const defaultDept = masterConfig.departments[0] || '';
+  const savedShared = useMemo(() => loadSharedUpdateFilter(institute.id), [institute.id]);
+  const defaultYear = savedShared?.year || masterConfig.activeYear || masterConfig.academicYears[0] || '';
+  const defaultDept = savedShared?.dept || masterConfig.departments[0] || '';
+  const defaultCombo = savedShared?.comboKey || '';
 
   // Filter Card state
   const [fYear, setFYear] = useState<string>(defaultYear);
   const [fDept, setFDept] = useState<string>(defaultDept);
-  const [fComboKey, setFComboKey] = useState<string>('');
+  const [fComboKey, setFComboKey] = useState<string>(defaultCombo);
   const [appliedFilter, setAppliedFilter] = useState<{
     year: string;
     dept: string;
     comboKey: string;
-  } | null>(null);
+  } | null>(
+    defaultYear && defaultDept && defaultCombo
+      ? { year: defaultYear, dept: defaultDept, comboKey: defaultCombo }
+      : null
+  );
 
   // Table state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -490,6 +497,7 @@ export const StudentAcademicInfoPage: React.FC<StudentAcademicInfoPageProps> = (
   const handleSearch = () => {
     if (!canSearch) return;
     setAppliedFilter({ year: fYear, dept: fDept, comboKey: fComboKey });
+    saveSharedUpdateFilter(institute.id, { year: fYear, dept: fDept, comboKey: fComboKey });
     setSelectedIds(new Set());
     setPage(1);
     setFeedback(null);

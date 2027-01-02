@@ -36,6 +36,8 @@ import { StudentPromoWithoutMeritPage } from './StudentPromoWithoutMeritPage';
 import { StudentReligionSummaryPage } from './StudentReligionSummaryPage';
 import { StudentStatusPage } from './StudentStatusPage';
 import { StudentTotalSummaryPage } from './StudentTotalSummaryPage';
+import { StudentUpdateTabsBar } from './StudentUpdateTabsBar';
+import type { StudentUpdateScreenId } from '../lib/studentUpdateShared';
 import type {
   AcademicMasterPayload,
   ClassMappingsPayload,
@@ -73,6 +75,7 @@ interface StudentInfoSuiteProps {
   students: StudentRecord[];
   onStudentsUpdated: (allStudents: StudentRecord[], nextStats: InstituteStats) => void;
   onGoEnroll: () => void;
+  onNavigateUpdateTab?: (screen: StudentUpdateScreenId) => void;
 }
 
 const GENDERS: StudentGender[] = ['Male', 'Female'];
@@ -114,6 +117,7 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
   students,
   onStudentsUpdated,
   onGoEnroll,
+  onNavigateUpdateTab,
 }) => {
   const { tx } = useLanguage();
   const defaultYear = masterConfig.activeYear || masterConfig.academicYears[0] || '2026';
@@ -962,73 +966,79 @@ export const StudentInfoSuite: React.FC<StudentInfoSuiteProps> = ({
     }
   };
 
-  if (mode === 'stu-update-basic') {
+  if (
+    mode === 'stu-update-basic' ||
+    mode === 'stu-update-academic' ||
+    mode === 'stu-update-id' ||
+    mode === 'stu-update-other' ||
+    mode === 'stu-update-status'
+  ) {
     return (
-      <StudentBasicInfoPage
-        institute={institute}
-        currentUid={currentUid}
-        canEdit={canEdit}
-        masterConfig={masterConfig}
-        mappingsConfig={mappingsConfig}
-        students={students}
-        onStudentsUpdated={onStudentsUpdated}
-      />
-    );
-  }
-
-  if (mode === 'stu-update-academic') {
-    return (
-      <StudentAcademicInfoPage
-        institute={institute}
-        currentUid={currentUid}
-        canEdit={canEdit}
-        masterConfig={masterConfig}
-        mappingsConfig={mappingsConfig}
-        students={students}
-        onStudentsUpdated={onStudentsUpdated}
-      />
-    );
-  }
-
-  if (mode === 'stu-update-id') {
-    return (
-      <StudentIdPage
-        institute={institute}
-        currentUid={currentUid}
-        canEdit={canEdit}
-        masterConfig={masterConfig}
-        mappingsConfig={mappingsConfig}
-        students={students}
-        onStudentsUpdated={onStudentsUpdated}
-      />
-    );
-  }
-
-  if (mode === 'stu-update-other') {
-    return (
-      <StudentOtherInfoPage
-        institute={institute}
-        currentUid={currentUid}
-        canEdit={canEdit}
-        masterConfig={masterConfig}
-        mappingsConfig={mappingsConfig}
-        students={students}
-        onStudentsUpdated={onStudentsUpdated}
-      />
-    );
-  }
-
-  if (mode === 'stu-update-status') {
-    return (
-      <StudentStatusPage
-        institute={institute}
-        currentUid={currentUid}
-        canEdit={canEdit}
-        masterConfig={masterConfig}
-        mappingsConfig={mappingsConfig}
-        students={students}
-        onStudentsUpdated={onStudentsUpdated}
-      />
+      <div>
+        {onNavigateUpdateTab && (
+          <StudentUpdateTabsBar
+            instituteId={institute.id}
+            activeMode={mode}
+            students={students}
+            onSwitchTab={onNavigateUpdateTab}
+          />
+        )}
+        {mode === 'stu-update-basic' && (
+          <StudentBasicInfoPage
+            institute={institute}
+            currentUid={currentUid}
+            canEdit={canEdit}
+            masterConfig={masterConfig}
+            mappingsConfig={mappingsConfig}
+            students={students}
+            onStudentsUpdated={onStudentsUpdated}
+          />
+        )}
+        {mode === 'stu-update-academic' && (
+          <StudentAcademicInfoPage
+            institute={institute}
+            currentUid={currentUid}
+            canEdit={canEdit}
+            masterConfig={masterConfig}
+            mappingsConfig={mappingsConfig}
+            students={students}
+            onStudentsUpdated={onStudentsUpdated}
+          />
+        )}
+        {mode === 'stu-update-id' && (
+          <StudentIdPage
+            institute={institute}
+            currentUid={currentUid}
+            canEdit={canEdit}
+            masterConfig={masterConfig}
+            mappingsConfig={mappingsConfig}
+            students={students}
+            onStudentsUpdated={onStudentsUpdated}
+          />
+        )}
+        {mode === 'stu-update-other' && (
+          <StudentOtherInfoPage
+            institute={institute}
+            currentUid={currentUid}
+            canEdit={canEdit}
+            masterConfig={masterConfig}
+            mappingsConfig={mappingsConfig}
+            students={students}
+            onStudentsUpdated={onStudentsUpdated}
+          />
+        )}
+        {mode === 'stu-update-status' && (
+          <StudentStatusPage
+            institute={institute}
+            currentUid={currentUid}
+            canEdit={canEdit}
+            masterConfig={masterConfig}
+            mappingsConfig={mappingsConfig}
+            students={students}
+            onStudentsUpdated={onStudentsUpdated}
+          />
+        )}
+      </div>
     );
   }
 
