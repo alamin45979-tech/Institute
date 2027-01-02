@@ -472,6 +472,12 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
     return Boolean(g) && g !== 'common' && g !== 'general' && g !== 'n/a' && g !== '-';
   })();
   const instituteHeading = isBn && institute.nameBn ? institute.nameBn : institute.name;
+  const instituteAddress =
+    isBn && assets?.addressBn?.trim() ? assets.addressBn.trim() : institute.address;
+  const principalDisplayName =
+    isBn && assets?.principalNameBn?.trim()
+      ? assets.principalNameBn.trim()
+      : institute.principalName;
   const showCtColumn = useMemo(
     () =>
       displayRows.some(
@@ -820,17 +826,17 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   className={`${
                     isCenterLogo
                       ? desk
-                        ? 'text-[17px]'
-                        : 'text-[15px] sm:text-[17px] print:text-[16.5px]'
-                      : desk
                         ? 'text-[19px]'
-                        : 'text-base sm:text-[19px] print:text-[18px]'
+                        : 'text-[17px] sm:text-[19px] print:text-[18.5px]'
+                      : desk
+                        ? 'text-[22px]'
+                        : 'text-lg sm:text-[22px] print:text-[21px]'
                   } font-extrabold leading-tight tracking-tight ${theme.titleText} ${useSerifHeading ? 'font-serif' : ''}`}
                 >
                   {instituteHeading}
                 </h2>
                 <p className="text-[10px] text-slate-600 mt-0.5 leading-snug">
-                  {institute.address}
+                  {instituteAddress}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[9.5px] font-semibold text-slate-700 mt-0.5">
                   {institute.code && (
@@ -882,7 +888,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                       <tr className={`font-bold border-b ${theme.scaleSubHead}`}>
                         <th className="py-0.5 px-1.5 text-left">{tx('Marks', 'নম্বর')}</th>
                         <th className="py-0.5 px-1 text-center">{tx('Grade', 'গ্রেড')}</th>
-                        <th className="py-0.5 px-1.5 text-right">{tx('GP', 'জিপি')}</th>
+                        <th className="py-0.5 px-1.5 text-right">{tx('GP', 'পয়েন্ট')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80">
@@ -1125,9 +1131,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </th>
                   <th
                     rowSpan={2}
-                    className={`py-1 px-1.5 text-center w-[42px] align-middle ${theadCellBorder}`}
+                    className={`py-1 px-1.5 text-center w-[52px] align-middle whitespace-nowrap ${theadCellBorder}`}
                   >
-                    {tx('Full', 'পূর্ণ')}
+                    {tx('Full', 'পূর্ণমান')}
                   </th>
                   <th
                     colSpan={showCtColumn ? 4 : 3}
@@ -1139,9 +1145,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </th>
                   <th
                     rowSpan={2}
-                    className={`py-1 px-1.5 text-center w-[54px] align-middle ${theadCellBorder}`}
+                    className={`py-1 px-1.5 text-center w-[56px] align-middle leading-[1.15] ${theadCellBorder}`}
                   >
-                    {tx('Total', 'মোট')}
+                    {tx('Total', 'মোট নম্বর')}
                   </th>
                   {options.showHighest && (
                     <th
@@ -1159,9 +1165,9 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   </th>
                   <th
                     rowSpan={2}
-                    className="py-1 px-1.5 text-center w-[44px] align-middle"
+                    className="py-1 px-1 text-center w-[52px] align-middle leading-[1.15]"
                   >
-                    {tx('GP', 'জিপি')}
+                    {tx('GP', 'গ্রেড পয়েন্ট')}
                   </th>
                 </tr>
                 <tr className={`font-semibold text-[9.5px] ${theadClass}`}>
@@ -1513,7 +1519,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                 <div className="text-[8px] font-semibold uppercase tracking-wide text-slate-500">
                   {resultDoc.gradingScale === 'cgpa4'
                     ? tx('Final CGPA', 'চূড়ান্ত সিজিপিএ')
-                    : tx('Final GPA', 'চূড়ান্ত জিপিএ')}
+                    : tx('Final GPA', 'গ্রেড পয়েন্ট')}
                 </div>
                 <div
                   className={`text-[15px] font-extrabold font-mono-num mt-0.5 leading-tight ${
@@ -1795,7 +1801,7 @@ export const AcademicTranscriptSheet: React.FC<AcademicTranscriptSheetProps> = (
                   {tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')}
                 </div>
                 <div className="text-[8px] text-slate-500 truncate">
-                  {institute.principalName || tx('Signature & Seal', 'স্বাক্ষর ও সিল')}
+                  {principalDisplayName || tx('Signature & Seal', 'স্বাক্ষর ও সিল')}
                 </div>
               </div>
             </div>

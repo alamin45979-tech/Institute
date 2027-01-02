@@ -13,6 +13,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileImage,
   FileSpreadsheet,
   FileText,
   ImagePlus,
@@ -242,6 +243,8 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
   const [singlePrintRow, setSinglePrintRow] = useState<ExamStudentTabulationRow | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [singleRowPdfId, setSingleRowPdfId] = useState<string | null>(null);
+  const [downloadingJpg, setDownloadingJpg] = useState(false);
+  const [singleRowJpgId, setSingleRowJpgId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'passed' | 'failed' | 'a-plus' | 'no-photo'>('all');
@@ -596,6 +599,11 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     }
   };
 
+  const buildSingleMarksheetFileName = (stuRow: ExamStudentTabulationRow) => {
+    const raw = `${stuRow.name}_Roll_${stuRow.roll}_${resultDoc?.examTitle || ''}`;
+    return raw.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 72) || 'Marksheet';
+  };
+
   const exportSingleRowPdf = async (stuRow: ExamStudentTabulationRow, fromListButton = false) => {
     if (!resultDoc || bulkPdfProgress) return;
     if (fromListButton) setSingleRowPdfId(stuRow.studentId);
@@ -622,10 +630,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
       const y = margin;
       const imgData = canvas.toDataURL('image/png');
       pdf.addImage(imgData, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
-      const safeName = `${stuRow.roll}_${stuRow.name}_${resultDoc.examTitle}`
-        .replace(/[^a-zA-Z0-9_-]+/g, '_')
-        .slice(0, 64);
-      pdf.save(`Transcript_${safeName}.pdf`);
+      pdf.save(`${buildSingleMarksheetFileName(stuRow)}.pdf`);
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -642,9 +647,47 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
     }
   };
 
+  const exportSingleRowJpg = async (stuRow: ExamStudentTabulationRow, fromListButton = false) => {
+    if (!resultDoc || bulkPdfProgress) return;
+    if (fromListButton) setSingleRowJpgId(stuRow.studentId);
+    else setDownloadingJpg(true);
+    void syncOnlineQrForRows([stuRow], true);
+    try {
+      const canvas = await renderOffscreenSheetToCanvas(stuRow, 2.2);
+      if (!canvas) {
+        throw new Error(tx('Could not prepare marksheet image.', 'মার্কশীটের ছবি প্রস্তুত করা যায়নি।'));
+      }
+      const jpgUrl = canvas.toDataURL('image/jpeg', 0.95);
+      const link = document.createElement('a');
+      link.href = jpgUrl;
+      link.download = `${buildSingleMarksheetFileName(stuRow)}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx('Failed to export JPG.', 'JPG ডাউনলোড করা যায়নি।'),
+      });
+    } finally {
+      bulkCaptureDoneRef.current = null;
+      setBulkCaptureRow(null);
+      if (fromListButton) setSingleRowJpgId(null);
+      else setDownloadingJpg(false);
+    }
+  };
+
   const handleDownloadTranscriptPdf = async () => {
     if (!selectedStudentRow) return;
     await exportSingleRowPdf(selectedStudentRow, false);
+  };
+
+  const handleDownloadTranscriptJpg = async () => {
+    if (!selectedStudentRow) return;
+    await exportSingleRowJpg(selectedStudentRow, false);
   };
 
   const getRowsForBulkAction = () => {
@@ -713,9 +756,10 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x, y, drawW, drawH, undefined, 'FAST');
       }
 
-      const safeFile = `All_Marksheets_${className}_${section}_${resultDoc.examTitle}`
+      const safeFile = `Class_${className}_${section}_Marksheets_${resultDoc.examTitle}`
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
-        .slice(0, 72);
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 76);
       pdf.save(`${safeFile}.pdf`);
       setFeedback({
         type: 'success',
@@ -1744,62 +1788,105 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
         )}
 
         {activeTab === 'signs' && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {(
-              [
-                ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
-                ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
-                ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
-              ] as const
-            ).map(([assetKey, label]) => {
-              const preview = assets[assetKey];
-              return (
-                <div
-                  key={assetKey}
-                  className="bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5"
-                >
-                  <div className="text-[10px] font-semibold text-slate-600 truncate">
-                    {label}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(
+                [
+                  ['teacherSignUrl', tx('Class Teacher', 'শ্রেণি শিক্ষক')],
+                  ['principalSignUrl', tx('Principal / Head', 'অধ্যক্ষ / প্রধান শিক্ষক')],
+                  ['officialSealUrl', tx('Official Seal', 'অফিসিয়াল সিল')],
+                ] as const
+              ).map(([assetKey, label]) => {
+                const preview = assets[assetKey];
+                return (
+                  <div
+                    key={assetKey}
+                    className="bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5"
+                  >
+                    <div className="text-[10px] font-semibold text-slate-600 truncate">
+                      {label}
+                    </div>
+                    <div className="h-11 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden px-1">
+                      {preview ? (
+                        <img
+                          src={preview}
+                          alt={label}
+                          className="max-h-10 max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400">PNG / JPG</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <label className="flex-1 text-center px-2 py-1 text-[10px] font-semibold bg-[#0f4c5c]/10 text-[#0f4c5c] hover:bg-[#0f4c5c]/20 rounded cursor-pointer">
+                        {preview ? tx('Change', 'পরিবর্তন') : tx('Upload', 'আপলোড')}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            void handleUploadAsset(assetKey, f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {preview && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAsset(assetKey)}
+                          title={tx('Remove', 'মুছে ফেলুন')}
+                          className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="h-11 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden px-1">
-                    {preview ? (
-                      <img
-                        src={preview}
-                        alt={label}
-                        className="max-h-10 max-w-full object-contain"
-                      />
-                    ) : (
-                      <span className="text-[10px] text-slate-400">PNG / JPG</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <label className="flex-1 text-center px-2 py-1 text-[10px] font-semibold bg-[#0f4c5c]/10 text-[#0f4c5c] hover:bg-[#0f4c5c]/20 rounded cursor-pointer">
-                      {preview ? tx('Change', 'পরিবর্তন') : tx('Upload', 'আপলোড')}
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0] || null;
-                          void handleUploadAsset(assetKey, f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    {preview && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAsset(assetKey)}
-                        title={tx('Remove', 'মুছে ফেলুন')}
-                        className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                  {tx('Institute Address (Bangla)', 'প্রতিষ্ঠানের ঠিকানা (বাংলা)')}
+                </label>
+                <input
+                  type="text"
+                  value={assets.addressBn || ''}
+                  onChange={(e) => {
+                    const next: TranscriptAssets = { ...assets, addressBn: e.target.value };
+                    setAssets(next);
+                    saveTranscriptAssets(institute.id, next);
+                  }}
+                  placeholder={tx(
+                    'Optional Bangla address for Bangla marksheets...',
+                    'যেমন: গ্রাম: চর থিকা, ডাকঘর: করুণানগর-৩৭৩১, কমলনগর, লক্ষ্মীপুর'
+                  )}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                  {tx('Principal / Head Name (Bangla)', 'অধ্যক্ষ / প্রধান শিক্ষকের নাম (বাংলা)')}
+                </label>
+                <input
+                  type="text"
+                  value={assets.principalNameBn || ''}
+                  onChange={(e) => {
+                    const next: TranscriptAssets = { ...assets, principalNameBn: e.target.value };
+                    setAssets(next);
+                    saveTranscriptAssets(institute.id, next);
+                  }}
+                  placeholder={tx(
+                    'Optional Bangla name for Bangla marksheets...',
+                    'যেমন: আবদুস শহীদ'
+                  )}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0f8f7f]"
+                />
+              </div>
+            </div>
           </div>
         )}
 
@@ -2909,6 +2996,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                           const shareData = buildShareDataForRow(row);
                           const isChecked = selectedIds.has(row.studentId);
                           const isRowPdfBusy = singleRowPdfId === row.studentId;
+                          const isRowJpgBusy = singleRowJpgId === row.studentId;
                           const isCopied = copiedRowId === row.studentId;
                           const initials = (row.name || 'S')
                             .split(/\s+/)
@@ -3024,6 +3112,19 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                     <Download className="w-3.5 h-3.5" />
                                   )}
                                   <span>PDF</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowJpgBusy || Boolean(bulkPdfProgress)}
+                                  onClick={() => void exportSingleRowJpg(row, true)}
+                                  className="h-9 inline-flex items-center justify-center gap-1 px-2.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                >
+                                  {isRowJpgBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <FileImage className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>JPG</span>
                                 </button>
                                 <button
                                   type="button"
@@ -3158,6 +3259,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                               const splitStuRec = getStudentRecord(activeSplitRow);
                               const splitShare = buildShareDataForRow(activeSplitRow);
                               const isSplitPdfBusy = singleRowPdfId === activeSplitRow.studentId;
+                              const isSplitJpgBusy = singleRowJpgId === activeSplitRow.studentId;
                               const isSplitCopied = copiedRowId === activeSplitRow.studentId;
                               return (
                                 <>
@@ -3236,6 +3338,19 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                       </button>
                                       <button
                                         type="button"
+                                        disabled={isSplitJpgBusy || Boolean(bulkPdfProgress)}
+                                        onClick={() => void exportSingleRowJpg(activeSplitRow, true)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg cursor-pointer disabled:opacity-60"
+                                      >
+                                        {isSplitJpgBusy ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <FileImage className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>JPG</span>
+                                      </button>
+                                      <button
+                                        type="button"
                                         onClick={() => handlePrintSingleRow(activeSplitRow)}
                                         className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
                                       >
@@ -3294,6 +3409,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                               const failedCount = getFailedSubjectCount(row);
                               const isChecked = selectedIds.has(row.studentId);
                               const isRowPdfBusy = singleRowPdfId === row.studentId;
+                              const isRowJpgBusy = singleRowJpgId === row.studentId;
                               const initials = (row.name || 'S')
                                 .split(/\s+/)
                                 .slice(0, 2)
@@ -3390,7 +3506,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                     </div>
                                   )}
 
-                                  <div className="grid grid-cols-3 gap-1.5 mt-auto">
+                                  <div className="grid grid-cols-4 gap-1.5 mt-auto">
                                     <button
                                       type="button"
                                       onClick={() => setSelectedStudentRow(row)}
@@ -3419,6 +3535,19 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                         <Download className="w-3 h-3" />
                                       )}
                                       <span>PDF</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isRowJpgBusy || Boolean(bulkPdfProgress)}
+                                      onClick={() => void exportSingleRowJpg(row, true)}
+                                      className="inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                    >
+                                      {isRowJpgBusy ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <FileImage className="w-3 h-3" />
+                                      )}
+                                      <span>JPG</span>
                                     </button>
                                   </div>
                                 </div>
@@ -3471,6 +3600,7 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                               const shareData = buildShareDataForRow(row);
                               const isChecked = selectedIds.has(row.studentId);
                               const isRowPdfBusy = singleRowPdfId === row.studentId;
+                              const isRowJpgBusy = singleRowJpgId === row.studentId;
                               const isCopied = copiedRowId === row.studentId;
                               const initials = (row.name || 'S')
                                 .split(/\s+/)
@@ -3601,6 +3731,20 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                                           <Download className="w-3.5 h-3.5" />
                                         )}
                                         <span>PDF</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isRowJpgBusy || Boolean(bulkPdfProgress)}
+                                        onClick={() => void exportSingleRowJpg(row, true)}
+                                        title={tx('Download JPG image', 'JPG ছবি ডাউনলোড')}
+                                        className="h-8 inline-flex items-center gap-1 px-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isRowJpgBusy ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <FileImage className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>JPG</span>
                                       </button>
                                       <button
                                         type="button"
@@ -4154,6 +4298,19 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={downloadingJpg}
+                  onClick={() => void handleDownloadTranscriptJpg()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {downloadingJpg ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileImage className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">JPG</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0f4c5c] hover:bg-[#0c3c49] rounded-lg cursor-pointer"
                 >
@@ -4260,6 +4417,19 @@ export const ExamReportsManager: React.FC<ExamReportsManagerProps> = ({
                     <Download className="w-3.5 h-3.5" />
                   )}
                   <span>{tx('Download PDF', 'PDF ডাউনলোড')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingJpg}
+                  onClick={() => void handleDownloadTranscriptJpg()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {downloadingJpg ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileImage className="w-3.5 h-3.5" />
+                  )}
+                  <span>{tx('Download JPG', 'JPG ডাউনলোড')}</span>
                 </button>
                 <button
                   type="button"

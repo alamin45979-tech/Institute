@@ -1047,6 +1047,8 @@ export interface TranscriptAssets {
   controllerSignUrl?: string;
   principalSignUrl?: string;
   officialSealUrl?: string;
+  addressBn?: string;
+  principalNameBn?: string;
 }
 
 function assetsKey(instituteId: string): string {
